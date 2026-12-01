@@ -1,0 +1,110 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// Local-first database foundation.
+///
+/// This database stores only data downloaded for the signed-in user and
+/// locally queued work. It is not a substitute for server-side authorization.
+class LocalDatabase {
+  LocalDatabase._();
+
+  static final LocalDatabase instance = LocalDatabase._();
+  static const int schemaVersion = 1;
+
+  Database? _database;
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    final basePath = await getDatabasesPath();
+    final dbPath = p.join(basePath, 'lion_school_connect.db');
+    _database = await openDatabase(
+      dbPath,
+      version: schemaVersion,
+      onCreate: _createSchema,
+      onUpgrade: _upgrade,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+    );
+    return _database!;
+  }
+
+  Future<void> _createSchema(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE cached_students (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        admission_number TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        class_id TEXT,
+        updated_at TEXT NOT NULL,
+        UNIQUE(school_id, admission_number)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE attendance_drafts (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        class_id TEXT NOT NULL,
+        attendance_date TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('present', 'absent', 'late', 'excused')),
+        reason TEXT,
+        operation_id TEXT NOT NULL UNIQUE,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE sync_outbox (
+        operation_id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation_type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        created_at_device TEXT NOT NULL,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_sync_outbox_state
+      ON sync_outbox(sync_state, created_at_device)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE app_metadata (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    await db.insert('app_metadata', {
+      'key': 'schema_version',
+      'value': version.toString(),
+    });
+  }
+
+  Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
+    // Add future migrations incrementally. Never delete user data as an
+    // upgrade shortcut. Each migration should be transactional.
+    if (oldVersion < 2 && newVersion >= 2) {
+      // Example: await db.execute('ALTER TABLE ...');
+    }
+  }
+
+  Future<void> close() async {
+    await _database?.close();
+    _database = null;
+  }
+}
