@@ -1,0 +1,163 @@
+# Authentication and Access-Control Implementation Plan
+
+Status: design specification for Milestone 1. This is not yet a deployed authentication system or a security audit.
+
+## 1. Security principles
+
+1. Authentication proves who is signed in; authorization decides what that person may do.
+2. Every request to shared data is authorized by the server/database. Hiding a button in Flutter is not security.
+3. Every school-owned record is scoped to a school. A user's active school membership must be checked for every operation.
+4. The client never chooses its own trusted role, school membership, guardian link, or teacher assignment.
+5. A local/offline action is provisional until the server accepts it. On sync, the server repeats all authorization and validation checks.
+6. Collect and cache only the minimum student information needed for the signed-in role.
+7. Sensitive actions are recorded in an append-only audit trail.
+
+## 2. Account and membership model
+
+Keep identity separate from school membership:
+
+- `users`: stable account identity and account status.
+- `schools`: tenant/school record.
+- `school_memberships`: user_id, school_id, role, status, created_at, approved_by.
+- `guardian_student_links`: school_id, guardian_user_id, student_id, verification_status, verified_by, verified_at, permitted_actions.
+- `teaching_assignments`: school_id, staff_user_id, class_id, subject_id, academic_year_id, status.
+
+A user may have more than one school membership in the future. The active school context is selected from memberships already granted by the server; it is never accepted merely because the app sends a school_id.
+
+Initial roles:
+- platform_owner
+- school_admin
+- teacher
+- parent_guardian
+- student (optional and disabled until the school requests it)
+
+Do not create a universal shared admin password or a shared PIN that grants access to student records.
+
+## 3. Sign-in lifecycle
+
+1. User signs in through the selected authentication provider over a secure connection.
+2. Server returns a session/token with an expiry and revocation mechanism.
+3. App requests the user's active memberships and permitted capabilities.
+4. Server verifies membership status before returning school data.
+5. App stores session material using Android secure storage; never put passwords or long-lived secrets in ordinary SQLite tables, logs, source code, or GitHub.
+6. On logout, revoke the session where supported and clear the user's private cached data from the device.
+7. School administrators can disable an account or membership. A revoked account must be rejected at the next server request/sync.
+8. If a device is lost, an administrator can revoke its sessions. Offline access cannot be remotely revoked until that device reconnects; therefore local cache must be minimized and protected by the device lock.
+
+The authentication provider is intentionally not selected in this document. Choose it only after comparing ongoing cost, data export, security controls, offline behaviour, and whether the school can operate it without an unavoidable paid plan.
+
+## 4. Authorization checks
+
+For every server read or write, enforce all applicable checks:
+
+- Is the session valid, unexpired, and not revoked?
+- Is the account active?
+- Does the account have an active membership in the requested school?
+- Is the requested record actually owned by that school?
+- Does the role permit this action?
+- If teacher: is the teacher assigned to this class/subject/year?
+- If parent/guardian: is the student link verified and does it permit this specific data/action?
+- If student: is the record for that student's own account and within the student feature policy?
+- Is the operation valid for the current academic year/term and record state?
+
+Reject by default if any check is missing or cannot be established. Never trust school_id, role, student_id, class_id, or actor_user_id supplied by the mobile client without looking them up against authenticated server-side records.
+
+## 5. Permission baseline
+
+| Capability | Platform owner | School admin | Assigned teacher | Verified guardian | Student |
+|---|---|---|---|---|---|
+| Platform configuration | Yes | No | No | No | No |
+| School settings | Support-only, audited | Yes | No | No | No |
+| Manage school accounts | No routine access | Yes | No | No | No |
+| Student profile | No routine access | Yes | Limited assigned students | Linked children, limited fields | Own limited profile |
+| Attendance | No routine access | School-wide | Assigned classes | Own linked children, read-only | Own record, read-only |
+| Marks/results | No routine access | School-wide | Assigned subjects/classes | Own linked children, read-only | Own results, read-only |
+| Fees and receipts | No routine access | Yes | No by default | Own linked children, read-only | No by default |
+| Homework | No routine access | School-wide | Assigned classes/subjects | Linked children, read-only | Own assigned work |
+| Guardian relationship verification | No routine access | Yes, authorized staff | No | Cannot self-verify | No |
+
+“Platform owner” is a technical platform role, not permission to casually browse children's records. Any exceptional support access must be time-limited, justified, approved, and audited. Prefer support tools that expose system health and metadata without student content.
+
+## 6. Sensitive workflow rules
+
+### Guardian linking
+- A guardian cannot gain access by entering a student's name or admission number alone.
+- School staff verify the relationship using the school's existing records and an approved contact/identity check.
+- Record who verified it, when, and what access was granted.
+- Support multiple guardians per student and multiple children per guardian.
+- Provide a way to suspend or correct a mistaken link, with an audit event.
+
+### Teacher access
+- Teachers see only classes, subjects, and academic years assigned to them.
+- Assignment changes take effect on the server; old cached data is cleared or marked unavailable when the app reconnects.
+- A teacher cannot grant themselves assignments.
+
+### Fees and results
+- Posted payments and published results are not silently overwritten.
+- Corrections require a reason and create an audit event with before/after values and actor.
+- Draft marks can be edited by authorized staff; publishing is a separate permissioned action.
+- Financial records use unique references and preserve a correction trail.
+
+## 7. Audit events
+
+Record at minimum: school_id, actor_user_id, action, entity_type, entity_id, server_timestamp, outcome, and a minimal change summary. Audit:
+- account and membership creation, suspension, role changes;
+- guardian link verification, suspension, and correction;
+- student profile changes;
+- attendance edits after submission;
+- marks entry, changes, and publication;
+- fee entry, reversal, receipt issue, and correction;
+- exports and bulk imports;
+- sensitive data access where practical.
+
+Do not log passwords, authentication tokens, full payment credentials, or unnecessary student personal data.
+
+## 8. Offline access boundaries
+
+Offline mode may allow a signed-in user to:
+- view only the last authorized data cached for that user;
+- capture attendance for classes previously downloaded to that device;
+- prepare marks drafts only for previously assigned classes/subjects;
+- draft homework or messages.
+
+Offline mode must not allow:
+- creating or promoting users or changing roles;
+- verifying guardian-child links;
+- changing school ownership or security settings;
+- finalizing payments, publishing results, or making other irreversible shared changes;
+- downloading arbitrary records by changing an ID.
+
+Every queued operation carries a unique operation_id and is re-authorized on the server during sync. If the account or assignment has been revoked, reject the operation and explain why. High-risk conflicts go to an authorized review queue; do not use last-write-wins for fees, marks, identity, or guardian links.
+
+## 9. Security acceptance tests
+
+Do not call the security milestone complete until these tests pass against the real server/API:
+
+1. A parent cannot read another parent's child by guessing/changing a student ID.
+2. A teacher cannot read or edit a class outside their current assignment.
+3. A teacher cannot publish results unless explicitly granted that permission.
+4. A school admin from School A cannot read or modify School B records, even when sending School B's school_id and record IDs.
+5. A disabled user and a revoked session are rejected.
+6. A guardian cannot self-approve an unverified child link.
+7. A modified mobile request cannot grant itself a role or membership.
+8. Duplicate sync operation IDs do not create duplicate attendance or fee entries.
+9. A queued offline action is rejected if the user's membership/assignment was revoked before sync.
+10. Fee and result corrections preserve an audit trail.
+11. Logout clears private cached records and session secrets from the app's accessible storage.
+12. App upgrade preserves local data and applies database migrations without wiping records.
+
+## 10. Delivery sequence
+
+- Define backend API and server-side permission contract.
+- Select authentication and hosting only after cost and operating constraints are checked.
+- Implement account/session lifecycle.
+- Implement school membership and role resolution.
+- Add server-side tenant isolation and record-level checks.
+- Add guardian verification and teacher assignments.
+- Connect the Flutter app to the permission-aware API.
+- Add offline cache scoping, outbox sync authorization, and revocation handling.
+- Run the acceptance tests above before any real student information is entered.
+
+## 11. Release gate
+
+Use fictional test data only during development. Do not upload real student names, photos, medical information, guardian contacts, marks, or fee balances until the school has approved the data handling, account administration, backups, and access rules. This document is a design plan, not a claim that those protections are already implemented.
