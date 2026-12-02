@@ -24,6 +24,7 @@ class _GuardianLinkManagementScreenState
     extends State<GuardianLinkManagementScreen> {
   late Future<_GuardianOptions> _options;
   late Future<List<Map<String, Object?>>> _pending;
+  late Future<List<Map<String, Object?>>> _parentRequests;
   String? _selectedGuardianId;
   String? _selectedStudentId;
   bool _busy = false;
@@ -57,13 +58,14 @@ class _GuardianLinkManagementScreenState
   void _load() {
     _options = _loadOptions();
     _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId);
+    _parentRequests = widget.api.fetchGuardianLinkRequests(widget.schoolId);
     _selectedGuardianId = null;
     _selectedStudentId = null;
   }
 
   Future<void> _refresh() async {
     setState(_load);
-    await Future.wait([_options, _pending]);
+    await Future.wait([_options, _pending, _parentRequests]);
   }
 
   Future<void> _createLink() async {
@@ -171,6 +173,68 @@ class _GuardianLinkManagementScreenState
     }
   }
 
+  Future<void> _decideParentRequest(
+    Map<String, Object?> item,
+    String decision,
+  ) async {
+    final requestId = item['requestId'] as String;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(decision == 'verified'
+            ? 'Approve parent request?'
+            : 'Reject parent request?'),
+        content: Text(
+          'Parent: ${item['guardianName'] ?? 'Guardian account'}\\n'
+          'Child: ${item['learnerName']}\\n'
+          'Admission number: ${item['admissionNumber']}\\n\\n'
+          'Only approve if the child’s name and admission number match the school’s official records and the parent-child relationship has been checked.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(decision == 'verified' ? 'Approve link' : 'Reject request'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.decideGuardianLinkRequest(
+        schoolId: widget.schoolId,
+        requestId: requestId,
+        decision: decision,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(decision == 'verified'
+              ? 'Parent-child link approved.'
+              : 'Parent request rejected.'),
+        ),
+      );
+      setState(() {
+        _parentRequests = widget.api.fetchGuardianLinkRequests(widget.schoolId);
+        if (decision == 'verified') {
+          _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId);
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is SchoolApiException
+          ? error.message
+          : 'The parent request could not be updated. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -255,6 +319,65 @@ class _GuardianLinkManagementScreenState
                     ),
                   ),
                 ],
+              );
+            },
+          ),
+          const Divider(height: 32),
+          Text('Parent requests', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          FutureBuilder<List<Map<String, Object?>>>(
+            future: _parentRequests,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Could not load parent child-link requests. Try refreshing.'),
+                );
+              }
+              final requests = snapshot.data ?? const <Map<String, Object?>>[];
+              if (requests.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('There are no parent-submitted requests waiting for review.'),
+                );
+              }
+              return Column(
+                children: requests.map((item) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item['guardianName'] is String && (item['guardianName'] as String).isNotEmpty
+                              ? item['guardianName'] as String
+                              : 'Guardian account',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        Text('Child: ${item['learnerName']}'),
+                        Text('Admission number: ${item['admissionNumber']}'),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: _busy ? null : () => _decideParentRequest(item, 'rejected'),
+                              child: const Text('Reject'),
+                            ),
+                            FilledButton(
+                              onPressed: _busy ? null : () => _decideParentRequest(item, 'verified'),
+                              child: const Text('Approve link'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                )).toList(),
               );
             },
           ),
