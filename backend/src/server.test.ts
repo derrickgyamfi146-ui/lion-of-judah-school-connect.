@@ -430,3 +430,42 @@ test("non-guardian cannot list linked children", async () => {
   );
   assert.equal(response.status, 403);
 });
+
+test("guardian announcement list is school-scoped and relies on database recipient policies", async () => {
+  let listQuery = "";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.school_announcements")) {
+        listQuery = sql;
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "School notice" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/announcements`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: { title: string }[] };
+  assert.equal(body.items[0]?.title, "School notice");
+  assert.match(listQuery, /WHERE school_id = \$1/);
+  assert.match(listQuery, /LIMIT 100/);
+});
+
+test("homework list rejects non-member roles", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "student" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      throw new Error("Homework query must not run for a student role.");
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+});
