@@ -733,4 +733,159 @@ void main() {
   });
 
 
+  test('rejects unpublished or another child’s results in a guardian response', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'items': [
+          {
+            'id': '20000000-0000-4000-8000-000000000071',
+            'studentId': '10000000-0000-4000-8000-000000000051',
+            'subjectName': 'Mathematics',
+            'termName': 'Term 1',
+            'assessmentName': 'Draft test',
+            'score': '85.00',
+            'maximumScore': '100.00',
+            'status': 'draft',
+          },
+        ],
+      }), 200)),
+    );
+
+    await expectLater(
+      client.fetchGuardianResults(
+        '10000000-0000-4000-8000-000000000001',
+        studentId: '10000000-0000-4000-8000-000000000051',
+      ),
+      throwsA(isA<SchoolApiException>()),
+    );
+    client.close();
+
+    final mismatchedClient = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'items': [
+          {
+            'id': '20000000-0000-4000-8000-000000000072',
+            'studentId': '10000000-0000-4000-8000-000000000099',
+            'subjectName': 'English',
+            'termName': 'Term 1',
+            'assessmentName': 'Test',
+            'score': '70.00',
+            'maximumScore': '100.00',
+            'status': 'published',
+          },
+        ],
+      }), 200)),
+    );
+
+    await expectLater(
+      mismatchedClient.fetchGuardianResults(
+        '10000000-0000-4000-8000-000000000001',
+        studentId: '10000000-0000-4000-8000-000000000051',
+      ),
+      throwsA(isA<SchoolApiException>()),
+    );
+    mismatchedClient.close();
+  });
+
+
+  test('submits guardian child-link request with bearer token and normalized fields', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'parent-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests');
+        expect(request.headers['authorization'], 'Bearer parent-token');
+        expect(jsonDecode(request.body), {
+          'admissionNumber': 'LOJ-001',
+          'learnerName': 'Ama Mensah',
+        });
+        return http.Response(jsonEncode({'message': 'Your request has been sent.'}), 201);
+      }),
+    );
+    final result = await client.createGuardianLinkRequest(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      admissionNumber: ' LOJ-001 ',
+      learnerName: '  Ama   Mensah ',
+    );
+    expect(result['message'], 'Your request has been sent.');
+    client.close();
+  });
+
+  test('loads and validates only the guardian request status fields', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'parent-token',
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.headers['authorization'], 'Bearer parent-token');
+        expect(request.url.path.endsWith('/guardians/link-requests'), isTrue);
+        return http.Response(jsonEncode({'items': [
+          {
+            'requestId': '20000000-0000-4000-8000-000000000001',
+            'admissionNumber': 'LOJ-001',
+            'learnerName': 'Ama Mensah',
+            'status': 'pending',
+          },
+        ]}), 200);
+      }),
+    );
+    final rows = await client.fetchGuardianLinkRequests(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(rows.single['status'], 'pending');
+    expect(rows.single['learnerName'], 'Ama Mensah');
+    client.close();
+  });
+
+
+  test('loads parent-visible announcements and homework with the authenticated session', () async {
+    final requestedPaths = <String>[];
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'parent-token',
+      client: MockClient((request) async {
+        requestedPaths.add(request.url.path);
+        expect(request.headers['authorization'], 'Bearer parent-token');
+        if (request.url.path.endsWith('/announcements')) {
+          return http.Response(jsonEncode({
+            'items': [{
+              'id': '20000000-0000-4000-8000-000000000071',
+              'title': 'School meeting',
+              'body': 'Parents meeting on Friday.',
+              'publishedAt': '2026-12-01T09:00:00Z',
+            }],
+          }), 200);
+        }
+        expect(request.url.path.endsWith('/homework'), isTrue);
+        return http.Response(jsonEncode({
+          'items': [{
+            'id': '20000000-0000-4000-8000-000000000081',
+            'classId': '20000000-0000-4000-8000-000000000041',
+            'title': 'Mathematics',
+            'instructions': 'Complete exercise 1.',
+            'publishedAt': '2026-12-01T09:00:00Z',
+            'dueDate': '2026-12-05',
+          }],
+        }), 200);
+      }),
+    );
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    final announcements = await client.fetchAnnouncements(schoolId);
+    final homework = await client.fetchHomework(schoolId);
+    expect(announcements.single['title'], 'School meeting');
+    expect(homework.single['title'], 'Mathematics');
+    expect(homework.single['dueDate'], '2026-12-05');
+    expect(requestedPaths, [
+      '/v1/schools/$schoolId/announcements',
+      '/v1/schools/$schoolId/homework',
+    ]);
+    client.close();
+  });
+
+
 }
