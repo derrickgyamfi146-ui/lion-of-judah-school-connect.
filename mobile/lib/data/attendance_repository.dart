@@ -191,6 +191,87 @@ class AttendanceRepository {
     });
   }
 
+  /// Loads saved attendance for a class/date in a stable display order.
+  Future<List<AttendanceDraftRecord>> attendanceForDate({
+    required String schoolId,
+    required String classId,
+    required DateTime attendanceDate,
+  }) async {
+    final rows = await draftsForDate(
+      schoolId: schoolId,
+      classId: classId,
+      attendanceDate: attendanceDate,
+    );
+    return rows.map(AttendanceDraftRecord.fromMap).toList(growable: false);
+  }
+
+  /// Edits only a record that is still pending on this device.
+  /// Synced/failed/conflicted records require a server-authorized correction flow.
+  Future<bool> updatePendingDraft({
+    required String schoolId,
+    required String actorUserId,
+    required String attendanceId,
+    required AttendanceStatus status,
+    String? reason,
+  }) async {
+    _requireText(schoolId, 'schoolId');
+    _requireText(actorUserId, 'actorUserId');
+    _requireText(attendanceId, 'attendanceId');
+    final db = await _localDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final cleanReason = reason?.trim();
+    final normalizedReason =
+        cleanReason == null || cleanReason.isEmpty ? null : cleanReason;
+
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'attendance_drafts',
+        where: 'id = ? AND school_id = ? AND sync_state = ?',
+        whereArgs: [attendanceId, schoolId, 'pending'],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final draft = rows.first;
+      final operationId = draft['operation_id'] as String;
+      final outboxRows = await txn.query(
+        'sync_outbox',
+        where: 'operation_id = ? AND school_id = ? AND actor_user_id = ? AND sync_state = ?',
+        whereArgs: [operationId, schoolId, actorUserId, 'pending'],
+        limit: 1,
+      );
+      if (outboxRows.isEmpty) return false;
+
+      final payload = <String, Object?>{
+        'attendance_id': attendanceId,
+        'school_id': schoolId,
+        'student_id': draft['student_id'],
+        'class_id': draft['class_id'],
+        'attendance_date': draft['attendance_date'],
+        'status': status.value,
+        'reason': normalizedReason,
+        'created_at_device': draft['created_at'],
+        'updated_at_device': now,
+      };
+      await txn.update(
+        'attendance_drafts',
+        {
+          'status': status.value,
+          'reason': normalizedReason,
+          'updated_at': now,
+        },
+        where: 'id = ? AND school_id = ? AND sync_state = ?',
+        whereArgs: [attendanceId, schoolId, 'pending'],
+      );
+      await txn.update(
+        'sync_outbox',
+        {'payload_json': jsonEncode(payload)},
+        where: 'operation_id = ? AND school_id = ? AND actor_user_id = ? AND sync_state = ?',
+        whereArgs: [operationId, schoolId, actorUserId, 'pending'],
+      );
+      return true;
+    });
+  }
+
   Future<List<Map<String, Object?>>> draftsForDate({
     required String schoolId,
     required String classId,
@@ -264,4 +345,41 @@ class AttendanceBatchResult {
 
   final int saved;
   final int alreadyRecorded;
+}
+
+
+class AttendanceDraftRecord {
+  const AttendanceDraftRecord({
+    required this.id,
+    required this.studentId,
+    required this.status,
+    required this.attendanceDate,
+    required this.syncState,
+    this.reason,
+  });
+
+  final String id;
+  final String studentId;
+  final AttendanceStatus status;
+  final String attendanceDate;
+  final String syncState;
+  final String? reason;
+
+  bool get canEditLocally => syncState == 'pending';
+
+  factory AttendanceDraftRecord.fromMap(Map<String, Object?> map) {
+    final rawStatus = map['status'] as String;
+    final status = AttendanceStatus.values.firstWhere(
+      (value) => value.value == rawStatus,
+      orElse: () => throw FormatException('Unknown attendance status: $rawStatus'),
+    );
+    return AttendanceDraftRecord(
+      id: map['id'] as String,
+      studentId: map['student_id'] as String,
+      status: status,
+      attendanceDate: map['attendance_date'] as String,
+      syncState: map['sync_state'] as String,
+      reason: map['reason'] as String?,
+    );
+  }
 }
