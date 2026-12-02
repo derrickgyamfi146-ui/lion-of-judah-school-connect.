@@ -196,3 +196,32 @@ test("attendance history returns a bounded page and next cursor", async () => {
   assert.equal(body.items.length, 1);
   assert.equal(body.nextCursor, "20000000-0000-4000-8000-000000000071");
 });
+
+test("attendance history binds optional class and cursor parameters safely", async () => {
+  let capturedSql = "";
+  let capturedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.attendance_records")) {
+        capturedSql = sql;
+        capturedValues = values ?? [];
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const classId = "10000000-0000-4000-8000-000000000041";
+  const cursor = "20000000-0000-4000-8000-000000000071";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/attendance?date=2026-12-01&classId=${classId}&cursor=${cursor}&limit=25`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  assert.match(capturedSql, /class_id = \$3/);
+  assert.match(capturedSql, /id > \$4::uuid/);
+  assert.match(capturedSql, /LIMIT \$5/);
+  assert.deepEqual(capturedValues, [schoolId, "2026-12-01", classId, cursor, 26]);
+});
