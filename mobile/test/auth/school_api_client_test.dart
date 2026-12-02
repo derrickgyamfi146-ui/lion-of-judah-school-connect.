@@ -515,6 +515,7 @@ void main() {
               'score': '18.00',
               'maximumScore': '20.00',
               'status': 'draft',
+              'recordedBy': '10000000-0000-4000-8000-000000000011',
             },
           ],
         }), 200);
@@ -527,6 +528,7 @@ void main() {
     expect(rows, hasLength(1));
     expect(rows.single['studentName'], 'Test Learner');
     expect(rows.single['status'], 'draft');
+    expect(rows.single['recordedBy'], '10000000-0000-4000-8000-000000000011');
     client.close();
   });
 
