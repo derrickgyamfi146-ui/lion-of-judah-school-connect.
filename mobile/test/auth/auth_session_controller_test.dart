@@ -50,6 +50,32 @@ void main() {
       expect(controller.account, isNull);
     });
 
+    test('restores a saved session only after server account validation',
+        () async {
+      final restored = await controller.restoreSession();
+
+      expect(restored?.user.id, 'user-1');
+      expect(controller.status, AuthSessionStatus.authenticated);
+      expect(controller.isAuthenticated, isTrue);
+    });
+
+    test('requires reauthentication when saved session cannot be refreshed',
+        () async {
+      repository.refreshError = const AuthFailure(
+        AuthFailureCode.networkUnavailable,
+        'Network unavailable',
+      );
+
+      await expectLater(
+        controller.restoreSession(),
+        throwsA(isA<AuthFailure>()),
+      );
+
+      expect(controller.status, AuthSessionStatus.reauthenticationRequired);
+      expect(controller.account, isNull);
+      expect(controller.isAuthenticated, isFalse);
+    });
+
     test('switches only to an active membership in the account context',
         () async {
       await controller.signIn(
