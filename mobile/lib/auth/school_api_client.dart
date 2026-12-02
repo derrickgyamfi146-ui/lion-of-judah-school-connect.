@@ -191,6 +191,48 @@ class SchoolApiClient {
     }
   }
 
+  /// Returns the recent attendance history RLS exposes to this guardian.
+  Future<List<Map<String, Object?>>> fetchGuardianAttendance(
+    String schoolId, {
+    String? studentId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (studentId != null && studentId.trim().isEmpty) {
+      throw ArgumentError.value(studentId, 'studentId');
+    }
+    final query = <String, String>{};
+    if (studentId != null) query['studentId'] = studentId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/attendance',
+      query: query.isEmpty ? null : query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_attendance_response',
+        'The attendance history could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['id', 'studentId', 'classId', 'attendanceDate', 'status']) {
+          if (row[key] is! String) throw const FormatException();
+        }
+        if (!['present', 'absent', 'late', 'excused'].contains(row['status'])) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_attendance_response',
+        'The attendance history contained an invalid record.',
+      );
+    }
+  }
+
   /// Returns only school-verified child links for the authenticated guardian.
   Future<List<GuardianLinkedChild>> fetchGuardianChildren(String schoolId) async {
     _requireSchoolId(schoolId);
