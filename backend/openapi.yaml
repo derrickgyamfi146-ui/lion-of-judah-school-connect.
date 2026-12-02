@@ -167,8 +167,31 @@ paths:
               type: object
               required: [name, code]
               properties:
-                name: { type: string, minLength: 1, maxLength: 100 }
-                code: { type: string, pattern: '^[A-Za-z0-9_-]+      tags: [School]
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                code:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]+$"
+                  maxLength: 30
+      responses:
+        '201':
+          description: Subject created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchoolSubject'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Subject code already exists
+    get:
+      tags: [School]
       summary: List active subjects visible to school administrators and teachers
       operationId: listSchoolSubjects
       description: Subject catalogue access is staff-only; teacher rows are additionally filtered by database row-level security to active teaching assignments.
