@@ -2,6 +2,9 @@
 -- Amounts are integer pesewas; no payment gateway or MoMo integration is implied.
 BEGIN;
 
+ALTER TABLE public.terms
+  ADD CONSTRAINT terms_school_id_year_unique UNIQUE (school_id, id, academic_year_id);
+
 CREATE TABLE public.fee_invoices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL,
@@ -22,8 +25,8 @@ CREATE TABLE public.fee_invoices (
     REFERENCES public.students(school_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, academic_year_id)
     REFERENCES public.academic_years(school_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (school_id, term_id)
-    REFERENCES public.terms(school_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, term_id, academic_year_id)
+    REFERENCES public.terms(school_id, id, academic_year_id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, created_by)
     REFERENCES public.school_memberships(school_id, user_id) ON DELETE RESTRICT,
   UNIQUE (school_id, id),
