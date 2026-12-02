@@ -469,3 +469,108 @@ test("homework list rejects non-member roles", async () => {
   );
   assert.equal(response.status, 403);
 });
+
+
+test("teacher can publish an announcement only to a class and server derives creator", async () => {
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.school_announcements")) {
+        insertValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "Class update" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + (new URL(api.url).port) + "/v1/schools/10000000-0000-4000-8000-000000000001/announcements",
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        classId: "10000000-0000-4000-8000-000000000041",
+        title: "Class update",
+        body: "Bring your exercise books.",
+        createdBy: "spoofed-user",
+      }),
+    },
+  );
+  assert.equal(response.status, 201);
+  assert.equal(insertValues[4], "10000000-0000-4000-8000-000000000001");
+});
+
+test("teacher cannot publish a school-wide announcement", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.school_announcements")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/announcements`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ title: "All school", body: "Important notice" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("guardian cannot publish homework", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.class_homework")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        classId: "10000000-0000-4000-8000-000000000041",
+        title: "Math",
+        instructions: "Complete page 10.",
+        dueDate: "2026-12-08",
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("homework publishing rejects impossible due dates before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        classId: "10000000-0000-4000-8000-000000000041",
+        title: "Math",
+        instructions: "Complete page 10.",
+        dueDate: "2026-02-30",
+      }),
+    },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
