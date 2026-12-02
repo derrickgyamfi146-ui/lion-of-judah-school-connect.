@@ -9,12 +9,14 @@ class SchoolCommunicationsScreen extends StatefulWidget {
   const SchoolCommunicationsScreen({
     super.key,
     required this.schoolId,
+    required this.userId,
     required this.api,
     this.canPublish = false,
     this.isSchoolAdmin = false,
   });
 
   final String schoolId;
+  final String userId;
   final SchoolApiClient api;
   final bool canPublish;
   final bool isSchoolAdmin;
@@ -40,6 +42,7 @@ class _SchoolCommunicationsScreenState
   void _load() {
     // Render the last server-authorized snapshot immediately, even offline.
     _announcements = _cache.load(
+      userId: widget.userId,
       schoolId: widget.schoolId,
       resource: 'announcements',
     );
@@ -60,6 +63,7 @@ class _SchoolCommunicationsScreenState
         widget.api.fetchHomework(widget.schoolId),
       ]);
       await _cache.save(
+        userId: widget.userId,
         schoolId: widget.schoolId,
         resource: 'announcements',
         items: results[0],
