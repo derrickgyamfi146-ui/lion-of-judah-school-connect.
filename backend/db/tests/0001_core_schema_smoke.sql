@@ -49,8 +49,8 @@ BEGIN
   END;
 
   BEGIN
-    INSERT INTO guardian_student_links(school_id,guardian_user_id,student_id,
-      verification_status,verified_by,verified_at)
+    INSERT INTO guardian_student_links(school_id,guardian_user_id,guardian_role,student_id,
+      verification_status,verified_by,verifier_role,verified_at)
       VALUES (school_a,guardian_a,'guardian',student_a,'verified',NULL,NULL,now());
     RAISE EXCEPTION 'Expected incomplete verification record to reject';
   EXCEPTION WHEN check_violation THEN NULL;
