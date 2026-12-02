@@ -375,15 +375,15 @@ async function route(
     return { status: 200, body };
   }
 
-  const attendanceListMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance$/);
+  const attendanceListMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/attendance$/);
   if (method === "GET" && attendanceListMatch) {
     const schoolId = attendanceListMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const date = url.searchParams.get("date");
     const classId = url.searchParams.get("classId");
     const cursor = url.searchParams.get("cursor");
-    const requestedLimit = Number(url.searchParams.get("limit") ?? "100");
-    if (!date || !isDateOnly(date)) {
+    const requestedLimit = Number(url.searchParams.get("limit") ?? (date ? "100" : "200"));
+    if (date && !isDateOnly(date)) {
       throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
     }
     if (classId && !isUuid(classId)) {
@@ -400,8 +400,15 @@ async function route(
       if (!["school_admin", "teacher", "guardian"].includes(role)) {
         throw new ApiError(403, "ATTENDANCE_ACCESS_DENIED", "You do not have permission to view attendance.");
       }
-      const values: unknown[] = [schoolId, date];
-      const filters = ["school_id = $1", "attendance_date = $2"];
+      if (!date && role !== "guardian") {
+        throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["school_id = $1"];
+      if (date) {
+        values.push(date);
+        filters.push("attendance_date = $" + values.length);
+      }
       if (classId) {
         values.push(classId);
         filters.push("class_id = $" + values.length);
@@ -412,13 +419,14 @@ async function route(
       }
       values.push(requestedLimit + 1);
       const limitPlaceholder = "$" + values.length;
+      const order = date ? "id ASC" : "attendance_date DESC, id DESC";
       const result = await db.query(
         `SELECT id::text AS id, student_id::text AS "studentId",
                 class_id::text AS "classId", attendance_date::text AS "attendanceDate",
                 status, reason, server_created_at AS "serverCreatedAt"
            FROM public.attendance_records
           WHERE ${filters.join(" AND ")}
-          ORDER BY id
+          ORDER BY ${order}
           LIMIT ${limitPlaceholder}`,
         values,
       );
