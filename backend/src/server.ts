@@ -46,6 +46,12 @@ function isDatabaseConstraintError(error: unknown): boolean {
   return typeof code === "string" && code.startsWith("23");
 }
 
+function isIsoDate(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -704,6 +710,141 @@ async function route(
       return submitAttendanceOperations(db, schoolId, userId, role, operations);
     });
     return { status: 200, body };
+  }
+
+  const academicYearsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
+  if (method === "POST" && academicYearsPostMatch) {
+    const schoolId = academicYearsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_ACADEMIC_YEAR", "Provide an academic year object.");
+    const input = requestBody as Record<string, unknown>;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const startDate = typeof input.startDate === "string" ? input.startDate : "";
+    const endDate = typeof input.endDate === "string" ? input.endDate : "";
+    const status = input.status === undefined ? "planned" : input.status;
+    if (!name || name.length > 100 || !isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate || !["planned", "active", "completed"].includes(String(status))) {
+      throw new ApiError(400, "INVALID_ACADEMIC_YEAR", "Provide a name, valid start and end dates, and a valid status.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "ACADEMIC_YEAR_CREATE_DENIED", "Only school administrators can create academic years.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.academic_years (school_id, name, start_date, end_date, status)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id::text AS id, school_id::text AS "schoolId", name,
+                     start_date::text AS "startDate", end_date::text AS "endDate", status`,
+          [schoolId, name, startDate, endDate, status],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "ACADEMIC_YEAR_CONFLICT", "An academic year with that name already exists or the dates are invalid.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const termsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/terms$/);
+  if (method === "POST" && termsPostMatch) {
+    const schoolId = termsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_TERM", "Provide a term object.");
+    const input = requestBody as Record<string, unknown>;
+    const academicYearId = input.academicYearId;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const startDate = typeof input.startDate === "string" ? input.startDate : "";
+    const endDate = typeof input.endDate === "string" ? input.endDate : "";
+    if (typeof academicYearId !== "string" || !isUuid(academicYearId) || !name || name.length > 100 || !isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate) {
+      throw new ApiError(400, "INVALID_TERM", "Provide a valid academicYearId, name and date range.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "TERM_CREATE_DENIED", "Only school administrators can create terms.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.terms (school_id, academic_year_id, name, start_date, end_date)
+           SELECT $1, ay.id, $3, $4::date, $5::date
+             FROM public.academic_years ay
+            WHERE ay.school_id = $1 AND ay.id = $2
+              AND $4::date >= ay.start_date AND $5::date <= ay.end_date
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     academic_year_id::text AS "academicYearId", name,
+                     start_date::text AS "startDate", end_date::text AS "endDate"`,
+          [schoolId, academicYearId, name, startDate, endDate],
+        );
+        if (!inserted.rows[0]) throw new ApiError(400, "TERM_OUTSIDE_ACADEMIC_YEAR", "The term dates must fall within the selected academic year.");
+        return inserted.rows[0];
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "TERM_CONFLICT", "A term with that name already exists in this academic year or its references are invalid.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const classesPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/classes$/);
+  if (method === "POST" && classesPostMatch) {
+    const schoolId = classesPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_CLASS", "Provide a class object.");
+    const input = requestBody as Record<string, unknown>;
+    const academicYearId = input.academicYearId;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const streamName = input.streamName === undefined ? "" : (typeof input.streamName === "string" ? input.streamName.trim() : null);
+    if (typeof academicYearId !== "string" || !isUuid(academicYearId) || !name || name.length > 100 || streamName === null || streamName.length > 100) {
+      throw new ApiError(400, "INVALID_CLASS", "Provide a valid academicYearId, class name and optional stream name.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "CLASS_CREATE_DENIED", "Only school administrators can create classes.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.school_classes (school_id, academic_year_id, name, stream_name)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     academic_year_id::text AS "academicYearId", name,
+                     stream_name AS "streamName", is_active AS "isActive"`,
+          [schoolId, academicYearId, name, streamName],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "CLASS_CONFLICT", "The class already exists for this academic year or the academic year is invalid.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const subjectsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/subjects$/);
+  if (method === "POST" && subjectsPostMatch) {
+    const schoolId = subjectsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_SUBJECT", "Provide a subject object.");
+    const input = requestBody as Record<string, unknown>;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const code = typeof input.code === "string" ? input.code.trim().toUpperCase() : "";
+    if (!name || name.length > 100 || !code || code.length > 30 || !/^[A-Z0-9_-]+$/.test(code)) {
+      throw new ApiError(400, "INVALID_SUBJECT", "Provide a subject name and a code containing only letters, numbers, hyphens or underscores.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "SUBJECT_CREATE_DENIED", "Only school administrators can create subjects.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.subjects (school_id, name, code)
+           VALUES ($1, $2, $3)
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     name, code, is_active AS "isActive"`,
+          [schoolId, name, code],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "SUBJECT_CONFLICT", "A subject with that code already exists in this school.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
   }
 
   const academicYearsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
