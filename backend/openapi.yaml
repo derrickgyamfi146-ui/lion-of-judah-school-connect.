@@ -16,6 +16,7 @@ tags:
   - name: Students
   - name: Attendance
   - name: Fees
+  - name: Communications
 paths:
   /v1/me:
     get:
@@ -272,6 +273,107 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: Invoice balance exceeded or operation ID conflict
+  /v1/schools/{schoolId}/announcements:
+    get:
+      tags: [Communications]
+      summary: List announcements visible to the authenticated school member
+      operationId: listAnnouncements
+      description: >
+        Database row-level security filters school-wide and class-targeted
+        announcements to the current user's school and verified child or
+        assigned class. Results are limited to the latest 100.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized announcements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, body, publishedAt]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: [string, 'null']
+                          format: uuid
+                        title:
+                          type: string
+                        body:
+                          type: string
+                        publishedAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/homework:
+    get:
+      tags: [Communications]
+      summary: List class homework visible to the authenticated user
+      operationId: listClassHomework
+      description: >
+        Database row-level security limits guardians to their verified
+        children's current classes and teachers to assigned classes.
+        Results are limited to the latest 100.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized class homework
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, classId, title, instructions, publishedAt]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        title:
+                          type: string
+                        instructions:
+                          type: string
+                        dueDate:
+                          type: [string, 'null']
+                          format: date
+                        publishedAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/attendance:
     get:
       tags: [Attendance]
