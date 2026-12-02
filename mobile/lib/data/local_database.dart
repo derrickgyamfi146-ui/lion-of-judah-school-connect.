@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
 
   Database? _database;
 
@@ -104,8 +104,8 @@ class LocalDatabase {
     ''');
 
     await db.execute('''
-      CREATE UNIQUE INDEX idx_attendance_unique_student_day
-      ON attendance_drafts(school_id, student_id, class_id, attendance_date)
+      CREATE UNIQUE INDEX idx_attendance_unique_student_date
+      ON attendance_drafts(school_id, student_id, attendance_date)
     ''');
 
     await db.execute('''
@@ -171,6 +171,18 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '4'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    if (oldVersion < 5 && newVersion >= 5) {
+      await db.execute('DROP INDEX IF EXISTS idx_attendance_unique_student_day');
+      await db.execute('''
+        CREATE UNIQUE INDEX idx_attendance_unique_student_date
+        ON attendance_drafts(school_id, student_id, attendance_date)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '5'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
