@@ -5,7 +5,7 @@ import { AuthenticationError } from "./auth.js";
 import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
 import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
-import { createPendingGuardianLink, decideGuardianLink, parseGuardianLinkInput } from "./guardian-links.js";
+import { createPendingGuardianLink, decideGuardianLink, listPendingGuardianLinks, parseGuardianLinkInput } from "./guardian-links.js";
 
 interface Authenticator {
   authenticate(headers: IncomingMessage["headers"]): Promise<string>;
@@ -143,6 +143,16 @@ async function route(
   }
 
   const guardianLinksMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/links$/);
+  if (method === "GET" && guardianLinksMatch) {
+    const schoolId = guardianLinksMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_LIST_DENIED", "Only school administrators can review guardian link requests.");
+      return listPendingGuardianLinks(db, schoolId);
+    });
+    return { status: 200, body };
+  }
   if (method === "POST" && guardianLinksMatch) {
     const schoolId = guardianLinksMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
