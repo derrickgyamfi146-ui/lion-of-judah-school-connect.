@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
 
   Database? _database;
 
@@ -120,6 +120,48 @@ class LocalDatabase {
       )
     ''');
 
+
+    await db.execute('''
+      CREATE TABLE cached_fee_invoices (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        invoice_number TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount_due_pesewas INTEGER NOT NULL CHECK(amount_due_pesewas > 0),
+        amount_paid_pesewas INTEGER NOT NULL DEFAULT 0 CHECK(amount_paid_pesewas >= 0),
+        balance_pesewas INTEGER NOT NULL CHECK(balance_pesewas >= 0),
+        currency TEXT NOT NULL DEFAULT 'GHS' CHECK(currency = 'GHS'),
+        status TEXT NOT NULL CHECK(status IN ('draft', 'issued', 'void')),
+        due_date TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_cached_fee_invoices_school_student
+      ON cached_fee_invoices(school_id, student_id, status)
+    ''');
+    await db.execute('''
+      CREATE TABLE fee_payment_drafts (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        invoice_id TEXT NOT NULL,
+        amount_paid_pesewas INTEGER NOT NULL CHECK(amount_paid_pesewas > 0),
+        payment_method TEXT NOT NULL CHECK(payment_method IN ('cash', 'bank_transfer', 'mobile_money_manual', 'cheque', 'other')),
+        reference_note TEXT,
+        operation_id TEXT NOT NULL UNIQUE,
+        received_at_device TEXT NOT NULL,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_fee_payment_drafts_school_sync
+      ON fee_payment_drafts(school_id, sync_state, created_at)
+    ''');
+
     await db.insert('app_metadata', {
       'key': 'schema_version',
       'value': version.toString(),
@@ -191,6 +233,54 @@ class LocalDatabase {
         {'key': 'schema_version', 'value': '5'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+
+    if (oldVersion < 6 && newVersion >= 6) {
+      await db.execute('''
+        CREATE TABLE cached_fee_invoices (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          invoice_number TEXT NOT NULL,
+          description TEXT NOT NULL,
+          amount_due_pesewas INTEGER NOT NULL CHECK(amount_due_pesewas > 0),
+          amount_paid_pesewas INTEGER NOT NULL DEFAULT 0 CHECK(amount_paid_pesewas >= 0),
+          balance_pesewas INTEGER NOT NULL CHECK(balance_pesewas >= 0),
+          currency TEXT NOT NULL DEFAULT 'GHS' CHECK(currency = 'GHS'),
+          status TEXT NOT NULL CHECK(status IN ('draft', 'issued', 'void')),
+          due_date TEXT,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_cached_fee_invoices_school_student
+        ON cached_fee_invoices(school_id, student_id, status)
+      ''');
+      await db.execute('''
+        CREATE TABLE fee_payment_drafts (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          invoice_id TEXT NOT NULL,
+          amount_paid_pesewas INTEGER NOT NULL CHECK(amount_paid_pesewas > 0),
+          payment_method TEXT NOT NULL CHECK(payment_method IN ('cash', 'bank_transfer', 'mobile_money_manual', 'cheque', 'other')),
+          reference_note TEXT,
+          operation_id TEXT NOT NULL UNIQUE,
+          received_at_device TEXT NOT NULL,
+          sync_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_fee_payment_drafts_school_sync
+        ON fee_payment_drafts(school_id, sync_state, created_at)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '6'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
     }
   }
 
