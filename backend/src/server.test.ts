@@ -987,7 +987,7 @@ test("academic setup endpoints reject malformed school and year identifiers befo
   const invalidSchool = await fetch(`${api.url}/v1/schools/nope/academic-years`, { headers });
   assert.equal(invalidSchool.status, 400);
   const invalidYear = await fetch(
-    "${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/terms?academicYearId=nope",
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/terms?academicYearId=nope`,
     { headers },
   );
   assert.equal(invalidYear.status, 400);
