@@ -20,6 +20,9 @@ This document distinguishes implemented code from a deployable school system. A 
 - Teacher result review exposes author identity only to staff; guardians receive no author ID.
 - A teacher can edit/publish only their own draft. Other staff drafts and published results are read-only in the review screen.
 - Class-specific subject options are filtered by active teaching assignments.
+- School administrators can create academic years, terms within a year, classes within a year, and subjects through school-scoped API endpoints.
+- Mobile administrator Academic Setup screen provides date-picker forms and authenticated creation for those four academic structures.
+- Automated backend and mobile API tests cover academic setup reads, creation permissions, school scoping, and input validation; latest verification is still pending after the current changes.
 
 ## Latest verification
 
@@ -42,7 +45,7 @@ GitHub Actions run [46898169448](https://github.com/derrickgyamfi146-ui/lion-of-
 ## Next implementation sequence
 
 1. Complete a safe local-data lifecycle: account-scoped cache ownership, pending-work handling, explicit sign-out cleanup, and account-switch isolation.
-2. Finish remaining school setup and academic administration workflows (academic years, terms, classes, subjects, assignments, timetable).
+2. Add academic structure editing/archiving, teacher assignments, timetable, and school calendar workflows.
 3. Add controlled school-admin workflows for admissions, guardian verification, staff assignments, and account provisioning.
 4. Select an identity provider with the school and implement its supported secure flow (browser-based authorization with PKCE if required); do not invent a password system or embed client secrets in the APK.
 5. Configure a real API/database host only after explicit approval, then test deployment, backups, restore, revocation, and school acceptance.
