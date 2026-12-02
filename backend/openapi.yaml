@@ -33,6 +33,38 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
   /v1/schools/{schoolId}/academic-years:
+    post:
+      tags: [School]
+      summary: Create an academic year (school administrators only)
+      operationId: createAcademicYear
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, startDate, endDate]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+                status: { type: string, enum: [planned, active, completed], default: planned }
+      responses:
+        '201':
+          description: Academic year created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AcademicYear' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate academic year name or conflicting dates
     get:
       tags: [School]
       summary: List academic years for an authorized school member
@@ -57,6 +89,38 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/terms:
+    post:
+      tags: [School]
+      summary: Create a term within an academic year (school administrators only)
+      operationId: createSchoolTerm
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [academicYearId, name, startDate, endDate]
+              properties:
+                academicYearId: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+      responses:
+        '201':
+          description: Term created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolTerm' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate term name
     get:
       tags: [School]
       summary: List terms, optionally for one academic year
@@ -89,6 +153,1179 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/subjects:
+    post:
+      tags: [School]
+      summary: Create a subject (school administrators only)
+      operationId: createSchoolSubject
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                code: { type: string, pattern: '^[A-Za-z0-9_-]+      tags: [School]
+      summary: List active subjects visible to school administrators and teachers
+      operationId: listSchoolSubjects
+      description: Subject catalogue access is staff-only; teacher rows are additionally filtered by database row-level security to active teaching assignments.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Authorized active subjects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolSubject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/classes:
+    post:
+      tags: [School]
+      summary: Create a class in an academic year (school administrators only)
+      operationId: createSchoolClass
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [academicYearId, name]
+              properties:
+                academicYearId: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                streamName: { type: string, maxLength: 100, default: '' }
+      responses:
+        '201':
+          description: Class created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolClass' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate class name and stream for the academic year
+    get:
+      tags: [School]
+      summary: List classes visible to the current user
+      operationId: listSchoolClasses
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Authorized class list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolClass'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/students:
+    get:
+      tags: [Students]
+      summary: List students visible to the current user
+      operationId: listSchoolStudents
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Authorized, paginated student list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/children:
+    get:
+      tags: [Students]
+      summary: List children with verified links to the authenticated guardian
+      operationId: listGuardianChildren
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Verified linked children only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [studentId, studentName, admissionNumber]
+                      properties:
+                        studentId:
+                          type: string
+                          format: uuid
+                        studentName:
+                          type: string
+                        admissionNumber:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/fees/invoices:
+    get:
+      tags: [Fees]
+      summary: List invoices and calculated balances visible to the current user
+      operationId: listFeeInvoices
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: studentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Invoices and balances in integer GHS pesewas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [invoiceId, invoiceNumber, studentId, amountDuePesewas, amountPaidPesewas, balancePesewas, currency, status]
+                      properties:
+                        invoiceId:
+                          type: string
+                          format: uuid
+                        invoiceNumber:
+                          type: string
+                        studentId:
+                          type: string
+                          format: uuid
+                        studentName:
+                          type: string
+                        amountDuePesewas:
+                          type: string
+                        amountPaidPesewas:
+                          type: string
+                        balancePesewas:
+                          type: string
+                        currency:
+                          type: string
+                          enum: [GHS]
+                        status:
+                          type: string
+                          enum: [draft, issued, void]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Fees]
+      summary: Issue a fee invoice for one student
+      operationId: createFeeInvoice
+      description: School administrators only. The school and creator are derived from the authenticated session.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId, academicYearId, termId, description, amountDuePesewas]
+              properties:
+                studentId:
+                  type: string
+                  format: uuid
+                academicYearId:
+                  type: string
+                  format: uuid
+                termId:
+                  type: string
+                  format: uuid
+                description:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                amountDuePesewas:
+                  type: integer
+                  minimum: 1
+                dueDate:
+                  type: [string, 'null']
+                  format: date
+      responses:
+        '201':
+          description: Issued invoice
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/fees/payments/sync:
+    post:
+      tags: [Fees]
+      summary: Record one manual fee payment idempotently
+      operationId: recordFeePayment
+      description: >
+        School administrators only. The server derives the receiving staff
+        identity from the authenticated session. Amounts are integer pesewas.
+        This records cash, bank transfer, cheque, other, or a manually entered
+        MoMo reference; it does not initiate or verify a money transfer.
+        Repeating an identical operationId returns the original receipt.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operationId, invoiceId, amountPaidPesewas, paymentMethod, receivedAtDevice]
+              properties:
+                operationId:
+                  type: string
+                  format: uuid
+                invoiceId:
+                  type: string
+                  format: uuid
+                amountPaidPesewas:
+                  type: integer
+                  minimum: 1
+                paymentMethod:
+                  type: string
+                  enum: [cash, bank_transfer, mobile_money_manual, cheque, other]
+                referenceNote:
+                  type: [string, 'null']
+                  maxLength: 240
+                receivedAtDevice:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Payment recorded or original receipt returned for a retry
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Invoice balance exceeded or operation ID conflict
+  /v1/schools/{schoolId}/announcements:
+    post:
+      tags: [Communications]
+      summary: Publish a school-wide or class announcement
+      operationId: publishAnnouncement
+      description: School administrators may publish school-wide notices; administrators and assigned teachers may publish class notices. Creator identity is derived from the authenticated session.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body]
+              properties:
+                classId:
+                  type: [string, 'null']
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 8000
+      responses:
+        '201':
+          description: Announcement published
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [Communications]
+      summary: List announcements visible to the authenticated school member
+      operationId: listAnnouncements
+      description: >
+        Database row-level security filters school-wide and class-targeted
+        announcements to the current user's school and verified child or
+        assigned class. Results are limited to the latest 100.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized announcements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, body, publishedAt]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: [string, 'null']
+                          format: uuid
+                        title:
+                          type: string
+                        body:
+                          type: string
+                        publishedAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/homework:
+    post:
+      tags: [Communications]
+      summary: Publish homework to a class
+      operationId: publishClassHomework
+      description: School administrators and assigned teachers may publish homework. Creator identity is derived from the authenticated session.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classId, title, instructions]
+              properties:
+                classId:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                instructions:
+                  type: string
+                  minLength: 1
+                  maxLength: 8000
+                dueDate:
+                  type: [string, 'null']
+                  format: date
+      responses:
+        '201':
+          description: Homework published
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [Communications]
+      summary: List class homework visible to the authenticated user
+      operationId: listClassHomework
+      description: >
+        Database row-level security limits guardians to their verified
+        children's current classes and teachers to assigned classes.
+        Results are limited to the latest 100.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized class homework
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, classId, title, instructions, publishedAt]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        title:
+                          type: string
+                        instructions:
+                          type: string
+                        dueDate:
+                          type: [string, 'null']
+                          format: date
+                        publishedAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/results/options:
+    get:
+      tags: [Results]
+      summary: List authorized choices for result entry
+      operationId: getResultEntryOptions
+      description: >
+        Returns classes, active students, subjects and terms in the selected school.
+        Teachers receive only their assigned classes and subjects; the database
+        remains the final authorization boundary when a result is saved.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized result-entry choices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [classes, students, subjects, terms]
+                properties:
+                  classes:
+                    type: array
+                    items:
+                      type: object
+                  students:
+                    type: array
+                    items:
+                      type: object
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                  terms:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/results:
+    post:
+      tags: [Results]
+      summary: Enter or publish a student result
+      operationId: createStudentResult
+      description: >
+        Administrators and assigned teachers may enter results. Database row-level
+        security verifies the school, student, class, subject and teacher assignment.
+        Draft results are hidden from guardians; published results become visible
+        only to the student's verified guardians.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId, classId, subjectId, termId, assessmentName, score, maximumScore]
+              properties:
+                operationId:
+                  type: string
+                  format: uuid
+                  description: Stable client-generated ID; reuse the same value for every retry.
+                studentId:
+                  type: string
+                  format: uuid
+                classId:
+                  type: string
+                  format: uuid
+                subjectId:
+                  type: string
+                  format: uuid
+                termId:
+                  type: string
+                  format: uuid
+                assessmentName:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                score:
+                  type: number
+                  minimum: 0
+                maximumScore:
+                  type: number
+                  exclusiveMinimum: 0
+                teacherComment:
+                  type: string
+                  maxLength: 2000
+                status:
+                  type: string
+                  enum: [draft, published]
+      responses:
+        '201':
+          description: Result entered
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The operation ID was previously used for different result details.
+    get:
+      tags: [Results]
+      summary: List results visible to the authenticated school member
+      operationId: listStudentResults
+      description: >
+        Guardians must specify one child. The API and database return only
+        published results for a verified linked child. Teachers are limited
+        to assigned classes and subjects; administrators see their own school.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: studentId
+          in: query
+          required: false
+          description: Required for guardians; must identify a verified linked child.
+          schema:
+            type: string
+            format: uuid
+        - name: termId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Results filtered by database row-level security
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, subjectName, termName, assessmentName, score, maximumScore, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        studentName:
+                          type: string
+                        classId:
+                          type: string
+                          format: uuid
+                        subjectName:
+                          type: string
+                        termName:
+                          type: string
+                        assessmentName:
+                          type: string
+                        score:
+                          type: string
+                        maximumScore:
+                          type: string
+                        teacherComment:
+                          type: string
+                        status:
+                          type: string
+                          enum: [draft, published]
+                        publishedAt:
+                          type: [string, 'null']
+                          format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/results/{resultId}:
+    patch:
+      tags: [Results]
+      summary: Update or publish an existing draft result
+      operationId: updateStudentResult
+      description: >
+        Only the original staff member who recorded a draft may update it.
+        The database enforces school membership and current teacher class/subject
+        assignment. Published results cannot be edited through this endpoint.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: resultId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assessmentName, score, maximumScore, status]
+              properties:
+                assessmentName:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                score:
+                  type: number
+                  minimum: 0
+                maximumScore:
+                  type: number
+                  exclusiveMinimum: 0
+                teacherComment:
+                  type: string
+                  maxLength: 2000
+                status:
+                  type: string
+                  enum: [draft, published]
+      responses:
+        '200':
+          description: Draft updated or published
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Draft is unavailable or cannot be changed
+
+  /v1/schools/{schoolId}/attendance:
+    get:
+      tags: [Attendance]
+      summary: List attendance records visible to the current user for one date
+      operationId: listAttendanceForDate
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Attendance records filtered by database row-level security
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, classId, attendanceDate, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        attendanceDate:
+                          type: string
+                          format: date
+                        status:
+                          type: string
+                          enum: [present, absent, late, excused]
+                        reason:
+                          type: [string, 'null']
+                        serverCreatedAt:
+                          type: string
+                          format: date-time
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/attendance:
+    get:
+      tags: [Attendance]
+      summary: List attendance records visible to the authenticated member
+      operationId: listAttendance
+      description: >
+        School administrators and teachers must supply a date. Guardians may
+        request recent history, optionally for one student; row-level security
+        restricts guardian results to verified linked children.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: studentId
+          in: query
+          required: false
+          description: Guardian-only filter for one verified linked child.
+          schema:
+            type: string
+            format: uuid
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Authorized attendance history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, classId, attendanceDate, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        attendanceDate:
+                          type: string
+                          format: date
+                        status:
+                          type: string
+                          enum: [present, absent, late, excused]
+                        reason:
+                          type: [string, 'null']
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/attendance/sync:
+    post:
+      tags: [Attendance]
+      summary: Submit offline attendance operations
+      operationId: submitAttendanceOperations
+      description: >
+        The server derives actor identity from the verified bearer token. It
+        ignores/rejects client-supplied actor IDs and checks school membership,
+        teacher assignment, class scope, student scope, and duplicate operation
+        IDs. Each operation is processed idempotently. A retry with the same
+        operationId returns the original result.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operations]
+              properties:
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/AttendanceOperation'
+      responses:
+        '200':
+          description: Per-operation accepted, rejected or conflict results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncOperationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Operation ID reused with a different payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The future API must validate signature, issuer, audience, expiry and
+        revocation/session status. A client-provided user ID is never an identity.
+  parameters:
+    SchoolId:
+      name: schoolId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing, expired or invalid session
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Authenticated user lacks school or record permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    BadRequest:
+      description: Invalid request shape or field values
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    AccountContext:
+      type: object
+      required: [user, memberships]
+      properties:
+        user:
+          type: object
+          required: [id, display_name, account_active]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+            account_active:
+              type: boolean
+        memberships:
+          type: array
+          items:
+            type: object
+            required: [id, school_id, school_name, role, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              school_id:
+                type: string
+                format: uuid
+              school_name:
+                type: string
+              role:
+                type: string
+                enum: [school_admin, teacher, guardian, student, staff]
+              status:
+                type: string
+                enum: [active, suspended, revoked]
+    AcademicYear:
+      type: object
+      required: [id, schoolId, name, startDate, endDate, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [planned, active, completed]
+    SchoolTerm:
+      type: object
+      required: [id, schoolId, academicYearId, name, startDate, endDate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        academicYearId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+    SchoolSubject:
+      type: object
+      required: [id, schoolId, name, code, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        isActive:
+          type: boolean
+    SchoolClass:
+      type: object
+      required: [id, schoolId, name, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        streamName:
+          type: string
+        isActive:
+          type: boolean
+    Student:
+      type: object
+      required: [id, schoolId, admissionNumber, displayName, studentStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        admissionNumber:
+          type: string
+        displayName:
+          type: string
+        classId:
+          type: [string, 'null']
+          format: uuid
+        studentStatus:
+          type: string
+          enum: [active, transferred, graduated, withdrawn]
+    StudentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Student'
+        nextCursor:
+          type: [string, 'null']
+    AttendanceOperation:
+      type: object
+      required: [operationId, classId, studentId, attendanceDate, status, deviceRecordedAt]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        attendanceDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [present, absent, late, excused]
+        reason:
+          type: string
+          maxLength: 500
+        deviceRecordedAt:
+          type: string
+          format: date-time
+    SyncOperationResult:
+      type: object
+      required: [operationId, status]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [accepted, already_applied, rejected, conflict]
+        serverRecordId:
+          type: string
+          format: uuid
+        errorCode:
+          type: string
+    ApiError:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+, maxLength: 30 }
+      responses:
+        '201':
+          description: Subject created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolSubject' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Subject code already exists
     get:
       tags: [School]
       summary: List active subjects visible to school administrators and teachers
@@ -114,6 +1351,37 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/classes:
+    post:
+      tags: [School]
+      summary: Create a class in an academic year (school administrators only)
+      operationId: createSchoolClass
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [academicYearId, name]
+              properties:
+                academicYearId: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                streamName: { type: string, maxLength: 100, default: '' }
+      responses:
+        '201':
+          description: Class created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchoolClass' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate class name and stream for the academic year
     get:
       tags: [School]
       summary: List classes visible to the current user
