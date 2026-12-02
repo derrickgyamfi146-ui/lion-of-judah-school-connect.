@@ -62,6 +62,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate OpenAPI YAML syntax
+        run: ruby -e 'require "yaml"; YAML.load_file("backend/openapi.yaml")'
+
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
