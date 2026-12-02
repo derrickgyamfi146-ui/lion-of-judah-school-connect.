@@ -993,3 +993,82 @@ test("academic setup endpoints reject malformed school and year identifiers befo
   assert.equal(invalidYear.status, 400);
   assert.equal(queried, false);
 });
+
+test("academic structure creation is school-admin only and uses validated school-scoped inserts", async () => {
+  const captured: Array<{ sql: string; values?: unknown[] }> = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      captured.push(values === undefined ? { sql } : { sql, values });
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("INSERT INTO public.academic_years")) return { rows: [{ id: "20000000-0000-4000-8000-000000000001", name: "2026/2027" }] };
+      if (sql.includes("INSERT INTO public.terms")) return { rows: [{ id: "20000000-0000-4000-8000-000000000002", name: "Term 1" }] };
+      if (sql.includes("INSERT INTO public.school_classes")) return { rows: [{ id: "20000000-0000-4000-8000-000000000003", name: "JHS 1" }] };
+      if (sql.includes("INSERT INTO public.subjects")) return { rows: [{ id: "20000000-0000-4000-8000-000000000004", name: "English" }] };
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const requests: Array<[string, Record<string, unknown>]> = [
+    [`/v1/schools/${schoolId}/academic-years`, { name: "2026/2027", startDate: "2026-09-01", endDate: "2027-07-31" }],
+    [`/v1/schools/${schoolId}/terms`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "Term 1", startDate: "2026-09-01", endDate: "2026-12-15" }],
+    [`/v1/schools/${schoolId}/classes`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "JHS 1", streamName: "A" }],
+    [`/v1/schools/${schoolId}/subjects`, { name: "English", code: "eng" }],
+  ];
+  for (const [path, payload] of requests) {
+    const response = await fetch(`${api.url}${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
+    assert.equal(response.status, 201, path);
+  }
+  const writes = captured.filter((entry) => /INSERT INTO public\.(academic_years|terms|school_classes|subjects)/.test(entry.sql));
+  assert.equal(writes.length, 4);
+  for (const write of writes) assert.equal(write.values?.[0], schoolId);
+  assert.deepEqual(writes[3]?.values, [schoolId, "English", "ENG"]);
+});
+
+test("guardians cannot create academic years, terms, classes or subjects", async () => {
+  let writes = 0;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (/INSERT INTO public\.(academic_years|terms|school_classes|subjects)/.test(sql)) writes += 1;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const requests: Array<[string, Record<string, unknown>]> = [
+    [`/v1/schools/${schoolId}/academic-years`, { name: "2026/2027", startDate: "2026-09-01", endDate: "2027-07-31" }],
+    [`/v1/schools/${schoolId}/terms`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "Term 1", startDate: "2026-09-01", endDate: "2026-12-15" }],
+    [`/v1/schools/${schoolId}/classes`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "JHS 1" }],
+    [`/v1/schools/${schoolId}/subjects`, { name: "English", code: "ENG" }],
+  ];
+  for (const [path, payload] of requests) {
+    const response = await fetch(`${api.url}${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
+    assert.equal(response.status, 403, path);
+  }
+  assert.equal(writes, 0);
+});
+
+test("academic structure creation rejects malformed dates and identifiers before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const invalidYear = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-years`, {
+    method: "POST", headers, body: JSON.stringify({ name: "2026/2027", startDate: "2026-02-30", endDate: "2027-07-31" }),
+  });
+  assert.equal(invalidYear.status, 400);
+  const invalidSubject = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/subjects`, {
+    method: "POST", headers, body: JSON.stringify({ name: "English", code: "BAD CODE" }),
+  });
+  assert.equal(invalidSubject.status, 400);
+  const invalidSchool = await fetch(`${api.url}/v1/schools/nope/classes`, {
+    method: "POST", headers, body: JSON.stringify({ academicYearId: "20000000-0000-4000-8000-000000000001", name: "JHS 1" }),
+  });
+  assert.equal(invalidSchool.status, 400);
+  assert.equal(queried, false);
+});
