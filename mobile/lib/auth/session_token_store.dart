@@ -78,6 +78,14 @@ class SecureSessionTokenStore implements SessionTokenStore {
     );
   }
 
+  /// Suitable as the [SchoolApiClient.accessTokenProvider] callback:
+  /// `accessTokenProvider: tokenStore.readAccessToken`.
+  ///
+  /// An empty value deliberately lets the API client reject the request as
+  /// unauthenticated. This method never refreshes or invents a token.
+  Future<String> readAccessToken() async =>
+      (await read())?.accessToken ?? '';
+
   @override
   Future<void> write(SessionTokens tokens) async {
     if (!tokens.isUsable) {
