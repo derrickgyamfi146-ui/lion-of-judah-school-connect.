@@ -12,7 +12,7 @@ class LocalDatabase {
   LocalDatabase.forTesting(Database database) : _database = database;
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
 
   Database? _database;
 
@@ -235,6 +235,18 @@ class LocalDatabase {
         day TEXT NOT NULL,
         start_time TEXT NOT NULL,
         end_time TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE preview_homework_assignments (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        school_class TEXT NOT NULL,
+        due_date TEXT NOT NULL,
+        instructions TEXT NOT NULL DEFAULT '',
+        is_done INTEGER NOT NULL DEFAULT 0 CHECK(is_done IN (0, 1)),
         created_at TEXT NOT NULL
       )
     ''');
@@ -504,6 +516,27 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '12'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 13 && newVersion >= 13) {
+      // Synthetic homework examples stay device-only and never enter sync.
+      await db.execute('''
+        CREATE TABLE preview_homework_assignments (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          school_class TEXT NOT NULL,
+          due_date TEXT NOT NULL,
+          instructions TEXT NOT NULL DEFAULT '',
+          is_done INTEGER NOT NULL DEFAULT 0 CHECK(is_done IN (0, 1)),
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '13'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
