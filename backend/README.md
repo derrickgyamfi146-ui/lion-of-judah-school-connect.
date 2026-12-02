@@ -48,6 +48,12 @@ No identity provider, production database, hosting service or credentials have b
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
 
+## Request rate limiting
+
+The API applies a process-local fixed-window limit of 600 authenticated requests per account per 60 seconds. The limit is keyed only by the verified identity subject, not a client-supplied user ID, and returns HTTP 429 with a `Retry-After` header when exceeded. Tracked account windows are bounded in memory. Health and readiness probes are exempt.
+
+This is defense in depth for a single API process, not a distributed production rate limiter. A production deployment with multiple instances must also enforce shared limits at its trusted API gateway or reverse proxy. It does not replace abuse monitoring, authentication controls or provider-side login throttling.
+
 ## Automated checks
 
 GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, OpenAPI YAML validation, and PostgreSQL 16 migration/security tests using synthetic records only.
