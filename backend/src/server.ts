@@ -450,6 +450,85 @@ async function route(
     return { status: 200, body };
   }
 
+  const resultEntryOptionsMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/results\\/options$/);
+  if (method === "GET" && resultEntryOptionsMatch) {
+    const schoolId = resultEntryOptionsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const requestedClassId = url.searchParams.get("classId");
+    if (requestedClassId && !isUuid(requestedClassId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "RESULT_ENTRY_OPTIONS_DENIED", "Only school administrators and teachers can prepare student results.");
+      }
+      const classResult = await db.query(
+        `SELECT sc.id::text AS id, sc.name, sc.stream_name AS "streamName",
+                sc.academic_year_id::text AS "academicYearId"
+           FROM public.school_classes sc
+          WHERE sc.school_id = $1 AND sc.is_active = true
+            AND ($2 = 'school_admin' OR EXISTS (
+              SELECT 1 FROM public.teaching_assignments ta
+               WHERE ta.school_id = sc.school_id AND ta.class_id = sc.id
+                 AND ta.staff_user_id = $3 AND ta.assignment_status = 'active'
+                 AND ta.academic_year_id = sc.academic_year_id
+            ))
+          ORDER BY sc.name, sc.stream_name, sc.id`,
+        [schoolId, role, userId],
+      );
+      const studentValues: unknown[] = [schoolId, role, userId];
+      const studentFilters = [
+        "st.school_id = $1",
+        "st.student_status = 'active'",
+        "sc.is_active = true",
+        "($2 = 'school_admin' OR EXISTS (SELECT 1 FROM public.teaching_assignments ta WHERE ta.school_id = st.school_id AND ta.class_id = st.class_id AND ta.staff_user_id = $3 AND ta.assignment_status = 'active' AND ta.academic_year_id = sc.academic_year_id))",
+      ];
+      if (requestedClassId) {
+        studentValues.push(requestedClassId);
+        studentFilters.push("st.class_id = $4");
+      }
+      const studentResult = await db.query(
+        `SELECT st.id::text AS id, st.class_id::text AS "classId",
+                st.display_name AS "displayName", st.admission_number AS "admissionNumber"
+           FROM public.students st
+           JOIN public.school_classes sc
+             ON sc.school_id = st.school_id AND sc.id = st.class_id
+          WHERE ${studentFilters.join(" AND ")}
+          ORDER BY st.display_name, st.id LIMIT 500`,
+        studentValues,
+      );
+      const subjectResult = await db.query(
+        `SELECT DISTINCT sub.id::text AS id, sub.name, sub.code
+           FROM public.subjects sub
+          WHERE sub.school_id = $1 AND sub.is_active = true
+            AND ($2 = 'school_admin' OR EXISTS (
+              SELECT 1 FROM public.teaching_assignments ta
+               WHERE ta.school_id = sub.school_id AND ta.subject_id = sub.id
+                 AND ta.staff_user_id = $3 AND ta.assignment_status = 'active'
+            ))
+          ORDER BY sub.name, sub.id`,
+        [schoolId, role, userId],
+      );
+      const termResult = await db.query(
+        `SELECT t.id::text AS id, t.name, t.start_date::text AS "startDate",
+                t.end_date::text AS "endDate", t.academic_year_id::text AS "academicYearId",
+                ay.name AS "academicYearName"
+           FROM public.terms t
+           JOIN public.academic_years ay
+             ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+          WHERE t.school_id = $1
+          ORDER BY t.start_date DESC, t.id DESC LIMIT 50`,
+        [schoolId],
+      );
+      return {
+        classes: classResult.rows,
+        students: studentResult.rows,
+        subjects: subjectResult.rows,
+        terms: termResult.rows,
+      };
+    });
+    return { status: 200, body };
+  }
+
   const attendanceListMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance$/);
   if (method === "GET" && attendanceListMatch) {
     const schoolId = attendanceListMatch[1]!;
