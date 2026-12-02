@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
 
   Database? _database;
 
@@ -163,6 +163,16 @@ class LocalDatabase {
       ON fee_payment_drafts(school_id, sync_state, created_at)
     ''');
 
+    await db.execute('''
+      CREATE TABLE cached_communications (
+        school_id TEXT NOT NULL,
+        resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY(school_id, resource)
+      )
+    ''');
+
     await db.insert('app_metadata', {
       'key': 'schema_version',
       'value': version.toString(),
@@ -291,6 +301,23 @@ class LocalDatabase {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
+    if (oldVersion < 8 && newVersion >= 8) {
+      await db.execute('''
+        CREATE TABLE cached_communications (
+          school_id TEXT NOT NULL,
+          resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(school_id, resource)
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '8'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
   }
 
   Future<void> close() async {
