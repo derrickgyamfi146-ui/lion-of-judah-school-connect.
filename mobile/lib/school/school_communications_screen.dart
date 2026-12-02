@@ -47,6 +47,7 @@ class _SchoolCommunicationsScreenState
       resource: 'announcements',
     );
     _homework = _cache.load(
+      userId: widget.userId,
       schoolId: widget.schoolId,
       resource: 'homework',
     );
@@ -69,6 +70,7 @@ class _SchoolCommunicationsScreenState
         items: results[0],
       );
       await _cache.save(
+        userId: widget.userId,
         schoolId: widget.schoolId,
         resource: 'homework',
         items: results[1],
