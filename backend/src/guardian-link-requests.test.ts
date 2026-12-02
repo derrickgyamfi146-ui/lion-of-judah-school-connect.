@@ -36,6 +36,7 @@ test("guardian can list only their own request status", async () => {
   }};
   const result = await listGuardianLinkRequests(db, schoolId, guardianId, false);
   assert.match(sql, /guardian_user_id = \$2/);
+  assert.match(sql, /req\.expires_at <= now\(\).*THEN 'expired'/s);
   assert.equal(result.items[0]?.status, "pending");
 });
 
@@ -45,7 +46,7 @@ test("school admin queue is school-scoped and includes only pending requests", a
     sql = statement; return { rows: [] };
   }};
   await listGuardianLinkRequests(db, schoolId, adminId, true);
-  assert.match(sql, /status = 'pending'/);
+  assert.match(sql, /req\.status = 'pending' AND req\.expires_at > now\(\)/);
   assert.doesNotMatch(sql, /guardian_user_id = \$2/);
   assert.match(sql, /public\.list_school_guardians/);
   assert.match(sql, /guardianName/);
