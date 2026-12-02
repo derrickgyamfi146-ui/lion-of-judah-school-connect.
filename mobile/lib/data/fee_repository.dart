@@ -72,6 +72,32 @@ class CachedFeeInvoice {
       );
 }
 
+class FeePaymentHistoryRecord {
+  const FeePaymentHistoryRecord({
+    required this.id,
+    required this.invoiceId,
+    required this.invoiceNumber,
+    required this.amountPaidPesewas,
+    required this.paymentMethod,
+    required this.receivedAtDevice,
+    required this.syncState,
+    this.receiptNumber,
+    this.referenceNote,
+  });
+
+  final String id;
+  final String invoiceId;
+  final String invoiceNumber;
+  final int amountPaidPesewas;
+  final String paymentMethod;
+  final String receivedAtDevice;
+  final String syncState;
+  final String? receiptNumber;
+  final String? referenceNote;
+
+  bool get isConfirmed => syncState == 'synced' && receiptNumber != null;
+}
+
 class FeePaymentDraftResult {
   const FeePaymentDraftResult({
     required this.saved,
@@ -232,6 +258,36 @@ class FeeRepository {
       });
       return FeePaymentDraftResult(saved: true, operationId: operationId);
     });
+  }
+
+  /// Returns local payment history. A receipt is shown as confirmed only
+  /// when the trusted server has accepted the operation and supplied its number.
+  Future<List<FeePaymentHistoryRecord>> paymentHistoryForSchool(String schoolId) async {
+    _requireText(schoolId, 'schoolId');
+    final db = await _localDatabase.database;
+    final rows = await db.rawQuery(
+      `SELECT p.id, p.invoice_id, COALESCE(i.invoice_number, p.invoice_id) AS invoice_number,
+              p.amount_paid_pesewas, p.payment_method, p.received_at_device,
+              p.sync_state, p.receipt_number, p.reference_note
+         FROM fee_payment_drafts p
+         LEFT JOIN cached_fee_invoices i
+           ON i.id = p.invoice_id AND i.school_id = p.school_id
+        WHERE p.school_id = ?
+        ORDER BY p.created_at DESC
+        LIMIT 200`,
+      [schoolId],
+    );
+    return rows.map((row) => FeePaymentHistoryRecord(
+      id: row['id'] as String,
+      invoiceId: row['invoice_id'] as String,
+      invoiceNumber: row['invoice_number'] as String,
+      amountPaidPesewas: row['amount_paid_pesewas'] as int,
+      paymentMethod: row['payment_method'] as String,
+      receivedAtDevice: row['received_at_device'] as String,
+      syncState: row['sync_state'] as String,
+      receiptNumber: row['receipt_number'] as String?,
+      referenceNote: row['reference_note'] as String?,
+    )).toList(growable: false);
   }
 
   Future<List<Map<String, Object?>>> pendingPayments({
