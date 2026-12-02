@@ -98,6 +98,21 @@ async function route(
     return { status: 200, body };
   }
 
+  const attendanceMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance\/sync$/);
+  if (method === "POST" && attendanceMatch) {
+    const schoolId = attendanceMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const operations = parseAttendanceOperations(requestBody);
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "ATTENDANCE_ACCESS_DENIED", "Only school administrators and teachers can submit attendance.");
+      }
+      return submitAttendanceOperations(db, schoolId, userId, role, operations);
+    });
+    return { status: 200, body };
+  }
+
   const classMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/classes$/);
   if (method === "GET" && classMatch) {
     const schoolId = classMatch[1]!;
