@@ -208,13 +208,13 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.students
-    WHERE id = '10000000-0000-4000-8000-000000000051'
+    WHERE id = '10000000-0000-4000-8000-000000000053'
   ) THEN
     RAISE EXCEPTION 'Teacher cannot see a student in the assigned class';
   END IF;
   IF EXISTS (
     SELECT 1 FROM public.students
-    WHERE id = '10000000-0000-4000-8000-000000000053'
+    WHERE id = '10000000-0000-4000-8000-000000000051'
   ) THEN
     RAISE EXCEPTION 'Teacher can see a student outside assigned classes';
   END IF;
