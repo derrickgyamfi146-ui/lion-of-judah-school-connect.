@@ -38,6 +38,10 @@ function send(
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     "x-request-id": requestId,
   });
   response.end(JSON.stringify({ ...body, requestId }));
