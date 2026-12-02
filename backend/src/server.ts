@@ -341,6 +341,57 @@ async function route(
     return { status: 200, body };
   }
 
+  const studentResultsMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/results$/);
+  if (method === "GET" && studentResultsMatch) {
+    const schoolId = studentResultsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const studentId = url.searchParams.get("studentId");
+    const termId = url.searchParams.get("termId");
+    if (studentId && !isUuid(studentId)) throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
+    if (termId && !isUuid(termId)) throw new ApiError(400, "INVALID_TERM_ID", "The term ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+        throw new ApiError(403, "RESULTS_ACCESS_DENIED", "You do not have permission to view student results.");
+      }
+      if (role === "guardian" && !studentId) {
+        throw new ApiError(400, "STUDENT_ID_REQUIRED", "Select one of your school-verified children to view published results.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["r.school_id = $1"];
+      if (studentId) {
+        values.push(studentId);
+        filters.push("r.student_id = $" + values.length);
+      }
+      if (termId) {
+        values.push(termId);
+        filters.push("r.term_id = $" + values.length);
+      }
+      const result = await db.query(
+        `SELECT r.id::text AS id, r.student_id::text AS "studentId",
+                st.display_name AS "studentName", r.class_id::text AS "classId",
+                sub.name AS "subjectName", t.name AS "termName",
+                r.assessment_name AS "assessmentName",
+                r.score::text AS score, r.maximum_score::text AS "maximumScore",
+                r.teacher_comment AS "teacherComment",
+                r.result_status AS status, r.published_at AS "publishedAt"
+           FROM public.student_results r
+           JOIN public.students st
+             ON st.school_id = r.school_id AND st.id = r.student_id
+           JOIN public.subjects sub
+             ON sub.school_id = r.school_id AND sub.id = r.subject_id
+           JOIN public.terms t
+             ON t.school_id = r.school_id AND t.id = r.term_id
+          WHERE ${filters.join(" AND ")}
+          ORDER BY t.start_date DESC, sub.name, r.assessment_name, r.id
+          LIMIT 200`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const attendanceListMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance$/);
   if (method === "GET" && attendanceListMatch) {
     const schoolId = attendanceListMatch[1]!;
