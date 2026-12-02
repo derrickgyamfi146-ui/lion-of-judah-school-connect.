@@ -6,6 +6,7 @@ import 'school/timetable_calendar_preview_screen.dart';
 import 'school/homework_preview_screen.dart';
 import 'school/communication_preview_screen.dart';
 import 'school/results_report_preview_screen.dart';
+import 'school/attendance_register_preview_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -178,6 +179,8 @@ class SchoolHomeScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       builder: (_) => module.title == 'Results'
                           ? const ResultsReportPreviewScreen()
+                          : module.title == 'Attendance'
+                              ? const AttendanceRegisterPreviewScreen()
                           : module.title == 'Timetable' || module.title == 'School calendar'
                               ? const TimetableCalendarPreviewScreen()
                               : module.title == 'Homework'
