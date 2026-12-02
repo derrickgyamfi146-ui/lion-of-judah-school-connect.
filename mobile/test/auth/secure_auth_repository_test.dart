@@ -88,6 +88,102 @@ void main() {
       expect(await tokenStore.read(), isNull);
     });
 
+    test('clears old tokens when a new sign-in fails', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      await tokenStore.write(const SessionTokens(
+        accessToken: 'old-access',
+        refreshToken: 'old-refresh',
+      ));
+      final provider = _FakeIdentityProvider()
+        ..signInError = StateError('provider rejected sign-in');
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: _AccountApiClient(),
+        ),
+      );
+
+      await expectLater(
+        repository.signIn(identifier: 'user', password: 'wrong'),
+        throwsStateError,
+      );
+      expect(await tokenStore.read(), isNull);
+    });
+
+    test('clears tokens when the school API rejects the access token', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      await tokenStore.write(const SessionTokens(
+        accessToken: 'expired-access',
+        refreshToken: 'refresh',
+      ));
+      final provider = _FakeIdentityProvider();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: _AccountApiClient(statusCode: 401),
+        ),
+      );
+
+      await expectLater(
+        repository.refreshAccountContext(),
+        throwsA(isA<AuthFailure>().having(
+          (error) => error.code,
+          'code',
+          AuthFailureCode.sessionExpired,
+        )),
+      );
+      expect(await tokenStore.read(), isNull);
+    });
+
+    test('preserves tokens after a temporary provider refresh failure', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      await tokenStore.write(const SessionTokens(
+        accessToken: 'current-access',
+        refreshToken: 'current-refresh',
+      ));
+      final provider = _FakeIdentityProvider()
+        ..refreshError = StateError('temporary network failure');
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: _AccountApiClient(),
+        ),
+      );
+
+      await expectLater(repository.refreshAccountContext(), throwsStateError);
+      expect((await tokenStore.read())?.accessToken, 'current-access');
+      expect((await tokenStore.read())?.refreshToken, 'current-refresh');
+    });
+
+    test('attempts local token cleanup if secure storage read fails on logout',
+        () async {
+      final storage = _FailingReadStorage();
+      final tokenStore = SecureSessionTokenStore(storage);
+      final provider = _FakeIdentityProvider();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: _AccountApiClient(),
+        ),
+      );
+
+      await expectLater(repository.signOut(), throwsStateError);
+      expect(storage.deletedKeys, hasLength(2));
+      expect(provider.signOutCalls, 0);
+    });
+
     test('requires sign-in when no saved token pair exists', () async {
       final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
       final provider = _FakeIdentityProvider();
@@ -123,24 +219,33 @@ class _FakeIdentityProvider implements IdentityProviderSessionClient {
   );
   SessionTokens? refreshedFrom;
   Object? signOutError;
+  Object? signInError;
+  Object? refreshError;
   int refreshCalls = 0;
+  int signOutCalls = 0;
 
   @override
   Future<SessionTokens> signIn({
     required String identifier,
     required String password,
-  }) async =>
-      refreshedTokens;
+  }) async {
+    final error = signInError;
+    if (error != null) throw error;
+    return refreshedTokens;
+  }
 
   @override
   Future<SessionTokens> refresh(SessionTokens currentTokens) async {
     refreshCalls++;
     refreshedFrom = currentTokens;
+    final error = refreshError;
+    if (error != null) throw error;
     return refreshedTokens;
   }
 
   @override
   Future<void> signOut(SessionTokens? currentTokens) async {
+    signOutCalls++;
     final error = signOutError;
     if (error != null) throw error;
   }
@@ -164,6 +269,9 @@ class _MemorySecureStorage implements SecureKeyValueStorage {
 }
 
 class _AccountApiClient extends http.BaseClient {
+  _AccountApiClient({this.statusCode = 200});
+
+  final int statusCode;
   String? authorizationHeader;
 
   @override
@@ -187,8 +295,25 @@ class _AccountApiClient extends http.BaseClient {
     });
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
-      200,
+      statusCode,
       headers: {'content-type': 'application/json'},
     );
+  }
+}
+
+class _FailingReadStorage implements SecureKeyValueStorage {
+  final deletedKeys = <String>[];
+
+  @override
+  Future<String?> read({required String key}) async {
+    throw StateError('secure storage unavailable');
+  }
+
+  @override
+  Future<void> write({required String key, required String value}) async {}
+
+  @override
+  Future<void> delete({required String key}) async {
+    deletedKeys.add(key);
   }
 }
