@@ -131,7 +131,7 @@ async function route(
       }
       if (role === "guardian") filters.push("fi.invoice_status = 'issued'");
       const result = await db.query(
-        \`SELECT fi.id::text AS "invoiceId", fi.invoice_number AS "invoiceNumber",
+        `SELECT fi.id::text AS "invoiceId", fi.invoice_number AS "invoiceNumber",
                 fi.student_id::text AS "studentId", st.display_name AS "studentName",
                 fi.academic_year_id::text AS "academicYearId", fi.term_id::text AS "termId",
                 fi.description, fi.amount_due_pesewas::text AS "amountDuePesewas",
@@ -142,9 +142,9 @@ async function route(
            JOIN public.students st ON st.school_id = fi.school_id AND st.id = fi.student_id
            LEFT JOIN public.fee_payments fp
              ON fp.school_id = fi.school_id AND fp.invoice_id = fi.id
-          WHERE \${filters.join(" AND ")}
+          WHERE ${filters.join(" AND ")}
           GROUP BY fi.id, st.display_name
-          ORDER BY fi.created_at DESC, fi.id DESC\`,
+          ORDER BY fi.created_at DESC, fi.id DESC`,
         values,
       );
       return { items: result.rows };
