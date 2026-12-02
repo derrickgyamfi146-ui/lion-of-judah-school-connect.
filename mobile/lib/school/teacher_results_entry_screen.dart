@@ -87,21 +87,35 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
         _loading = false;
       });
     } catch (_) {
-      final cached = await widget.optionsCache.load(
+      var cached = await widget.optionsCache.load(
         userId: widget.actorUserId,
         schoolId: widget.schoolId,
         classId: classId,
       );
+      // A full authorized snapshot can support a newly selected class offline.
+      // Keep the student's list restricted to that class in the form.
+      cached ??= classId == null
+          ? null
+          : await widget.optionsCache.load(
+              userId: widget.actorUserId,
+              schoolId: widget.schoolId,
+            );
       if (!mounted) return;
       setState(() {
         _loading = false;
         if (cached != null) {
-          _options = cached;
+          _options = {
+            ...cached,
+            if (classId != null)
+              'students': (cached['students'] ?? const [])
+                  .where((student) => student['classId'] == classId)
+                  .toList(growable: false),
+          };
           _classId = classId ?? _classId;
           _usingOfflineOptions = true;
           _error = null;
         } else {
-          _error = 'No saved choices are available for this class yet. Connect to the internet once while signed in to download your authorized classes, students, subjects and terms.';
+          _error = 'No saved choices are available yet. Connect once while signed in to download your authorized classes, students, subjects and terms.';
         }
       });
     }
