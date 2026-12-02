@@ -142,9 +142,17 @@ class _GuardianLinkRequestScreenState extends State<GuardianLinkRequestScreen> {
           const Text(
             'Enter the details shown on your child’s school records. The school office will check your request.',
           ),
+          const SizedBox(height: 4),
+          const Text(
+            'Fa wo ba ho nsɛm a ɛwɔ sukuu kyerɛwtohɔ mu. Sukuu adwumayɛbea no bɛhwɛ wo adesrɛ no.',
+          ),
           const SizedBox(height: 8),
           const Text(
             'Your child’s results, attendance and fees stay private until the school approves the link.',
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Wo ba sukuu aba, adesua aba ne sika ho nsɛm bɛkɔ so ayɛ kokoam kosi sɛ sukuu no bɛpene so.',
           ),
           const SizedBox(height: 16),
           Card(
@@ -159,7 +167,7 @@ class _GuardianLinkRequestScreenState extends State<GuardianLinkRequestScreen> {
                       controller: _admissionController,
                       textCapitalization: TextCapitalization.characters,
                       decoration: const InputDecoration(
-                        labelText: 'Child’s admission number',
+                        labelText: 'Child’s admission number / Wo ba admission number',
                         hintText: 'Example: LOJ-001',
                         border: OutlineInputBorder(),
                       ),
@@ -174,7 +182,7 @@ class _GuardianLinkRequestScreenState extends State<GuardianLinkRequestScreen> {
                       controller: _nameController,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
-                        labelText: 'Child’s full name',
+                        labelText: 'Child’s full name / Wo ba din nyinaa',
                         border: OutlineInputBorder(),
                       ),
                       validator: (value) => value == null || value.trim().isEmpty
@@ -235,7 +243,7 @@ class _GuardianLinkRequestScreenState extends State<GuardianLinkRequestScreen> {
               return Card(
                 child: ListTile(
                   title: Text(request['learnerName'] as String),
-                  subtitle: Text('Admission number: ${request['admissionNumber']}'),
+                  subtitle: Text('Admission number / Admission nɔma: ${request['admissionNumber']}'),
                   trailing: Text(
                     _statusLabel(status),
                     style: TextStyle(
