@@ -80,8 +80,7 @@ void main() {
         'Network unavailable',
       );
 
-      expect(controller.refresh(), throwsA(isA<AuthFailure>()));
-      await Future<void>.delayed(Duration.zero);
+      await expectLater(controller.refresh(), throwsA(isA<AuthFailure>()));
 
       expect(controller.status, AuthSessionStatus.reauthenticationRequired);
       expect(controller.account, isNull);
@@ -95,8 +94,7 @@ void main() {
       );
       repository.signOutError = StateError('Remote sign-out failed');
 
-      expect(controller.signOut(), throwsStateError);
-      await Future<void>.delayed(Duration.zero);
+      await expectLater(controller.signOut(), throwsStateError);
 
       expect(controller.status, AuthSessionStatus.signedOut);
       expect(controller.account, isNull);
