@@ -358,7 +358,9 @@ async function route(
     const score = typeof input.score === "number" ? input.score : Number.NaN;
     const maximumScore = typeof input.maximumScore === "number" ? input.maximumScore : Number.NaN;
     const resultStatus = input.status === undefined ? "draft" : input.status;
-    if (![studentId, classId, subjectId, termId].every(isUuid)
+    const operationId = input.operationId === undefined ? randomUUID() : input.operationId;
+    if (!isUuid(operationId)
+        || ![studentId, classId, subjectId, termId].every(isUuid)
         || !assessmentName || assessmentName.length > 180
         || teacherComment.length > 2000
         || !Number.isFinite(score) || !Number.isFinite(maximumScore)
@@ -376,19 +378,43 @@ async function route(
           `INSERT INTO public.student_results
              (school_id, student_id, class_id, subject_id, term_id,
               assessment_name, score, maximum_score, teacher_comment,
-              result_status, recorded_by, published_at)
+              result_status, recorded_by, published_at, operation_id)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-                   CASE WHEN $10 = 'published' THEN now() ELSE NULL END)
+                   CASE WHEN $10 = 'published' THEN now() ELSE NULL END,$12)
+           ON CONFLICT (school_id, operation_id) DO NOTHING
            RETURNING id::text AS id, student_id::text AS "studentId",
                      class_id::text AS "classId", subject_id::text AS "subjectId",
                      term_id::text AS "termId", assessment_name AS "assessmentName",
                      score::text AS score, maximum_score::text AS "maximumScore",
                      teacher_comment AS "teacherComment", result_status AS status,
-                     published_at AS "publishedAt"`,
+                     published_at AS "publishedAt", operation_id::text AS "operationId"`,
           [schoolId, studentId, classId, subjectId, termId, assessmentName,
-            score, maximumScore, teacherComment, resultStatus, userId],
+            score, maximumScore, teacherComment, resultStatus, userId, operationId],
         );
-        return inserted.rows[0] ?? {};
+        if (inserted.rows[0]) return inserted.rows[0];
+        const existing = await db.query(
+          `SELECT id::text AS id, student_id::text AS "studentId",
+                  class_id::text AS "classId", subject_id::text AS "subjectId",
+                  term_id::text AS "termId", assessment_name AS "assessmentName",
+                  score::text AS score, maximum_score::text AS "maximumScore",
+                  teacher_comment AS "teacherComment", result_status AS status,
+                  published_at AS "publishedAt", operation_id::text AS "operationId",
+                  recorded_by::text AS "recordedBy"
+             FROM public.student_results
+            WHERE school_id = $1 AND operation_id = $2
+            LIMIT 1`,
+          [schoolId, operationId],
+        );
+        const prior = existing.rows[0];
+        if (!prior || prior.recordedBy !== userId
+            || prior.studentId !== studentId || prior.classId !== classId
+            || prior.subjectId !== subjectId || prior.termId !== termId
+            || prior.assessmentName !== assessmentName
+            || Number(prior.score) !== score || Number(prior.maximumScore) !== maximumScore
+            || prior.teacherComment !== teacherComment || prior.status !== resultStatus) {
+          throw new ApiError(409, "RESULT_OPERATION_CONFLICT", "This saved result operation ID was already used for different result details.");
+        }
+        return prior;
       } catch (error) {
         if (isDatabaseConstraintError(error)) {
           throw new ApiError(400, "INVALID_RESULT_REFERENCE", "The student, class, subject or term is not valid for this school, or you are not assigned to this class and subject.");
@@ -396,7 +422,7 @@ async function route(
         throw error;
       }
     });
-    return { status: 201, body: body as Record<string, unknown> };
+    return { status: 200, body: body as Record<string, unknown> };
   }
 
   const studentResultsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results$/);
