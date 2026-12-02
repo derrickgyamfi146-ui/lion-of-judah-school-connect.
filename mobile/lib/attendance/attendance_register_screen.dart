@@ -204,7 +204,7 @@ class _AttendanceRegisterScreenState extends State<AttendanceRegisterScreen> {
                                     style: Theme.of(context).textTheme.bodySmall),
                               const SizedBox(height: 8),
                               DropdownButtonFormField<AttendanceStatus>(
-                                value: status,
+                                initialValue: status,
                                 decoration: const InputDecoration(
                                   labelText: 'Attendance status',
                                   border: OutlineInputBorder(),
