@@ -10,10 +10,12 @@ class GuardianFeeScreen extends StatefulWidget {
   const GuardianFeeScreen({
     super.key,
     required this.schoolId,
+    required this.userId,
     required this.api,
   });
 
   final String schoolId;
+  final String userId;
   final SchoolApiClient api;
 
   @override
@@ -64,6 +66,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
               MaterialPageRoute(
                 builder: (_) => SchoolCommunicationsScreen(
                   schoolId: widget.schoolId,
+                  userId: widget.userId,
                   api: widget.api,
                 ),
               ),
