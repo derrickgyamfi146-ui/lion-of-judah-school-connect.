@@ -79,8 +79,8 @@ class _GuardianLinkManagementScreenState
       builder: (context) => AlertDialog(
         title: const Text('Create guardian link?'),
         content: Text(
-          'Guardian: ${guardian['displayName']}\n'
-          'Student: ${student['displayName']} (${student['admissionNumber']})\n\n'
+          'Guardian: ${guardian['displayName']}\\n'
+          'Student: ${student['displayName']} (${student['admissionNumber']})\\n\\n'
           'The link will remain pending until an administrator verifies it.',
         ),
         actions: [
@@ -132,7 +132,7 @@ class _GuardianLinkManagementScreenState
       builder: (context) => AlertDialog(
         title: Text(decision == 'verified' ? 'Verify guardian link?' : 'Reject guardian link?'),
         content: Text(
-          'Guardian ID: $guardianId\nStudent ID: $studentId\n\n'
+          'Guardian ID: $guardianId\\nStudent ID: $studentId\\n\\n'
           'Only continue after checking these IDs against the school’s official records.',
         ),
         actions: [
@@ -225,7 +225,7 @@ class _GuardianLinkManagementScreenState
               return Column(
                 children: [
                   DropdownButtonFormField<String>(
-                    value: _selectedGuardianId,
+                    initialValue: _selectedGuardianId,
                     decoration: const InputDecoration(labelText: 'Guardian account'),
                     items: options.guardians.map((guardian) => DropdownMenuItem<String>(
                       value: guardian['id'] as String,
@@ -235,7 +235,7 @@ class _GuardianLinkManagementScreenState
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: _selectedStudentId,
+                    initialValue: _selectedStudentId,
                     decoration: const InputDecoration(labelText: 'Student'),
                     items: options.students.map((student) => DropdownMenuItem<String>(
                       value: student['id'] as String,
