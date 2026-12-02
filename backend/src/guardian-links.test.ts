@@ -39,7 +39,7 @@ test("verification records the school administrator and audit event only for a p
   assert.equal(result?.status, "verified");
   assert.match(calls[0]!.sql, /verification_status = 'pending'/);
   assert.match(calls[0]!.sql, /verified_by = CASE WHEN/);
-  assert.match(calls[1]!.sql, /guardian_link_verified/);
+  assert.equal(calls[1]!.values?.[2], "guardian_link_verified");
   assert.deepEqual(calls[0]!.values, [schoolId, linkId, "verified", adminId]);
 });
 
@@ -71,6 +71,6 @@ test("rejection records an audit event and leaves verification metadata unset", 
   assert.equal(result?.status, "rejected");
   assert.match(calls[0]!.sql, /verified_by = CASE WHEN/);
   assert.deepEqual(calls[0]!.values, [schoolId, linkId, "rejected", adminId]);
-  assert.match(calls[1]!.sql, /guardian_link_rejected/);
+  assert.equal(calls[1]!.values?.[2], "guardian_link_rejected");
 });
 // The verification workflow intentionally uses synthetic UUIDs only.
