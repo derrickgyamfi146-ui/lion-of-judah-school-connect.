@@ -1,4 +1,4 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 // The app starts in a safe interactive preview until school auth is configured.
 import 'package:flutter/material.dart';
 
