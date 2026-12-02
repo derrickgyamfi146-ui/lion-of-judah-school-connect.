@@ -1152,3 +1152,48 @@ test("teachers can list only their own teaching assignments", async () => {
   assert.equal(response.status, 200);
   assert.match(capturedSql, /ta\.staff_user_id = \$3/);
 });
+
+
+test("teacher directory is limited to school administrators and active teachers", async () => {
+  let directoryQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.school_memberships sm")) {
+        directoryQuery = true;
+        assert.match(sql, /sm\.role = 'teacher'/);
+        assert.match(sql, /sp\.employment_status = 'active'/);
+        return { rows: [{ id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teachers`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(directoryQuery, true);
+  assert.deepEqual((await response.json() as { items: unknown[] }).items, [
+    { id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" },
+  ]);
+});
+
+test("teachers and guardians cannot load the administrator teacher directory", async () => {
+  let directoryQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.school_memberships sm")) directoryQuery = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teachers`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(directoryQuery, false);
+});
