@@ -496,6 +496,59 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/results:
+    patch:
+      tags: [Results]
+      summary: Update or publish an existing draft result
+      operationId: updateStudentResult
+      description: >
+        Only the original staff member who recorded a draft may update it.
+        The database enforces school membership and current teacher class/subject
+        assignment. Published results cannot be edited through this endpoint.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: resultId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assessmentName, score, maximumScore, status]
+              properties:
+                assessmentName:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                score:
+                  type: number
+                  minimum: 0
+                maximumScore:
+                  type: number
+                  exclusiveMinimum: 0
+                teacherComment:
+                  type: string
+                  maxLength: 2000
+                status:
+                  type: string
+                  enum: [draft, published]
+      responses:
+        '200':
+          description: Draft updated or published
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Draft is unavailable or cannot be changed
     post:
       tags: [Results]
       summary: Enter or publish a student result
