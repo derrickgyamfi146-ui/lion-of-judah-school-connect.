@@ -447,6 +447,82 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/results:
+    get:
+      tags: [Results]
+      summary: List results visible to the authenticated school member
+      operationId: listStudentResults
+      description: >
+        Guardians must specify one child. The API and database return only
+        published results for a verified linked child. Teachers are limited
+        to assigned classes and subjects; administrators see their own school.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: studentId
+          in: query
+          required: false
+          description: Required for guardians; must identify a verified linked child.
+          schema:
+            type: string
+            format: uuid
+        - name: termId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Results filtered by database row-level security
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, subjectName, termName, assessmentName, score, maximumScore, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        studentName:
+                          type: string
+                        classId:
+                          type: string
+                          format: uuid
+                        subjectName:
+                          type: string
+                        termName:
+                          type: string
+                        assessmentName:
+                          type: string
+                        score:
+                          type: string
+                        maximumScore:
+                          type: string
+                        teacherComment:
+                          type: string
+                        status:
+                          type: string
+                          enum: [draft, published]
+                        publishedAt:
+                          type: [string, 'null']
+                          format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/attendance:
     get:
       tags: [Attendance]
