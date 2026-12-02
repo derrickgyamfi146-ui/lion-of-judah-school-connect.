@@ -341,6 +341,64 @@ async function route(
     return { status: 200, body };
   }
 
+  const studentResultsPostMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/results$/);
+  if (method === "POST" && studentResultsPostMatch) {
+    const schoolId = studentResultsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_RESULT", "Provide a student result object.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const studentId = typeof input.studentId === "string" ? input.studentId : "";
+    const classId = typeof input.classId === "string" ? input.classId : "";
+    const subjectId = typeof input.subjectId === "string" ? input.subjectId : "";
+    const termId = typeof input.termId === "string" ? input.termId : "";
+    const assessmentName = typeof input.assessmentName === "string" ? input.assessmentName.trim() : "";
+    const teacherComment = typeof input.teacherComment === "string" ? input.teacherComment.trim() : "";
+    const score = typeof input.score === "number" ? input.score : Number.NaN;
+    const maximumScore = typeof input.maximumScore === "number" ? input.maximumScore : Number.NaN;
+    const resultStatus = input.status === undefined ? "draft" : input.status;
+    if (![studentId, classId, subjectId, termId].every(isUuid)
+        || !assessmentName || assessmentName.length > 180
+        || teacherComment.length > 2000
+        || !Number.isFinite(score) || !Number.isFinite(maximumScore)
+        || score < 0 || maximumScore <= 0 || score > maximumScore
+        || !["draft", "published"].includes(String(resultStatus))) {
+      throw new ApiError(400, "INVALID_RESULT", "Check the student, class, subject, term, assessment, score and publication status.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "RESULT_CREATE_DENIED", "Only school administrators and assigned teachers can enter results.");
+      }
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.student_results
+             (school_id, student_id, class_id, subject_id, term_id,
+              assessment_name, score, maximum_score, teacher_comment,
+              result_status, recorded_by, published_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+                   CASE WHEN $10 = 'published' THEN now() ELSE NULL END)
+           RETURNING id::text AS id, student_id::text AS "studentId",
+                     class_id::text AS "classId", subject_id::text AS "subjectId",
+                     term_id::text AS "termId", assessment_name AS "assessmentName",
+                     score::text AS score, maximum_score::text AS "maximumScore",
+                     teacher_comment AS "teacherComment", result_status AS status,
+                     published_at AS "publishedAt"`,
+          [schoolId, studentId, classId, subjectId, termId, assessmentName,
+            score, maximumScore, teacherComment, resultStatus, userId],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) {
+          throw new ApiError(400, "INVALID_RESULT_REFERENCE", "The student, class, subject or term is not valid for this school, or you are not assigned to this class and subject.");
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body: body as Record<string, unknown> };
+  }
+
   const studentResultsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results$/);
   if (method === "GET" && studentResultsMatch) {
     const schoolId = studentResultsMatch[1]!;
