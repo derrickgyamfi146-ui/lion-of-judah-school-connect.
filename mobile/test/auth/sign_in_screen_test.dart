@@ -20,7 +20,7 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(0), 'teacher');
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
 
     expect(repository.lastIdentifier, 'teacher');
@@ -45,7 +45,7 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(0), 'teacher');
     await tester.enterText(find.byType(TextFormField).at(1), 'wrong');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('sign-in-error')), findsOneWidget);
@@ -62,7 +62,7 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pump();
 
     expect(find.text('Enter your email or username.'), findsOneWidget);
