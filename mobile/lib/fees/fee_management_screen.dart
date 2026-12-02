@@ -175,22 +175,26 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
             }
             final history = paymentSnapshot.data ?? const <FeePaymentHistoryRecord>[];
             if (history.isEmpty) return const Text('No payments have been recorded on this device.');
-            return Column(children: history.map((payment) => Card(
-              child: ListTile(
-                onTap: payment.isConfirmed ? () => _showReceipt(payment) : null,
-                leading: Icon(payment.isConfirmed ? Icons.verified_outlined : Icons.pending_outlined),
-                title: Text(payment.invoiceNumber + ' • ' + _money(payment.amountPaidPesewas)),
-                subtitle: Text(payment.isConfirmed
-                  ? 'Confirmed receipt: ' + payment.receiptNumber!
-                  : payment.syncState == 'pending'
-                    ? 'Pending synchronization — not a confirmed receipt'
-                    : payment.syncState == 'conflict'
-                      ? 'Needs review — no confirmed receipt'
-                      : 'Not accepted — no confirmed receipt'),
-                isThreeLine: true,
-                trailing: payment.isConfirmed ? const Icon(Icons.chevron_right) : null,
-              ),
-            )).toList()),
+            return Column(
+              children: history.map<Widget>((payment) {
+                return Card(
+                  child: ListTile(
+                    onTap: payment.isConfirmed ? () => _showReceipt(payment) : null,
+                    leading: Icon(payment.isConfirmed ? Icons.verified_outlined : Icons.pending_outlined),
+                    title: Text(payment.invoiceNumber + ' • ' + _money(payment.amountPaidPesewas)),
+                    subtitle: Text(payment.isConfirmed
+                      ? 'Confirmed receipt: ' + payment.receiptNumber!
+                      : payment.syncState == 'pending'
+                        ? 'Pending synchronization — not a confirmed receipt'
+                        : payment.syncState == 'conflict'
+                          ? 'Needs review — no confirmed receipt'
+                          : 'Not accepted — no confirmed receipt'),
+                    isThreeLine: true,
+                    trailing: payment.isConfirmed ? const Icon(Icons.chevron_right) : null,
+                  ),
+                );
+              }).toList(),
+            );
           },
         ),
         const SizedBox(height: 12),
