@@ -9,13 +9,16 @@ DECLARE
   year_b uuid := gen_random_uuid();
   class_a uuid := gen_random_uuid();
   user_a uuid := gen_random_uuid();
+  guardian_a uuid := gen_random_uuid();
   student_a uuid := gen_random_uuid();
 BEGIN
   INSERT INTO schools(id,name) VALUES (school_a,'Test School A'),(school_b,'Test School B');
   INSERT INTO user_accounts(id,identity_subject,display_name)
     VALUES (user_a,'test-subject-a','Test Admin');
+  INSERT INTO user_accounts(id,identity_subject,display_name)
+    VALUES (guardian_a,'test-guardian-subject','Test Guardian');
   INSERT INTO school_memberships(school_id,user_id,role)
-    VALUES (school_a,user_a,'school_admin');
+    VALUES (school_a,user_a,'school_admin'),(school_a,guardian_a,'guardian');
   INSERT INTO academic_years(id,school_id,name,start_date,end_date)
     VALUES (year_a,school_a,'2026/27','2026-09-01','2027-07-31'),
            (year_b,school_b,'2026/27','2026-09-01','2027-07-31');
@@ -48,7 +51,7 @@ BEGIN
   BEGIN
     INSERT INTO guardian_student_links(school_id,guardian_user_id,student_id,
       verification_status,verified_by,verified_at)
-      VALUES (school_a,user_a,student_a,'verified',NULL,now());
+      VALUES (school_a,guardian_a,'guardian',student_a,'verified',NULL,NULL,now());
     RAISE EXCEPTION 'Expected incomplete verification record to reject';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
