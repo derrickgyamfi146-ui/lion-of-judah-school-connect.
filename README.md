@@ -21,6 +21,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - docs/SECURITY.md — role permissions and security requirements.
 - docs/AUTH_AND_ACCESS_CONTROL.md — account, membership, and authorization lifecycle.
 - docs/API_CONTRACT.md — provider-neutral API, authorized snapshots, and offline sync contract.
+- docs/BACKEND_DATABASE_SECURITY.md — school-scoped database model, RLS blueprint, and security tests.
 - mobile/pubspec.yaml and mobile/lib/main.dart — Flutter Android starter shell.
 
 ## Important hosting limitation
