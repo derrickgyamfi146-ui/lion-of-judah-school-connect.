@@ -2,6 +2,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../data/timetable_calendar_preview_repository.dart';
+
 /// Interactive preview. Changes remain in memory and are not sent to the school.
 class TimetableCalendarPreviewScreen extends StatefulWidget {
   const TimetableCalendarPreviewScreen({super.key});
@@ -15,20 +17,49 @@ class _TimetableCalendarPreviewScreenState extends State<TimetableCalendarPrevie
   late final TabController _tabs;
   String _selectedClass = 'JHS 1';
   String _selectedDay = 'Monday';
-  final List<_Lesson> _lessons = [
-    _Lesson('Mathematics', 'JHS 1', 'Mr. Mensah', 'Monday', '8:00', '8:40'),
-    _Lesson('English Language', 'JHS 1', 'Mrs. Owusu', 'Monday', '8:40', '9:20'),
-    _Lesson('Integrated Science', 'JHS 1', 'Mr. Boateng', 'Tuesday', '9:20', '10:00'),
-    _Lesson('Social Studies', 'JHS 2', 'Mrs. Asare', 'Monday', '10:20', '11:00'),
-  ];
-  final List<_SchoolEvent> _events = [
-    _SchoolEvent('Term begins', DateTime(2027, 1, 5), 'First day of the new term'),
-    _SchoolEvent('Mid-term break', DateTime(2027, 2, 15), 'School closes for the break'),
-    _SchoolEvent('End-of-term examinations', DateTime(2027, 3, 22), 'Examination week'),
-  ];
+  final _repository = TimetableCalendarPreviewRepository();
+  final List<_Lesson> _lessons = [];
+  final List<_SchoolEvent> _events = [];
+  bool _loading = true;
+
+  Future<void> _loadPreview() async {
+    try {
+      await _repository.seedExamplesIfEmpty();
+      final lessonRows = await _repository.loadLessons();
+      final eventRows = await _repository.loadEvents();
+      if (!mounted) return;
+      setState(() {
+        _lessons
+          ..clear()
+          ..addAll(lessonRows.map((row) => _Lesson(
+                row['subject']! as String,
+                row['school_class']! as String,
+                row['teacher']! as String,
+                row['day']! as String,
+                row['start_time']! as String,
+                row['end_time']! as String,
+              )));
+        _events
+          ..clear()
+          ..addAll(eventRows.map((row) => _SchoolEvent(
+                row['title']! as String,
+                DateTime.parse(row['event_date']! as String),
+                row['details']! as String,
+              )));
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load saved preview data.')),
+        );
+      }
+    }
+  }
 
   @override
-  void initState() { super.initState(); _tabs = TabController(length: 2, vsync: this); }
+  void initState() { super.initState(); _tabs = TabController(length: 2, vsync: this); _loadPreview(); }
   @override
   void dispose() { _tabs.dispose(); super.dispose(); }
 
@@ -78,7 +109,17 @@ class _TimetableCalendarPreviewScreenState extends State<TimetableCalendarPrevie
       ),
     );
     subject.dispose(); teacher.dispose(); start.dispose(); end.dispose();
-    if (lesson != null && mounted) setState(() => _lessons.add(lesson));
+    if (lesson != null && mounted) {
+      await _repository.addLesson(
+        subject: lesson.subject,
+        schoolClass: lesson.schoolClass,
+        teacher: lesson.teacher,
+        day: lesson.day,
+        start: lesson.start,
+        end: lesson.end,
+      );
+      if (mounted) setState(() => _lessons.add(lesson));
+    }
   }
 
   Future<void> _addEvent() async {
@@ -118,7 +159,14 @@ class _TimetableCalendarPreviewScreenState extends State<TimetableCalendarPrevie
       ),
     );
     title.dispose(); details.dispose();
-    if (event != null && mounted) setState(() => _events.add(event));
+    if (event != null && mounted) {
+      await _repository.addEvent(
+        title: event.title,
+        date: event.date,
+        details: event.details,
+      );
+      if (mounted) setState(() => _events.add(event));
+    }
   }
 
   @override
@@ -131,9 +179,11 @@ class _TimetableCalendarPreviewScreenState extends State<TimetableCalendarPrevie
         Tab(icon: Icon(Icons.calendar_view_week), text: 'Timetable'),
         Tab(icon: Icon(Icons.event_note), text: 'Calendar'),
       ])),
-      body: Column(children: [
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(children: [
         Container(width: double.infinity, color: const Color(0xFFFFF4D6), padding: const EdgeInsets.all(10),
-          child: const Text('DEMO PREVIEW • Changes stay on this screen only. No school records are saved or shared.',
+          child: const Text('DEMO PREVIEW • Changes are saved on this device only. They are not school records and are not shared.',
             textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w600))),
         Expanded(child: TabBarView(controller: _tabs, children: [
           _buildTimetable(lessons), _buildCalendar(events),
@@ -155,7 +205,7 @@ class _TimetableCalendarPreviewScreenState extends State<TimetableCalendarPrevie
         onChanged: (v) => setState(() => _selectedDay = v ?? _selectedDay))),
     ]),
     const SizedBox(height: 16),
-    FilledButton.icon(onPressed: _addLesson, icon: const Icon(Icons.add), label: const Text('Add lesson (preview)')),
+    FilledButton.icon(onPressed: _addLesson, icon: const Icon(Icons.add), label: const Text('Add lesson (device preview)')),
     const SizedBox(height: 8),
     if (lessons.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(20),
       child: Text('No lessons for this class and day in the sample timetable.')))
@@ -166,7 +216,7 @@ class _TimetableCalendarPreviewScreenState extends State<TimetableCalendarPrevie
   ]);
 
   Widget _buildCalendar(List<_SchoolEvent> events) => ListView(padding: const EdgeInsets.all(16), children: [
-    FilledButton.icon(onPressed: _addEvent, icon: const Icon(Icons.add), label: const Text('Add event (preview)')),
+    FilledButton.icon(onPressed: _addEvent, icon: const Icon(Icons.add), label: const Text('Add event (device preview)')),
     const SizedBox(height: 12),
     const Text('School dates and events', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
     const SizedBox(height: 8),

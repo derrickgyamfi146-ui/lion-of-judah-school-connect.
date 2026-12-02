@@ -12,7 +12,7 @@ class LocalDatabase {
   LocalDatabase.forTesting(Database database) : _database = database;
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
 
   Database? _database;
 
@@ -221,6 +221,30 @@ class LocalDatabase {
         payload_json TEXT NOT NULL,
         fetched_at TEXT NOT NULL,
         PRIMARY KEY(user_id, school_id, class_key)
+      )
+    ''');
+
+
+    // Fictional preview data is isolated from school-owned records.
+    await db.execute('''
+      CREATE TABLE preview_timetable_lessons (
+        id TEXT PRIMARY KEY,
+        subject TEXT NOT NULL,
+        school_class TEXT NOT NULL,
+        teacher TEXT NOT NULL,
+        day TEXT NOT NULL,
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE preview_calendar_events (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        event_date TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
       )
     ''');
 
@@ -448,6 +472,38 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '11'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+
+    if (oldVersion < 12 && newVersion >= 12) {
+      // These tables contain synthetic preview data only; never mix them
+      // with school-scoped caches or synchronization outbox records.
+      await db.execute('''
+        CREATE TABLE preview_timetable_lessons (
+          id TEXT PRIMARY KEY,
+          subject TEXT NOT NULL,
+          school_class TEXT NOT NULL,
+          teacher TEXT NOT NULL,
+          day TEXT NOT NULL,
+          start_time TEXT NOT NULL,
+          end_time TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE preview_calendar_events (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          event_date TEXT NOT NULL,
+          details TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '12'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
