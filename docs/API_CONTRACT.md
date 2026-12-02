@@ -1,0 +1,159 @@
+# Mobile API Contract (Provider-Neutral)
+
+Status: implementation contract only. No API server or authentication provider is deployed yet.
+
+This contract keeps the Flutter app independent of a particular hosting vendor. The server is the authority for identity, school membership, assignments, guardian links, and all shared records. A local SQLite row or client-supplied role is never proof of permission.
+
+## 1. Transport and common rules
+
+- Use HTTPS only. Never send passwords, tokens, student records, or fee details over plain HTTP.
+- JSON request and response bodies use UTF-8.
+- All timestamps are ISO 8601 UTC strings. The device may retain a separate local capture timestamp for offline records.
+- Every school-owned request is scoped by the authenticated server-side membership. A `school_id` in a URL/body is a requested scope, not authorization.
+- The server derives `actor_user_id`, role, and membership from the verified session. It ignores or rejects client attempts to set those values.
+- IDs are opaque strings (UUIDs recommended). Clients must not assume sequential IDs.
+- Errors use a stable code and safe message. Never return stack traces, SQL details, secrets, or other students' data.
+- Mutating requests accept an `Idempotency-Key` header. Retrying the same operation must not create a duplicate.
+
+Example error shape:
+
+```json
+{
+  "error": {
+    "code": "membership_revoked",
+    "message": "Your school access has changed. Sign in again."
+  },
+  "request_id": "opaque-request-id"
+}
+```
+
+## 2. Authentication and account context
+
+The concrete identity provider is intentionally undecided. The eventual adapter must implement equivalent behaviour to these logical operations:
+
+- Sign in with an identifier and password (or another school-approved credential method).
+- Return a short-lived access token and a refresh mechanism with revocation.
+- Fetch the current account and active school memberships.
+- Refresh or revoke the session.
+- Never put access/refresh tokens or passwords in SQLite, logs, crash reports, or source control. Store session secrets only in Android secure storage.
+
+Logical account context:
+
+```json
+{
+  "user": {
+    "id": "user-id",
+    "display_name": "Staff Member",
+    "account_active": true
+  },
+  "memberships": [
+    {
+      "id": "membership-id",
+      "school_id": "school-id",
+      "school_name": "Lion of Judah International School",
+      "role": "teacher",
+      "status": "active"
+    }
+  ],
+  "active_membership_id": "membership-id"
+}
+```
+
+Allowed roles: `platform_owner`, `school_admin`, `teacher`, `parent_guardian`, and optional `student`. Allowed membership statuses: `active`, `pending`, `suspended`, and `revoked`. Unknown role/status values fail closed; clients must not guess a permission.
+
+## 3. Required logical API resources
+
+The exact URL prefix may be chosen by the server implementation, but the semantics below must remain stable.
+
+| Resource | Operations | Server-side requirements |
+|---|---|---|
+| Account context | Read / refresh | Return only memberships belonging to the authenticated user; exclude or clearly mark inactive memberships. |
+| Schools and academic setup | Read; admin create/update | School admin is restricted to their own school. Platform support access is exceptional and audited. |
+| Classes and subjects | Read; admin manage | Enforce school ownership and academic-year status. |
+| Students | Read; admin create/update/import | Teacher reads only assigned students; guardian reads only verified linked children and permitted fields. |
+| Guardians | Read; admin verify/suspend links | A guardian cannot verify their own relationship. |
+| Staff and assignments | Read; admin manage | Teachers cannot create or modify their own assignments. |
+| Attendance | Read; create/correct | Teacher must be assigned to class; corrections require reason and audit event. |
+| Assessments and results | Read; draft/update/publish | Teacher limited to assigned subjects/classes; publishing is a separate permission. |
+| Fees and receipts | Read; admin record/reverse | Guardian sees only linked child's balances/receipts; preserve correction history. |
+| Homework and materials | Read; assigned teacher create/update | Enforce class/subject assignment and school scope. |
+| Announcements/messages | Read; authorized staff create | Audience is resolved by server, not arbitrary client student IDs. |
+| Audit events | Restricted read / append | Clients cannot edit or delete audit history. |
+
+## 4. Snapshot download for offline use
+
+A snapshot is returned only after the server checks the current session, active membership, role, teacher assignments, and guardian links.
+
+The response includes:
+- `school_id`, `membership_id`, `user_id`, and a server-issued snapshot/version marker;
+- only the classes, students, subjects, and other fields this account is allowed to cache;
+- a server timestamp and schema version;
+- no secrets or data outside the user's current permissions.
+
+The app replaces only the corresponding authorized cache scope in one local transaction. A snapshot for one school or account must never overwrite another account's cache. A failed or malformed response must not partially erase an existing cache.
+
+## 5. Offline outbox and synchronization
+
+Each queued operation has:
+- globally unique `operation_id`;
+- entity type and entity ID;
+- operation type;
+- payload and client schema version;
+- device capture timestamp;
+- current local sync state.
+
+The server processes a batch as independent operations and returns one result per operation:
+
+```json
+{
+  "results": [
+    {
+      "operation_id": "operation-uuid",
+      "status": "accepted",
+      "server_record_id": "record-id",
+      "server_updated_at": "2026-12-02T12:00:00Z"
+    },
+    {
+      "operation_id": "another-operation-uuid",
+      "status": "rejected",
+      "error_code": "assignment_revoked"
+    }
+  ]
+}
+```
+
+Rules:
+1. Repeating an already accepted `operation_id` returns its original outcome and does not duplicate the record.
+2. The server rechecks session, account, membership, school ownership, assignment, guardian link, record state, and payload validity at sync time.
+3. A revoked account or assignment cannot commit queued work.
+4. Attendance duplicate rules are enforced on the server as well as locally.
+5. Fees, published marks/results, identity links, and other sensitive records never use blind last-write-wins.
+6. Rejections and conflicts remain visible to the user with a safe explanation; do not silently discard drafts.
+7. The server response is authoritative for whether an operation was accepted.
+
+## 6. Versioning and compatibility
+
+- Prefix the deployed API with a version (for example, `/v1`).
+- Additive response fields are allowed; clients ignore unknown optional fields.
+- Removing or changing field meaning requires a new API version or a documented compatibility window.
+- The server reports a minimum supported client version only when a security or data-integrity issue requires an upgrade.
+- App releases use additive SQLite migrations; API changes must not require users to delete/reinstall the app.
+
+## 7. Privacy, audit, and operational safeguards
+
+- Use fictional records until the school approves real-data handling.
+- Log request IDs and security outcomes, not passwords, tokens, or full student records.
+- Audit role changes, guardian verification, student changes, attendance corrections, marks publication, fee changes, exports, and sensitive access.
+- Provide an export/backup route controlled by the school. Test restoration, not just backup creation.
+- Minimize offline student data and document that remote revocation cannot reach a disconnected device until it reconnects.
+- No paid hosting, SMS, payment gateway, AI, or third-party data service is assumed by this contract. A real deployment still needs a continuously available server and connectivity; no unlimited free hosting is promised.
+
+## 8. Release blockers
+
+Do not enter real student data or call the product production-ready until:
+- a real authentication provider and HTTPS API are deployed;
+- database-level tenant and record permissions are tested;
+- token storage uses Android secure storage;
+- account switching and logout cannot expose another user's cached records;
+- sync idempotency, revocation, conflict handling, backups, and restore are tested;
+- the school approves who may create accounts, verify guardians, publish results, and record fees.
