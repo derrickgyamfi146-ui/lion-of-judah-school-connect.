@@ -17,11 +17,13 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     required this.session,
     required this.cache,
     this.attendanceRepository,
+    this.onSignOut,
   });
 
   final AuthSessionController session;
   final SchoolCacheRepository cache;
   final AttendanceRepository? attendanceRepository;
+  final Future<void> Function()? onSignOut;
 
   @override
   State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
@@ -112,6 +114,12 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
       appBar: AppBar(
         title: Text(membership.schoolName),
         actions: [
+          if (widget.onSignOut != null)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: () async => widget.onSignOut!.call(),
+              icon: const Icon(Icons.logout),
+            ),
           IconButton(
             tooltip: 'Reload cached classes',
             onPressed: () => setState(_loadClasses),
