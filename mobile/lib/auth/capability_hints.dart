@@ -77,6 +77,9 @@ class CapabilityHints {
           AppCapability.viewOwnAttendance,
           AppCapability.viewHomework,
         };
+      case SchoolRole.staff:
+        // General staff receive no student-record capability by default.
+        return const {AppCapability.viewSchoolDashboard};
     }
   }
 
