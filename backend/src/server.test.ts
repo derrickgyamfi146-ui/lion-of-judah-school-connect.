@@ -817,11 +817,17 @@ test("student result entry rejects scores above maximum before database access",
   assert.equal(queried, false);
 });
 
-test("teacher result-entry choices are restricted to assigned classes and subjects", async () => {
+test("teacher result-entry choices are restricted to assigned classes and class-specific subjects", async () => {
   const queries: string[] = [];
+  let subjectQuery = "";
+  let subjectValues: unknown[] = [];
   const api = await startApi({
-    query: async (sql) => {
+    query: async (sql, values) => {
       queries.push(sql);
+      if (sql.includes("FROM public.subjects sub")) {
+        subjectQuery = sql;
+        subjectValues = values ?? [];
+      }
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
       if (sql.includes("FROM public.school_classes sc")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041", name: "Primary 4" }] };
@@ -832,7 +838,7 @@ test("teacher result-entry choices are restricted to assigned classes and subjec
     },
   });
   const response = await fetch(
-    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/options`,
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/options?classId=20000000-0000-4000-8000-000000000041`,
     { headers: { authorization: "Bearer valid-test-token" } },
   );
   assert.equal(response.status, 200);
@@ -842,6 +848,14 @@ test("teacher result-entry choices are restricted to assigned classes and subjec
   assert.equal(body.subjects.length, 1);
   assert.equal(body.terms.length, 1);
   assert.ok(queries.some((sql) => sql.includes("ta.staff_user_id = $3") && sql.includes("ta.assignment_status = 'active'")));
+  assert.match(subjectQuery, /ta\.class_id = \$4/);
+  assert.match(subjectQuery, /ta\.academic_year_id = sc\.academic_year_id/);
+  assert.deepEqual(subjectValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "teacher",
+    "10000000-0000-4000-8000-000000000001",
+    "20000000-0000-4000-8000-000000000041",
+  ]);
 });
 
 test("guardians cannot load teacher result-entry choices", async () => {
