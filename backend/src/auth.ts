@@ -1,0 +1,45 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import type { IncomingHttpHeaders } from "node:http";
+
+export interface Authenticator {
+  authenticate(headers: IncomingHttpHeaders): Promise<string>;
+}
+
+export function createJwtAuthenticator(config: {
+  jwksUrl: string;
+  issuer: string;
+  audience: string;
+}): Authenticator {
+  const jwks = createRemoteJWKSet(new URL(config.jwksUrl));
+
+  return {
+    async authenticate(headers) {
+      const header = headers.authorization;
+      if (typeof header !== "string" || !header.startsWith("Bearer ")) {
+        throw new AuthenticationError("A bearer token is required.");
+      }
+      const token = header.slice("Bearer ".length).trim();
+      if (!token) throw new AuthenticationError("A bearer token is required.");
+
+      try {
+        const { payload } = await jwtVerify(token, jwks, {
+          issuer: config.issuer,
+          audience: config.audience,
+        });
+        if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+          throw new AuthenticationError("The token has no valid subject.");
+        }
+        return payload.sub;
+      } catch {
+        throw new AuthenticationError("The session token is invalid or expired.");
+      }
+    },
+  };
+}
+
+export class AuthenticationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthenticationError";
+  }
+}
