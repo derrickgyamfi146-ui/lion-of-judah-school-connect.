@@ -2,7 +2,7 @@
 
 Offline-first school management and parent communication platform for Lion of Judah International School, Ghana.
 
-**Current status: Milestone 1 starter foundation. Not production-ready.**
+**Current status: backend and attendance-sync foundation in development. Not production-ready.**
 
 ## Permanent project rules
 - No AI dependency in the first release.
@@ -21,11 +21,19 @@ Offline-first school management and parent communication platform for Lion of Ju
 - docs/SECURITY.md — role permissions and security requirements.
 - docs/AUTH_AND_ACCESS_CONTROL.md — account, membership, and authorization lifecycle.
 - docs/API_CONTRACT.md — provider-neutral API, authorized snapshots, and offline sync contract.
-- docs/BACKEND_DATABASE_SECURITY.md — school-scoped database model, RLS blueprint, and security tests.
+- docs/BACKEND_DATABASE_SECURITY.md — school-scoped database model, RLS implementation and security tests.
+- docs/SYNC_PROTOCOL.md — offline operation, retry, conflict and sync rules.
+- backend/README.md — API endpoints, database migrations, runtime configuration and deployment prerequisites.
 - mobile/pubspec.yaml and mobile/lib/main.dart — Flutter Android starter shell.
 
 ## Important hosting limitation
 Open-source software can be used without software licence subscriptions. However, remote multi-device access requires internet and an available server. The school's computer must not be the only live server because electricity is unreliable and internet availability is unknown. The school computer can be assessed later for backup or local office use. Do not enter real student data or deploy a public production database until hosting, access controls, backups and school authorization have been verified.
 
 ## Development
-The Android app is being developed with Flutter. Open the mobile folder in a Flutter-capable cloud development environment, run flutter pub get, then build and test on Android. The starter screen is a shell only: authentication, database persistence, role enforcement and synchronization still need implementation and testing.
+The Android app is being developed with Flutter. The repository now contains:
+- Local SQLite storage for school caches, attendance drafts and the sync outbox, with additive migrations.
+- A PostgreSQL school schema, row-level security policies and synthetic security tests.
+- A Node.js/TypeScript API with JWT verification hooks, account/class/student reads, attendance history and offline attendance submission.
+- An Android attendance sync coordinator that maps local outbox items to the API and preserves pending work on network or response failures.
+
+Still outstanding: choosing and configuring a real identity provider, provisioning accounts, deploying an approved database/API host, connecting the coordinator to a real token provider and connectivity trigger, wiring attendance into the main app navigation, and completing security, backup/restore and real-device upgrade tests. No live server is deployed, and no real student data should be entered.
