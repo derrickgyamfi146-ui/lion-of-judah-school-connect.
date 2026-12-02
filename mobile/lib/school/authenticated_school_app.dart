@@ -33,6 +33,24 @@ class AuthenticatedSchoolApp extends StatefulWidget {
 
 class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
   bool _showWorkspace = false;
+  bool _restoringSession = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSavedSession();
+  }
+
+  Future<void> _restoreSavedSession() async {
+    try {
+      await widget.session.restoreSession();
+      if (mounted) setState(() => _showWorkspace = true);
+    } catch (_) {
+      // No saved/valid session: stay signed out and let the user sign in.
+    } finally {
+      if (mounted) setState(() => _restoringSession = false);
+    }
+  }
 
   void _onSignedIn() {
     if (mounted) setState(() => _showWorkspace = true);
@@ -69,7 +87,11 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
           foregroundColor: Colors.white,
         ),
       ),
-      home: _showWorkspace && widget.session.isAuthenticated
+      home: _restoringSession
+          ? const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            )
+          : _showWorkspace && widget.session.isAuthenticated
           ? SchoolWorkspaceScreen(
               session: widget.session,
               cache: widget.cache,
