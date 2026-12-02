@@ -262,20 +262,27 @@ class FeeRepository {
 
   /// Returns local payment history. A receipt is shown as confirmed only
   /// when the trusted server has accepted the operation and supplied its number.
-  Future<List<FeePaymentHistoryRecord>> paymentHistoryForSchool(String schoolId) async {
+  Future<List<FeePaymentHistoryRecord>> paymentHistoryForSchool({
+    required String schoolId,
+    required String actorUserId,
+  }) async {
     _requireText(schoolId, 'schoolId');
+    _requireText(actorUserId, 'actorUserId');
     final db = await _localDatabase.database;
     final rows = await db.rawQuery(
       '''SELECT p.id, p.invoice_id, COALESCE(i.invoice_number, p.invoice_id) AS invoice_number,
               p.amount_paid_pesewas, p.payment_method, p.received_at_device,
               p.sync_state, p.receipt_number, p.reference_note
          FROM fee_payment_drafts p
+         INNER JOIN sync_outbox o
+           ON o.operation_id = p.operation_id
+          AND o.school_id = p.school_id
          LEFT JOIN cached_fee_invoices i
            ON i.id = p.invoice_id AND i.school_id = p.school_id
-        WHERE p.school_id = ?
+        WHERE p.school_id = ? AND o.actor_user_id = ?
         ORDER BY p.created_at DESC
         LIMIT 200''',
-      [schoolId],
+      [schoolId, actorUserId],
     );
     return rows.map((row) => FeePaymentHistoryRecord(
       id: row['id'] as String,
