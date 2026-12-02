@@ -3,6 +3,7 @@ import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperat
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
 import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
+import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
 
 interface Authenticator {
@@ -110,6 +111,27 @@ async function route(
       return result.rows[0].account_context as Record<string, unknown>;
     });
     return { status: 200, body };
+  }
+
+  if (method === "POST" && /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)) {
+    const schoolId = url.pathname.split("/")[3]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const input = parseFeeInvoiceInput(requestBody);
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "FEE_INVOICE_CREATE_DENIED", "Only school administrators can issue fee invoices.");
+      }
+      try {
+        return await createFeeInvoice(db, schoolId, userId, input);
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) {
+          throw new ApiError(400, "INVALID_FEE_INVOICE_REFERENCE", "Check that the student, academic year and term belong to this school and that the term belongs to the selected academic year.");
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body };
   }
 
   const feeInvoicesMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/invoices$/);
@@ -359,11 +381,16 @@ async function handleRequest(
     const needsJsonBody = request.method === "POST" && (
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
     send(response, result.status, result.body, requestId);
   } catch (error) {
+    if (error instanceof FeeInvoiceInputError) {
+      send(response, 400, { code: "INVALID_FEE_INVOICE", message: error.message }, requestId);
+      return;
+    }
     if (error instanceof FeePaymentInputError) {
       send(response, 400, { code: "INVALID_FEE_PAYMENT", message: error.message }, requestId);
       return;
