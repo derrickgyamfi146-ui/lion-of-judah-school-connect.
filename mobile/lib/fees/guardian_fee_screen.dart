@@ -287,6 +287,65 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
     }
   }
 
+  Widget _publishedResultCard(Map<String, Object?> result) {
+    final score = double.tryParse(result['score']?.toString() ?? '');
+    final maximum = double.tryParse(result['maximumScore']?.toString() ?? '');
+    final valid = score != null && maximum != null &&
+        score.isFinite && maximum.isFinite && maximum > 0 &&
+        score >= 0 && score <= maximum;
+    final percentage = valid ? score / maximum * 100 : null;
+    final comment = result['teacherComment']?.toString().trim() ?? '';
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.assessment_outlined),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    result['subjectName']?.toString() ?? 'Subject',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('${result['assessmentName']?.toString() ?? 'Assessment'} • '
+                '${result['termName']?.toString() ?? 'Term'}'),
+            const SizedBox(height: 12),
+            if (valid) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Your child’s score'),
+                  Text('${score.toStringAsFixed(2)} / ${maximum.toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: percentage! / 100),
+              const SizedBox(height: 6),
+              Text('${percentage.toStringAsFixed(1)}%'),
+            ] else
+              const Text('Score details are unavailable. Please contact the school.'),
+            if (comment.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Teacher’s comment',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(comment),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   int _amount(Object? value) {
     if (value is int) return value;
     if (value is String) return int.tryParse(value) ?? 0;
@@ -424,25 +483,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                     if (_results.isEmpty)
                       const Text('No published results are available for this child yet.')
                     else
-                      ..._results.map((result) {
-                        final score = double.tryParse(result['score'] as String? ?? '') ?? 0;
-                        final maximum = double.tryParse(result['maximumScore'] as String? ?? '') ?? 0;
-                        final percentage = maximum > 0 ? (score / maximum * 100) : 0;
-                        return Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.assessment_outlined),
-                            title: Text(result['subjectName'] as String? ?? 'Subject'),
-                            subtitle: Text(
-                              '${result['assessmentName'] as String? ?? 'Assessment'} • '
-                              '${result['termName'] as String? ?? 'Term'}\n'
-                              'Score: ${score.toStringAsFixed(2)} / ${maximum.toStringAsFixed(2)} '
-                              '(${percentage.toStringAsFixed(1)}%)'
-                              '${(result['teacherComment'] as String?)?.isNotEmpty == true ? '\n${result['teacherComment']}' : ''}',
-                            ),
-                            isThreeLine: (result['teacherComment'] as String?)?.isNotEmpty == true,
-                          ),
-                        );
-                      }),
+                      ..._results.map(_publishedResultCard),
                     const SizedBox(height: 20),
                     const Text('Attendance summary', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                     const Text('Counts are based on the attendance records currently available.'),
