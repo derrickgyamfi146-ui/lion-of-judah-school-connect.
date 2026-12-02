@@ -202,7 +202,7 @@ class AttendanceRepository {
     final db = await _localDatabase.database;
     final rows = await db.query(
       'cached_students',
-      where: 'school_id = ? AND class_id = ?',
+      where: "school_id = ? AND class_id = ? AND student_status = 'active'",
       whereArgs: [schoolId, classId],
       orderBy: 'display_name COLLATE NOCASE ASC',
     );
