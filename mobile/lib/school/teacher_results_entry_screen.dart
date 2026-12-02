@@ -37,6 +37,7 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
   bool _loading = true;
   bool _saving = false;
   int _pendingDrafts = 0;
+  int _conflictDrafts = 0;
   String? _error;
 
   @override
@@ -96,7 +97,16 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
       schoolId: widget.schoolId,
       actorUserId: widget.actorUserId,
     );
-    if (mounted) setState(() => _pendingDrafts = count);
+    final conflicts = await widget.drafts.conflictCount(
+      schoolId: widget.schoolId,
+      actorUserId: widget.actorUserId,
+    );
+    if (mounted) {
+      setState(() {
+        _pendingDrafts = count;
+        _conflictDrafts = conflicts;
+      });
+    }
   }
 
   Future<void> _syncDrafts() async {
@@ -280,7 +290,7 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
                       decoration: const InputDecoration(labelText: 'Teacher comment (optional)', border: OutlineInputBorder()),
                     ),
                     const SizedBox(height: 12),
-                    Text('Saved drafts waiting to sync: $_pendingDrafts. Drafts stay on this phone until the server accepts them.'),
+                    Text('Saved drafts waiting to sync: $_pendingDrafts. Drafts needing attention: $_conflictDrafts. Drafts stay on this phone until the server accepts them.'),
                     const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: _saving ? null : () => _save(publish: false),
