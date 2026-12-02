@@ -84,7 +84,7 @@ INSERT INTO public.attendance_records(
  '10000000-0000-4000-8000-000000000011','school_admin',
  '10000000-0000-4000-8000-000000000071',now()
 );
-DO $
+DO $admin_check$
 BEGIN
   IF (SELECT count(*) FROM public.schools) <> 1 THEN
     RAISE EXCEPTION 'School A admin can see another school';
@@ -106,7 +106,7 @@ BEGIN
   IF (SELECT count(*) FROM public.students WHERE id = '10000000-0000-4000-8000-000000000051') <> 1 THEN
     RAISE EXCEPTION 'Student record disappeared after denied delete';
   END IF;
-END $$;
+END $admin_check$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
 DO $$
