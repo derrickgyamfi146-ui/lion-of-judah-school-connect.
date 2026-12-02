@@ -113,11 +113,6 @@ ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
 CREATE POLICY accounts_read_self ON public.user_accounts
   FOR SELECT TO school_app_api
   USING (id = public.request_user_id());
-CREATE POLICY accounts_update_self ON public.user_accounts
-  FOR UPDATE TO school_app_api
-  USING (id = public.request_user_id())
-  WITH CHECK (id = public.request_user_id());
-
 CREATE POLICY schools_read_member ON public.schools
   FOR SELECT TO school_app_api
   USING (public.has_school_role(id, ARRAY['school_admin','teacher','guardian','student','staff']));
@@ -127,24 +122,33 @@ CREATE POLICY memberships_read_self_or_admin ON public.school_memberships
   USING (user_id = public.request_user_id()
     OR public.has_school_role(school_id, ARRAY['school_admin']));
 
-CREATE POLICY memberships_admin_manage ON public.school_memberships
-  FOR ALL TO school_app_api
+CREATE POLICY memberships_admin_insert ON public.school_memberships
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY memberships_admin_update ON public.school_memberships
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
 CREATE POLICY years_read_member ON public.academic_years
   FOR SELECT TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin','teacher','guardian','student','staff']));
-CREATE POLICY years_admin_manage ON public.academic_years
-  FOR ALL TO school_app_api
+CREATE POLICY years_admin_insert ON public.academic_years
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY years_admin_update ON public.academic_years
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
 CREATE POLICY terms_read_member ON public.terms
   FOR SELECT TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin','teacher','guardian','student','staff']));
-CREATE POLICY terms_admin_manage ON public.terms
-  FOR ALL TO school_app_api
+CREATE POLICY terms_admin_insert ON public.terms
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY terms_admin_update ON public.terms
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -160,8 +164,11 @@ CREATE POLICY classes_read_scope ON public.school_classes
         AND public.is_verified_guardian(st.school_id, st.id)
     )
   );
-CREATE POLICY classes_admin_manage ON public.school_classes
-  FOR ALL TO school_app_api
+CREATE POLICY classes_admin_insert ON public.school_classes
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY classes_admin_update ON public.school_classes
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -177,8 +184,11 @@ CREATE POLICY subjects_read_scope ON public.subjects
         AND ta.assignment_status = 'active'
     )
   );
-CREATE POLICY subjects_admin_manage ON public.subjects
-  FOR ALL TO school_app_api
+CREATE POLICY subjects_admin_insert ON public.subjects
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY subjects_admin_update ON public.subjects
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -189,8 +199,11 @@ CREATE POLICY students_read_scope ON public.students
     OR public.is_assigned_teacher(school_id, class_id)
     OR public.is_verified_guardian(school_id, id)
   );
-CREATE POLICY students_admin_manage ON public.students
-  FOR ALL TO school_app_api
+CREATE POLICY students_admin_insert ON public.students
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY students_admin_update ON public.students
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -198,8 +211,11 @@ CREATE POLICY staff_read_self_or_admin ON public.staff_profiles
   FOR SELECT TO school_app_api
   USING (user_id = public.request_user_id()
     OR public.has_school_role(school_id, ARRAY['school_admin']));
-CREATE POLICY staff_admin_manage ON public.staff_profiles
-  FOR ALL TO school_app_api
+CREATE POLICY staff_admin_insert ON public.staff_profiles
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY staff_admin_update ON public.staff_profiles
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -207,8 +223,11 @@ CREATE POLICY assignments_read_self_or_admin ON public.teaching_assignments
   FOR SELECT TO school_app_api
   USING (staff_user_id = public.request_user_id()
     OR public.has_school_role(school_id, ARRAY['school_admin']));
-CREATE POLICY assignments_admin_manage ON public.teaching_assignments
-  FOR ALL TO school_app_api
+CREATE POLICY assignments_admin_insert ON public.teaching_assignments
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY assignments_admin_update ON public.teaching_assignments
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -216,8 +235,11 @@ CREATE POLICY guardian_links_read_related ON public.guardian_student_links
   FOR SELECT TO school_app_api
   USING (guardian_user_id = public.request_user_id()
     OR public.has_school_role(school_id, ARRAY['school_admin','staff']));
-CREATE POLICY guardian_links_admin_manage ON public.guardian_student_links
-  FOR ALL TO school_app_api
+CREATE POLICY guardian_links_admin_insert ON public.guardian_student_links
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+CREATE POLICY guardian_links_admin_update ON public.guardian_student_links
+  FOR UPDATE TO school_app_api
   USING (public.has_school_role(school_id, ARRAY['school_admin']))
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
 
@@ -231,11 +253,18 @@ CREATE POLICY audit_insert_api ON public.audit_events
     AND public.has_school_role(school_id, ARRAY['school_admin','teacher','staff'])
   );
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON
-  public.schools, public.user_accounts, public.school_memberships,
-  public.academic_years, public.terms, public.school_classes, public.subjects,
-  public.students, public.staff_profiles, public.teaching_assignments,
-  public.guardian_student_links, public.audit_events
+GRANT SELECT, INSERT, UPDATE ON
+  public.school_memberships, public.academic_years, public.terms,
+  public.school_classes, public.subjects, public.students, public.staff_profiles,
+  public.teaching_assignments, public.guardian_student_links
 TO school_app_api;
+GRANT SELECT ON public.schools, public.user_accounts TO school_app_api;
+GRANT INSERT ON public.audit_events TO school_app_api;
+REVOKE UPDATE, INSERT, DELETE ON public.user_accounts, public.schools FROM school_app_api;
+REVOKE DELETE ON
+  public.school_memberships, public.academic_years, public.terms,
+  public.school_classes, public.subjects, public.students, public.staff_profiles,
+  public.teaching_assignments, public.guardian_student_links, public.audit_events
+FROM school_app_api;
 
 COMMIT;
