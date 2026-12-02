@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(const LionSchoolApp());
 
     expect(find.text('School modules'), findsOneWidget);
-    await tester.tap(find.text('Attendance'));
+    await tester.tap(find.byKey(const Key('module-attendance')));
     await tester.pumpAndSettle();
 
     expect(find.text('Daily class register'), findsOneWidget);
@@ -17,10 +17,14 @@ void main() {
 
   testWidgets('timetable and calendar are available from home', (tester) async {
     await tester.pumpWidget(const LionSchoolApp());
+    final homeList = find.byType(ListView).first;
 
-    final timetable = find.text('Timetable');
-    await tester.ensureVisible(timetable);
-    await tester.pumpAndSettle();
+    final timetable = find.byKey(const Key('module-timetable'));
+    await tester.dragUntilVisible(
+      timetable,
+      homeList,
+      const Offset(0, -250),
+    );
     await tester.tap(timetable);
     await tester.pumpAndSettle();
     expect(find.text('Classes and lesson periods'), findsOneWidget);
@@ -28,9 +32,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
 
-    final calendar = find.text('School calendar');
-    await tester.ensureVisible(calendar);
-    await tester.pumpAndSettle();
+    final calendar = find.byKey(const Key('module-school-calendar'));
+    await tester.dragUntilVisible(
+      calendar,
+      find.byType(ListView).first,
+      const Offset(0, -250),
+    );
     await tester.tap(calendar);
     await tester.pumpAndSettle();
     expect(find.text('Term dates and events'), findsOneWidget);
