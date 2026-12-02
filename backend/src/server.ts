@@ -707,6 +707,74 @@ async function route(
     return { status: 200, body };
   }
 
+  const assignmentsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teaching-assignments$/);
+  if ((method === "GET" || method === "POST") && assignmentsMatch) {
+    const schoolId = assignmentsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (method === "POST") {
+      if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+        throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT", "Provide a teaching assignment object.");
+      }
+      const input = requestBody as Record<string, unknown>;
+      const staffUserId = input.staffUserId;
+      const classId = input.classId;
+      const subjectId = input.subjectId;
+      const academicYearId = input.academicYearId;
+      if (![staffUserId, classId, subjectId, academicYearId].every((value) => typeof value === "string" && isUuid(value))) {
+        throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT", "Provide valid staffUserId, classId, subjectId and academicYearId values.");
+      }
+      const result = await database.withUser(identitySubject, async (db, userId) => {
+        const role = await assertSchoolMembership(db, userId, schoolId);
+        if (role !== "school_admin") throw new ApiError(403, "TEACHING_ASSIGNMENT_CREATE_DENIED", "Only school administrators can assign teachers.");
+        try {
+          const inserted = await db.query(
+            `INSERT INTO public.teaching_assignments
+               (school_id, staff_user_id, class_id, subject_id, academic_year_id)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id::text AS id, school_id::text AS "schoolId",
+                       staff_user_id::text AS "staffUserId",
+                       class_id::text AS "classId", subject_id::text AS "subjectId",
+                       academic_year_id::text AS "academicYearId",
+                       assignment_status AS status`,
+            [schoolId, staffUserId, classId, subjectId, academicYearId],
+          );
+          return inserted.rows[0] ?? {};
+        } catch (error) {
+          if (isDatabaseConstraintError(error)) throw new ApiError(409, "TEACHING_ASSIGNMENT_CONFLICT", "Check that the teacher, class, subject and academic year belong to this school and that the assignment is not duplicated.");
+          throw error;
+        }
+      });
+      return { status: 201, body: result as Record<string, unknown> };
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "TEACHING_ASSIGNMENT_LIST_DENIED", "Only school administrators and teachers can view teaching assignments.");
+      }
+      const result = await db.query(
+        `SELECT ta.id::text AS id, ta.school_id::text AS "schoolId",
+                ta.staff_user_id::text AS "staffUserId",
+                ta.class_id::text AS "classId", sc.name AS "className",
+                ta.subject_id::text AS "subjectId", sub.name AS "subjectName",
+                ta.academic_year_id::text AS "academicYearId",
+                ay.name AS "academicYearName", ta.assignment_status AS status
+           FROM public.teaching_assignments ta
+           JOIN public.school_classes sc
+             ON sc.school_id = ta.school_id AND sc.id = ta.class_id
+           JOIN public.subjects sub
+             ON sub.school_id = ta.school_id AND sub.id = ta.subject_id
+           JOIN public.academic_years ay
+             ON ay.school_id = ta.school_id AND ay.id = ta.academic_year_id
+          WHERE ta.school_id = $1
+            AND ($2 = 'school_admin' OR ta.staff_user_id = $3)
+          ORDER BY ay.start_date DESC, sc.name, sub.name, ta.id`,
+        [schoolId, role, userId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const academicYearsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
   if (method === "POST" && academicYearsPostMatch) {
     const schoolId = academicYearsPostMatch[1]!;
