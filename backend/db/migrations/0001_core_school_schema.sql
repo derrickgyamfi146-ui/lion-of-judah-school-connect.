@@ -116,14 +116,15 @@ CREATE TABLE IF NOT EXISTS teaching_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL,
   staff_user_id uuid NOT NULL,
+  staff_role text NOT NULL DEFAULT 'teacher' CHECK (staff_role = 'teacher'),
   class_id uuid NOT NULL,
   subject_id uuid NOT NULL,
   academic_year_id uuid NOT NULL,
   assignment_status text NOT NULL DEFAULT 'active'
     CHECK (assignment_status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (school_id, staff_user_id)
-    REFERENCES school_memberships(school_id, user_id) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, staff_user_id, staff_role)
+    REFERENCES school_memberships(school_id, user_id, role) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, class_id)
     REFERENCES school_classes(school_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, subject_id)
@@ -138,21 +139,24 @@ CREATE TABLE IF NOT EXISTS guardian_student_links (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL,
   guardian_user_id uuid NOT NULL,
+  guardian_role text NOT NULL DEFAULT 'guardian' CHECK (guardian_role = 'guardian'),
   student_id uuid NOT NULL,
   verification_status text NOT NULL DEFAULT 'pending'
     CHECK (verification_status IN ('pending','verified','rejected','revoked')),
   verified_by uuid,
+  verifier_role text,
   verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (school_id, guardian_user_id)
-    REFERENCES school_memberships(school_id, user_id) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, guardian_user_id, guardian_role)
+    REFERENCES school_memberships(school_id, user_id, role) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, student_id)
     REFERENCES students(school_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (school_id, verified_by)
-    REFERENCES school_memberships(school_id, user_id) ON DELETE RESTRICT,
+  CHECK (verifier_role IS NULL OR verifier_role IN ('school_admin','staff')),
+  FOREIGN KEY (school_id, verified_by, verifier_role)
+    REFERENCES school_memberships(school_id, user_id, role) ON DELETE RESTRICT,
   CHECK (
-    (verification_status = 'verified' AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
-    OR (verification_status <> 'verified' AND verified_by IS NULL AND verified_at IS NULL)
+    (verification_status = 'verified' AND verified_by IS NOT NULL AND verifier_role IS NOT NULL AND verified_at IS NOT NULL)
+    OR (verification_status <> 'verified' AND verified_by IS NULL AND verifier_role IS NULL AND verified_at IS NULL)
   ),
   UNIQUE (school_id, guardian_user_id, student_id)
 );
