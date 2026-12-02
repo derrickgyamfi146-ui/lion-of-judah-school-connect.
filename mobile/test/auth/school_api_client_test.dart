@@ -682,4 +682,55 @@ void main() {
     client.close();
   });
 
+
+  test('submits guardian child-link request with bearer token and normalized fields', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'parent-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests');
+        expect(request.headers['authorization'], 'Bearer parent-token');
+        expect(jsonDecode(request.body), {
+          'admissionNumber': 'LOJ-001',
+          'learnerName': 'Ama Mensah',
+        });
+        return http.Response(jsonEncode({'message': 'Your request has been sent.'}), 201);
+      }),
+    );
+    final result = await client.createGuardianLinkRequest(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      admissionNumber: ' LOJ-001 ',
+      learnerName: '  Ama   Mensah ',
+    );
+    expect(result['message'], 'Your request has been sent.');
+    client.close();
+  });
+
+  test('loads and validates only the guardian request status fields', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'parent-token',
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.headers['authorization'], 'Bearer parent-token');
+        expect(request.url.path.endsWith('/guardians/link-requests'), isTrue);
+        return http.Response(jsonEncode({'items': [
+          {
+            'requestId': '20000000-0000-4000-8000-000000000001',
+            'admissionNumber': 'LOJ-001',
+            'learnerName': 'Ama Mensah',
+            'status': 'pending',
+          },
+        ]}), 200);
+      }),
+    );
+    final rows = await client.fetchGuardianLinkRequests(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(rows.single['status'], 'pending');
+    expect(rows.single['learnerName'], 'Ama Mensah');
+    client.close();
+  });
+
 }
