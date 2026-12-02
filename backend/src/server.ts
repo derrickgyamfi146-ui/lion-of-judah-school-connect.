@@ -381,6 +381,7 @@ async function route(
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const date = url.searchParams.get("date");
     const classId = url.searchParams.get("classId");
+    const studentId = url.searchParams.get("studentId");
     const cursor = url.searchParams.get("cursor");
     const requestedLimit = Number(url.searchParams.get("limit") ?? (date ? "100" : "200"));
     if (date && !isDateOnly(date)) {
@@ -388,6 +389,9 @@ async function route(
     }
     if (classId && !isUuid(classId)) {
       throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    }
+    if (studentId && !isUuid(studentId)) {
+      throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
     }
     if (cursor && !isUuid(cursor)) {
       throw new ApiError(400, "INVALID_CURSOR", "The page cursor is invalid.");
@@ -403,6 +407,9 @@ async function route(
       if (!date && role !== "guardian") {
         throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
       }
+      if (studentId && role !== "guardian") {
+        throw new ApiError(403, "GUARDIAN_ATTENDANCE_ACCESS_DENIED", "Student-specific attendance history is available only to verified guardians.");
+      }
       const values: unknown[] = [schoolId];
       const filters = ["school_id = $1"];
       if (date) {
@@ -412,6 +419,10 @@ async function route(
       if (classId) {
         values.push(classId);
         filters.push("class_id = $" + values.length);
+      }
+      if (studentId) {
+        values.push(studentId);
+        filters.push("student_id = $" + values.length);
       }
       if (cursor) {
         values.push(cursor);
