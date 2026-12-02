@@ -1,3 +1,4 @@
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Empty results area. No fictional student, subjects, marks or grades.
