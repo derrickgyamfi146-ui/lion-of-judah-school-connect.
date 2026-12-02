@@ -1,0 +1,116 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:lion_of_judah_school_connect/data/local_database.dart';
+import 'package:lion_of_judah_school_connect/data/local_data_lifecycle_repository.dart';
+
+void main() {
+  late Database rawDatabase;
+  late LocalDataLifecycleRepository repository;
+
+  setUp(() async {
+    sqfliteFfiInit();
+    rawDatabase = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await rawDatabase.execute('''
+      CREATE TABLE sync_outbox (
+        operation_id TEXT PRIMARY KEY,
+        actor_user_id TEXT NOT NULL,
+        sync_state TEXT NOT NULL
+      )
+    ''');
+    for (final table in [
+      'cached_students',
+      'cached_classes',
+      'cached_fee_invoices',
+      'cached_communications',
+      'cached_guardian_data',
+      'cached_result_entry_options',
+      'attendance_drafts',
+      'fee_payment_drafts',
+      'student_result_drafts',
+    ]) {
+      await rawDatabase.execute('CREATE TABLE $table (id TEXT PRIMARY KEY)');
+    }
+    repository = LocalDataLifecycleRepository(
+      database: LocalDatabase.forTesting(rawDatabase),
+    );
+  });
+
+  tearDown(() async {
+    await rawDatabase.close();
+  });
+
+  test('counts only outstanding work owned by the requested account', () async {
+    await rawDatabase.insert('sync_outbox', {
+      'operation_id': 'pending-a',
+      'actor_user_id': 'user-a',
+      'sync_state': 'pending',
+    });
+    await rawDatabase.insert('sync_outbox', {
+      'operation_id': 'failed-a',
+      'actor_user_id': 'user-a',
+      'sync_state': 'failed',
+    });
+    await rawDatabase.insert('sync_outbox', {
+      'operation_id': 'conflict-b',
+      'actor_user_id': 'user-b',
+      'sync_state': 'conflict',
+    });
+    await rawDatabase.insert('sync_outbox', {
+      'operation_id': 'synced-a',
+      'actor_user_id': 'user-a',
+      'sync_state': 'synced',
+    });
+
+    expect(await repository.outstandingWorkCount(userId: 'user-a'), 2);
+    expect(await repository.outstandingWorkCount(userId: 'user-b'), 1);
+  });
+
+  test('clears downloaded snapshots but preserves unfinished work', () async {
+    for (final table in [
+      'cached_students',
+      'cached_classes',
+      'cached_fee_invoices',
+      'cached_communications',
+      'cached_guardian_data',
+      'cached_result_entry_options',
+      'attendance_drafts',
+      'fee_payment_drafts',
+      'student_result_drafts',
+    ]) {
+      await rawDatabase.insert(table, {'id': 'row-$table'});
+    }
+    await rawDatabase.insert('sync_outbox', {
+      'operation_id': 'queued-work',
+      'actor_user_id': 'user-a',
+      'sync_state': 'pending',
+    });
+
+    await repository.clearCachedData();
+
+    for (final table in [
+      'cached_students',
+      'cached_classes',
+      'cached_fee_invoices',
+      'cached_communications',
+      'cached_guardian_data',
+      'cached_result_entry_options',
+    ]) {
+      expect(await rawDatabase.query(table), isEmpty, reason: table);
+    }
+    for (final table in [
+      'attendance_drafts',
+      'fee_payment_drafts',
+      'student_result_drafts',
+      'sync_outbox',
+    ]) {
+      expect(await rawDatabase.query(table), hasLength(1), reason: table);
+    }
+  });
+
+  test('rejects an empty account identifier', () async {
+    expect(
+      () => repository.outstandingWorkCount(userId: '  '),
+      throwsArgumentError,
+    );
+  });
+}
