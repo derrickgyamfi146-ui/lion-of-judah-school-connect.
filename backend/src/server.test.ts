@@ -1180,6 +1180,53 @@ test("teacher directory is limited to school administrators and active teachers"
   ]);
 });
 
+test("guardian directory returns only the school-scoped active guardian accounts", async () => {
+  let directoryCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({ query: async (sql) => {
+    if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+    if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+    if (sql.includes("public.list_school_guardians")) {
+      directoryCalled = true;
+      assert.match(sql, /ORDER BY display_name, user_id/);
+      return { rows: [
+        { id: "10000000-0000-4000-8000-000000000021", displayName: "Guardian One" },
+        { id: "10000000-0000-4000-8000-000000000022", displayName: "Guardian Two" },
+      ] };
+    }
+    return { rows: [] };
+  }});
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/guardians/directory`, { headers: { authorization: "Bearer valid-test-token" } });
+  assert.equal(response.status, 200);
+  assert.equal(directoryCalled, true);
+  assert.deepEqual((await response.json() as { items: unknown[] }).items, [
+    { id: "10000000-0000-4000-8000-000000000021", displayName: "Guardian One" },
+    { id: "10000000-0000-4000-8000-000000000022", displayName: "Guardian Two" },
+  ]);
+});
+
+test("non-administrators cannot load the guardian directory", async () => {
+  let directoryCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({ query: async (sql) => {
+    if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+    if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+    if (sql.includes("public.list_school_guardians")) directoryCalled = true;
+    return { rows: [] };
+  }});
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/guardians/directory`, { headers: { authorization: "Bearer valid-test-token" } });
+  assert.equal(response.status, 403);
+  assert.equal(directoryCalled, false);
+});
+
+test("invalid school IDs are rejected before guardian directory access", async () => {
+  let queried = false;
+  const api = await startApi({ query: async () => { queried = true; return { rows: [] }; } });
+  const response = await fetch(`${api.url}/v1/schools/not-a-uuid/guardians/directory`, { headers: { authorization: "Bearer valid-test-token" } });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
 test("teachers and guardians cannot load the administrator teacher directory", async () => {
   let directoryQuery = false;
   const schoolId = "10000000-0000-4000-8000-000000000001";
