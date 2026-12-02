@@ -39,8 +39,8 @@ void main() {
         activeMembershipId: 'membership-suspended',
       );
 
-      expect(
-        () => controller.signIn(
+      await expectLater(
+        controller.signIn(
           identifier: 'staff@example.test',
           password: 'password',
         ),
