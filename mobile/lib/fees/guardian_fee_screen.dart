@@ -374,7 +374,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                               '${result['termName'] as String? ?? 'Term'}\n'
                               'Score: ${score.toStringAsFixed(2)} / ${maximum.toStringAsFixed(2)} '
                               '(${percentage.toStringAsFixed(1)}%)'
-                              '${(result['teacherComment'] as String?)?.isNotEmpty == true ? '\\n${result['teacherComment']}' : ''}',
+                              '${(result['teacherComment'] as String?)?.isNotEmpty == true ? '\n${result['teacherComment']}' : ''}',
                             ),
                             isThreeLine: (result['teacherComment'] as String?)?.isNotEmpty == true,
                           ),
