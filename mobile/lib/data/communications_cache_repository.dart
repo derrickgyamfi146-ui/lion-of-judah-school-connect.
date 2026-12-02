@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'local_database.dart';
 
-/// Stores only communications already filtered by the authenticated server.
-/// Cached data is for display convenience, never an authorization decision.
+/// Stores only communications returned by the authenticated, permission-filtered API.
 class CommunicationsCacheRepository {
   CommunicationsCacheRepository({LocalDatabase? database})
       : _database = database ?? LocalDatabase.instance;
@@ -32,10 +31,11 @@ class CommunicationsCacheRepository {
   }
 
   Future<List<Map<String, Object?>>> load({
+    required String userId,
     required String schoolId,
     required String resource,
   }) async {
-    _validate(schoolId, resource);
+    _validate(userId, schoolId, resource);
     final db = await _database.database;
     final rows = await db.query(
       'cached_communications',
@@ -58,16 +58,17 @@ class CommunicationsCacheRepository {
   }
 
   Future<DateTime?> lastFetchedAt({
+    required String userId,
     required String schoolId,
     required String resource,
   }) async {
-    _validate(schoolId, resource);
+    _validate(userId, schoolId, resource);
     final db = await _database.database;
     final rows = await db.query(
       'cached_communications',
       columns: ['fetched_at'],
-      where: 'school_id = ? AND resource = ?',
-      whereArgs: [schoolId, resource],
+      where: 'user_id = ? AND school_id = ? AND resource = ?',
+      whereArgs: [userId, schoolId, resource],
       limit: 1,
     );
     if (rows.isEmpty) return null;
