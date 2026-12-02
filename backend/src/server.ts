@@ -140,6 +140,33 @@ async function route(
     return { status: 201, body };
   }
 
+  const guardianChildrenMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/children$/);
+  if (method === "GET" && guardianChildrenMatch) {
+    const schoolId = guardianChildrenMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") {
+        throw new ApiError(403, "GUARDIAN_CHILD_ACCESS_DENIED", "Only a guardian can view linked children.");
+      }
+      const result = await db.query(
+        `SELECT st.id::text AS "studentId",
+                st.display_name AS "studentName",
+                st.admission_number AS "admissionNumber"
+           FROM public.guardian_student_links gsl
+           JOIN public.students st
+             ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+          WHERE gsl.school_id = $1
+            AND gsl.guardian_user_id = $2
+            AND gsl.verification_status = 'verified'
+          ORDER BY st.display_name, st.id`,
+        [schoolId, userId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const feeInvoicesMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/invoices$/);
   if (method === "GET" && feeInvoicesMatch) {
     const schoolId = feeInvoicesMatch[1]!;
