@@ -99,6 +99,11 @@ class LocalDatabase {
     ''');
 
     await db.execute('''
+      CREATE UNIQUE INDEX idx_attendance_unique_student_day
+      ON attendance_drafts(school_id, student_id, class_id, attendance_date)
+    ''');
+
+    await db.execute('''
       CREATE INDEX idx_sync_outbox_state
       ON sync_outbox(sync_state, created_at_device)
     ''');
