@@ -210,6 +210,25 @@ INSERT INTO public.class_homework(
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000043','A2 homework','Complete questions 1 to 5.','10000000-0000-4000-8000-000000000011'),
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000044','A3 homework','Read the lesson notes.','10000000-0000-4000-8000-000000000011');
 
+INSERT INTO public.student_results(
+ school_id,student_id,class_id,subject_id,term_id,assessment_name,
+ score,maximum_score,teacher_comment,result_status,recorded_by,published_at
+) VALUES
+ ('10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000051',
+  '10000000-0000-4000-8000-000000000041',
+  '10000000-0000-4000-8000-000000000081',
+  '10000000-0000-4000-8000-000000000033',
+  'Term 1 examination',85,100,'Good progress','published',
+  '10000000-0000-4000-8000-000000000011',now()),
+ ('10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000053',
+  '10000000-0000-4000-8000-000000000043',
+  '10000000-0000-4000-8000-000000000081',
+  '10000000-0000-4000-8000-000000000033',
+  'Term 1 examination',72,100,'Keep practising','published',
+  '10000000-0000-4000-8000-000000000011',now());
+
 DO $admin_check$
 BEGIN
   IF (SELECT count(*) FROM public.schools) <> 1 THEN
@@ -239,6 +258,9 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.class_homework) <> 2 THEN
     RAISE EXCEPTION 'School admin should see all homework in its school';
+  END IF;
+  IF (SELECT count(*) FROM public.student_results) <> 2 THEN
+    RAISE EXCEPTION 'School admin should see all school results';
   END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
@@ -277,6 +299,10 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.fee_invoices) <> 1 OR (SELECT count(*) FROM public.fee_payments) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see fees and payments for their verified child';
+  END IF;
+  IF (SELECT count(*) FROM public.student_results) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000051' AND result_status = 'published') THEN
+    RAISE EXCEPTION 'Guardian should see published results for the verified child only';
   END IF;
   BEGIN
     INSERT INTO public.fee_payments(
@@ -385,6 +411,10 @@ BEGIN
   IF (SELECT count(*) FROM public.class_homework) <> 1
      OR NOT EXISTS (SELECT 1 FROM public.class_homework WHERE title = 'A2 homework') THEN
     RAISE EXCEPTION 'Teacher should see homework for assigned classes only';
+  END IF;
+  IF (SELECT count(*) FROM public.student_results) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000053') THEN
+    RAISE EXCEPTION 'Teacher should see results only for the assigned class and subject';
   END IF;
   IF (SELECT count(*) FROM public.fee_invoices) <> 0 OR (SELECT count(*) FROM public.fee_payments) <> 0 THEN
     RAISE EXCEPTION 'Teacher must not see financial records';
