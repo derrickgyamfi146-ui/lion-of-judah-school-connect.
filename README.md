@@ -19,6 +19,8 @@ Offline-first school management and parent communication platform for Lion of Ju
 - docs/PROJECT_SPEC.md — complete product scope and delivery plan.
 - docs/ARCHITECTURE.md — offline-first and synchronization design.
 - docs/SECURITY.md — role permissions and security requirements.
+- docs/AUTH_AND_ACCESS_CONTROL.md — account, membership, and authorization lifecycle.
+- docs/API_CONTRACT.md — provider-neutral API, authorized snapshots, and offline sync contract.
 - mobile/pubspec.yaml and mobile/lib/main.dart — Flutter Android starter shell.
 
 ## Important hosting limitation
