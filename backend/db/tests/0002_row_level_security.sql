@@ -46,7 +46,7 @@ INSERT INTO sync_operation_receipts(
  '{"status":"accepted"}'::jsonb
 );
 
-DO $
+DO $duplicate$
 BEGIN
   BEGIN
     INSERT INTO sync_operation_receipts(
@@ -60,7 +60,7 @@ BEGIN
     RAISE EXCEPTION 'Expected duplicate operation ID to be rejected';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
-END $;
+END $duplicate$;
 
 SET LOCAL ROLE school_app_api;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
