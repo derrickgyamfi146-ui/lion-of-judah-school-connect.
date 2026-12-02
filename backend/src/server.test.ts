@@ -666,4 +666,104 @@ test("guardian results query is scoped to selected child and optional term", asy
   assert.match(capturedSql, /r.student_id = \$2/);
   assert.match(capturedSql, /r.term_id = \$3/);
   assert.deepEqual(capturedValues, [schoolId, studentId, termId]);
+
+test("assigned teacher can enter a draft result for database assignment checks", async () => {
+  let insertSql = "";
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.student_results")) {
+        insertSql = sql;
+        insertValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "draft" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const payload = {
+    studentId: "10000000-0000-4000-8000-000000000051",
+    classId: "10000000-0000-4000-8000-000000000041",
+    subjectId: "10000000-0000-4000-8000-000000000081",
+    termId: "30000000-0000-4000-8000-000000000033",
+    assessmentName: "Mid-term test",
+    score: 18,
+    maximumScore: 20,
+    teacherComment: "Good work",
+  };
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/results`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(response.status, 201);
+  assert.match(insertSql, /INSERT INTO public.student_results/);
+  assert.deepEqual(insertValues.slice(0, 10), [
+    schoolId, payload.studentId, payload.classId, payload.subjectId,
+    payload.termId, payload.assessmentName, payload.score,
+    payload.maximumScore, payload.teacherComment, "draft",
+  ]);
+});
+
+test("guardian cannot enter student results", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.student_results")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + (new URL(api.url).port) +
+      "/v1/schools/10000000-0000-4000-8000-000000000001/results",
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        classId: "10000000-0000-4000-8000-000000000041",
+        subjectId: "10000000-0000-4000-8000-000000000081",
+        termId: "30000000-0000-4000-8000-000000000033",
+        assessmentName: "Test",
+        score: 10,
+        maximumScore: 10,
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("student result entry rejects scores above maximum before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:1/v1/schools/10000000-0000-4000-8000-000000000001/results",
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        classId: "10000000-0000-4000-8000-000000000041",
+        subjectId: "10000000-0000-4000-8000-000000000081",
+        termId: "30000000-0000-4000-8000-000000000033",
+        assessmentName: "Test",
+        score: 11,
+        maximumScore: 10,
+      }),
+    },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
 });
