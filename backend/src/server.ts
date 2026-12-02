@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
+import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
 
 interface Authenticator {
@@ -107,6 +108,61 @@ async function route(
       );
       if (!result.rows[0]) throw new ApiError(401, "ACCOUNT_NOT_FOUND", "The account is not available.");
       return result.rows[0].account_context as Record<string, unknown>;
+    });
+    return { status: 200, body };
+  }
+
+  const feeInvoicesMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/invoices$/);
+  if (method === "GET" && feeInvoicesMatch) {
+    const schoolId = feeInvoicesMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const studentId = url.searchParams.get("studentId");
+    if (studentId && !isUuid(studentId)) throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "guardian") {
+        throw new ApiError(403, "FEE_ACCESS_DENIED", "Only school administrators and verified guardians can view fee invoices.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["fi.school_id = $1"];
+      if (studentId) {
+        values.push(studentId);
+        filters.push("fi.student_id = $" + values.length);
+      }
+      if (role === "guardian") filters.push("fi.invoice_status = 'issued'");
+      const result = await db.query(
+        \`SELECT fi.id::text AS "invoiceId", fi.invoice_number AS "invoiceNumber",
+                fi.student_id::text AS "studentId", st.display_name AS "studentName",
+                fi.academic_year_id::text AS "academicYearId", fi.term_id::text AS "termId",
+                fi.description, fi.amount_due_pesewas::text AS "amountDuePesewas",
+                COALESCE(sum(fp.amount_paid_pesewas), 0)::text AS "amountPaidPesewas",
+                (fi.amount_due_pesewas - COALESCE(sum(fp.amount_paid_pesewas), 0))::text AS "balancePesewas",
+                fi.currency, fi.due_date::text AS "dueDate", fi.invoice_status AS status
+           FROM public.fee_invoices fi
+           JOIN public.students st ON st.school_id = fi.school_id AND st.id = fi.student_id
+           LEFT JOIN public.fee_payments fp
+             ON fp.school_id = fi.school_id AND fp.invoice_id = fi.id
+          WHERE \${filters.join(" AND ")}
+          GROUP BY fi.id, st.display_name
+          ORDER BY fi.created_at DESC, fi.id DESC\`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const feePaymentMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/payments\/sync$/);
+  if (method === "POST" && feePaymentMatch) {
+    const schoolId = feePaymentMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const operation = parseFeePaymentOperation(requestBody);
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "FEE_PAYMENT_ACCESS_DENIED", "Only school administrators can record fee payments.");
+      }
+      return recordFeePayment(db, schoolId, userId, operation);
     });
     return { status: 200, body };
   }
@@ -306,6 +362,18 @@ async function handleRequest(
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
     send(response, result.status, result.body, requestId);
   } catch (error) {
+    if (error instanceof FeePaymentInputError) {
+      send(response, 400, { code: "INVALID_FEE_PAYMENT", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeeBalanceExceededError) {
+      send(response, 409, { code: "FEE_BALANCE_EXCEEDED", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeePaymentConflictError) {
+      send(response, 409, { code: "FEE_PAYMENT_CONFLICT", message: error.message }, requestId);
+      return;
+    }
     if (error instanceof AttendanceInputError) {
       send(response, 400, { code: "INVALID_ATTENDANCE_REQUEST", message: error.message }, requestId);
       return;
