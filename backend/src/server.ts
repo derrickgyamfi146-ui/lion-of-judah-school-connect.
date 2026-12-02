@@ -5,6 +5,9 @@ import { AuthenticationError } from "./auth.js";
 import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
 import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
+import { createPendingGuardianLink, decideGuardianLink, listPendingGuardianLinks, parseGuardianLinkInput } from "./guardian-links.js";
+import { createGuardianLinkRequest, decideGuardianLinkRequest, listGuardianLinkRequests, parseGuardianLinkRequestInput } from "./guardian-link-requests.js";
+import { createGuardianContactRequest, listGuardianContactRequests, parseGuardianContactInput, replyToGuardianContactRequest } from "./guardian-contact.js";
 
 interface Authenticator {
   authenticate(headers: IncomingMessage["headers"]): Promise<string>;
@@ -141,6 +144,168 @@ async function route(
     return { status: 201, body };
   }
 
+  const guardianLinkRequestsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/link-requests$/);
+  if (method === "GET" && guardianLinkRequestsMatch) {
+    const schoolId = guardianLinkRequestsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian" && role !== "school_admin") {
+        throw new ApiError(403, "GUARDIAN_LINK_REQUEST_LIST_DENIED", "Only guardians and school administrators can view link requests.");
+      }
+      return listGuardianLinkRequests(db, schoolId, userId, role === "school_admin");
+    });
+    return { status: 200, body };
+  }
+  if (method === "POST" && guardianLinkRequestsMatch) {
+    const schoolId = guardianLinkRequestsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    let input;
+    try { input = parseGuardianLinkRequestInput(requestBody); }
+    catch (error) { throw new ApiError(400, "INVALID_GUARDIAN_LINK_REQUEST", error instanceof Error ? error.message : "The child link request is invalid."); }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") throw new ApiError(403, "GUARDIAN_LINK_REQUEST_CREATE_DENIED", "Only an active guardian account can request a child link.");
+      await createGuardianLinkRequest(db, schoolId, userId, input);
+      return { message: "Your request has been sent to the school for checking. Child records remain hidden until the school approves it." };
+    });
+    return { status: 201, body };
+  }
+  const guardianLinkRequestDecisionMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/link-requests\/([^/]+)$/);
+  if (method === "PATCH" && guardianLinkRequestDecisionMatch) {
+    const schoolId = guardianLinkRequestDecisionMatch[1]!;
+    const requestId = guardianLinkRequestDecisionMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(requestId)) throw new ApiError(400, "INVALID_GUARDIAN_LINK_REQUEST_ID", "The school or request ID is invalid.");
+    const decision = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody)
+      ? (requestBody as Record<string, unknown>).decision : undefined;
+    if (decision !== "verified" && decision !== "rejected") {
+      throw new ApiError(400, "INVALID_GUARDIAN_LINK_REQUEST_DECISION", "Decision must be verified or rejected.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_REQUEST_REVIEW_DENIED", "Only school administrators can review child link requests.");
+      const result = await decideGuardianLinkRequest(db, schoolId, userId, requestId, decision);
+      if (!result) throw new ApiError(409, "GUARDIAN_LINK_REQUEST_NOT_VERIFIABLE", "The request may have expired, already been reviewed, or the details do not exactly match an active school record.");
+      return result;
+    });
+    return { status: 200, body };
+  }
+
+  const guardianContactMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/contact-requests$/);
+  if (method === "GET" && guardianContactMatch) {
+    const schoolId = guardianContactMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian" && role !== "school_admin") {
+        throw new ApiError(403, "CONTACT_REQUEST_LIST_DENIED", "Only guardians and school administrators can view contact requests.");
+      }
+      return listGuardianContactRequests(db, schoolId, userId, role === "school_admin");
+    });
+    return { status: 200, body };
+  }
+  if (method === "POST" && guardianContactMatch) {
+    const schoolId = guardianContactMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    let input;
+    try { input = parseGuardianContactInput(requestBody); }
+    catch (error) { throw new ApiError(400, "INVALID_GUARDIAN_CONTACT", error instanceof Error ? error.message : "The contact request is invalid."); }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") throw new ApiError(403, "CONTACT_REQUEST_CREATE_DENIED", "Only guardians can send a parent contact request.");
+      try {
+        return await createGuardianContactRequest(db, schoolId, userId, input);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("not verified")) {
+          throw new ApiError(403, "CONTACT_CHILD_NOT_VERIFIED", error.message);
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body };
+  }
+  const guardianContactReplyMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/contact-requests\/([^/]+)$/);
+  if (method === "PATCH" && guardianContactReplyMatch) {
+    const schoolId = guardianContactReplyMatch[1]!;
+    const requestId = guardianContactReplyMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(requestId)) throw new ApiError(400, "INVALID_CONTACT_REQUEST_ID", "The school or request ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_CONTACT_REPLY", "Provide a school reply.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const staffReply = typeof input.staffReply === "string" ? input.staffReply.trim() : "";
+    const status = input.status === "closed" ? "closed" : input.status === "responded" ? "responded" : null;
+    if (!staffReply || staffReply.length > 4000 || !status) {
+      throw new ApiError(400, "INVALID_CONTACT_REPLY", "Reply must be 1–4000 characters and status must be responded or closed.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "CONTACT_REQUEST_REPLY_DENIED", "Only school administrators can reply to parent contact requests.");
+      const result = await replyToGuardianContactRequest(db, schoolId, requestId, userId, staffReply, status);
+      if (!result) throw new ApiError(404, "CONTACT_REQUEST_NOT_FOUND", "The contact request was not found in this school.");
+      return result;
+    });
+    return { status: 200, body };
+  }
+
+  const guardianDirectoryMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/directory$/);
+  if (method === "GET" && guardianDirectoryMatch) {
+    const schoolId = guardianDirectoryMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_DIRECTORY_ACCESS_DENIED", "Only school administrators can load the guardian directory.");
+      const result = await db.query(
+        "SELECT user_id::text AS id, display_name AS \"displayName\" FROM public.list_school_guardians($1) ORDER BY display_name, user_id",
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const guardianLinksMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/links$/);
+  if (method === "GET" && guardianLinksMatch) {
+    const schoolId = guardianLinksMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_LIST_DENIED", "Only school administrators can review guardian link requests.");
+      return listPendingGuardianLinks(db, schoolId);
+    });
+    return { status: 200, body };
+  }
+  if (method === "POST" && guardianLinksMatch) {
+    const schoolId = guardianLinksMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    let input;
+    try { input = parseGuardianLinkInput(requestBody); }
+    catch (error) { throw new ApiError(400, "INVALID_GUARDIAN_LINK", error instanceof Error ? error.message : "The guardian link request is invalid."); }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_CREATE_DENIED", "Only school administrators can create guardian link requests.");
+      try { return await createPendingGuardianLink(db, schoolId, userId, input); }
+      catch (error) { if (isDatabaseConstraintError(error)) throw new ApiError(409, "GUARDIAN_LINK_CONFLICT", "Check that the guardian and student belong to this school and that this link does not already exist."); throw error; }
+    });
+    return { status: 201, body };
+  }
+
+  const guardianLinkDecisionMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/links\/([^/]+)$/);
+  if (method === "PATCH" && guardianLinkDecisionMatch) {
+    const schoolId = guardianLinkDecisionMatch[1]!;
+    const linkId = guardianLinkDecisionMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(linkId)) throw new ApiError(400, "INVALID_GUARDIAN_LINK_ID", "The school or guardian link ID is invalid.");
+    const decision = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody) ? (requestBody as Record<string, unknown>).decision : undefined;
+    if (decision !== "verified" && decision !== "rejected") throw new ApiError(400, "INVALID_GUARDIAN_LINK_DECISION", "Decision must be verified or rejected.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_VERIFY_DENIED", "Only school administrators can verify or reject guardian links.");
+      const result = await decideGuardianLink(db, schoolId, userId, linkId, decision);
+      if (!result) throw new ApiError(404, "GUARDIAN_LINK_NOT_FOUND", "The guardian link was not found in this school.");
+      return result;
+    });
+    return { status: 200, body };
+  }
   const guardianChildrenMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/children$/);
   if (method === "GET" && guardianChildrenMatch) {
     const schoolId = guardianChildrenMatch[1]!;
@@ -179,13 +344,28 @@ async function route(
       if (!["school_admin", "teacher", "guardian", "staff"].includes(role)) {
         throw new ApiError(403, "ANNOUNCEMENT_ACCESS_DENIED", "You do not have permission to view announcements.");
       }
-      const values: unknown[] = [schoolId];
-      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const values: unknown[] = [schoolId, userId, role];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $4") : "";
       const result = await db.query(
         `SELECT id::text AS id, class_id::text AS "classId", title, body,
                 published_at AS "publishedAt"
            FROM public.school_announcements
-          WHERE school_id = $1${classFilter}
+          WHERE school_id = $1
+            AND (
+              $3 <> 'guardian'
+              OR class_id IS NULL
+              OR EXISTS (
+                SELECT 1
+                  FROM public.guardian_student_links gsl
+                  JOIN public.students st
+                    ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+                 WHERE gsl.school_id = $1
+                   AND gsl.guardian_user_id = $2
+                   AND gsl.verification_status = 'verified'
+                   AND st.student_status = 'active'
+                   AND st.class_id = public.school_announcements.class_id
+              )
+            )${classFilter}
           ORDER BY published_at DESC, id DESC
           LIMIT 100`,
         values,
@@ -237,14 +417,28 @@ async function route(
       if (!["school_admin", "teacher", "guardian"].includes(role)) {
         throw new ApiError(403, "HOMEWORK_ACCESS_DENIED", "You do not have permission to view homework.");
       }
-      const values: unknown[] = [schoolId];
-      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const values: unknown[] = [schoolId, userId, role];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $4") : "";
       const result = await db.query(
         `SELECT id::text AS id, class_id::text AS "classId", title,
                 instructions, due_date::text AS "dueDate",
                 published_at AS "publishedAt"
            FROM public.class_homework
-          WHERE school_id = $1${classFilter}
+          WHERE school_id = $1
+            AND (
+              $3 <> 'guardian'
+              OR EXISTS (
+                SELECT 1
+                  FROM public.guardian_student_links gsl
+                  JOIN public.students st
+                    ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+                 WHERE gsl.school_id = $1
+                   AND gsl.guardian_user_id = $2
+                   AND gsl.verification_status = 'verified'
+                   AND st.student_status = 'active'
+                   AND st.class_id = public.class_homework.class_id
+              )
+            )${classFilter}
           ORDER BY published_at DESC, id DESC
           LIMIT 100`,
         values,
@@ -1180,6 +1374,12 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/guardians\/links$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/guardians\/links\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/guardians\/link-requests\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/contact-requests$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/contact-requests\/[^/]+$/.test(url.pathname)
       || (request.method === "POST" && /^\/v1\/schools\/[^/]+\/students$/.test(url.pathname))
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
