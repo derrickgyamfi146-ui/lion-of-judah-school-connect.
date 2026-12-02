@@ -317,3 +317,67 @@ test("school administrator can view invoice balances", async () => {
   const body = await response.json() as { items: Array<{ balancePesewas: string }> };
   assert.equal(body.items[0]?.balancePesewas, "75000");
 });
+
+test("school administrator can issue an invoice with server-derived school and creator", async () => {
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.fee_invoices")) {
+        insertValues = values ?? [];
+        return { rows: [{ invoiceId: String(insertValues[0]), invoiceNumber: String(insertValues[5]), status: "issued" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        academicYearId: "10000000-0000-4000-8000-000000000021",
+        termId: "10000000-0000-4000-8000-000000000031",
+        description: "Term 1 tuition",
+        amountDuePesewas: 125000,
+        dueDate: "2027-01-15",
+      }),
+    },
+  );
+  assert.equal(response.status, 201);
+  const body = await response.json() as { invoiceNumber: string; status: string };
+  assert.equal(body.status, "issued");
+  assert.match(body.invoiceNumber, /^INV-/);
+  assert.equal(insertValues[1], "10000000-0000-4000-8000-000000000001");
+  assert.equal(insertValues[9], "10000000-0000-4000-8000-000000000011");
+});
+
+test("guardians cannot issue fee invoices", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.fee_invoices")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        academicYearId: "10000000-0000-4000-8000-000000000021",
+        termId: "10000000-0000-4000-8000-000000000031",
+        description: "Term 1 tuition",
+        amountDuePesewas: 125000,
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
