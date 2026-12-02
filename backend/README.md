@@ -41,6 +41,8 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0005_fee_records.sql` adds GHS-denominated invoices and append-only manual payment records. School admins manage financial entries; verified guardians can read only their linked children's invoices and payments; teachers cannot see fee records. Amounts are integer pesewas.
 - `db/migrations/0006_fee_payment_balance_guard.sql` locks each invoice during payment insertion and rejects payments that exceed its remaining balance, including concurrent attempts.
 - `db/migrations/0007_fee_invoice_update_guard.sql` prevents reducing an invoice below payments already received, reassigning a paid invoice to another student/school, or moving a paid invoice out of issued status.
+- `db/migrations/0011_guardian_directory.sql` exposes only active guardian IDs and display names to school administrators through a school-scoped SECURITY DEFINER function; direct user-account RLS remains self-only.
+- `db/migrations/0012_guardian_link_requests.sql` stores private parent child-link requests, enforces school/guardian scope and 30-day expiry, and audits administrator decisions.\n- `db/migrations/0013_guardian_contact_requests.sql` stores private parent-to-school contact requests and administrator replies with school/guardian RLS; it does not send SMS or use a paid messaging provider.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
@@ -55,7 +57,8 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - No production hosting, database, backups or restore procedure.
 - Attendance sync is implemented, but it still needs a production identity provider, deployment, monitoring and real-device offline-to-online integration tests.
 - Fee invoice and payment database tables, role policies, balance calculation, invoice creation API, manual payment API and idempotent receipt identifiers are implemented. The Android fee screens/local offline payment queue, receipt PDF/print layout, reconciliation and reversal/refund workflow are not implemented yet.
-- No results, homework, messaging or staff-management API endpoints yet.
+- Results API endpoints support staff draft entry/update and publication; guardians can read only published results for a selected, verified linked child. Result entry is restricted by school, class, subject and teacher assignment.
+- Parent-to-school contact requests and administrator replies are implemented as a basic in-app request/inbox workflow. This is not live chat, does not notify parents outside the app, and does not send SMS. Broader threaded messaging and staff-management workflows are not yet complete. The current staff directory and teaching-assignment endpoints are foundational administration features, not a full HR module.
 - No production rate limiting, monitoring, incident response or independent security review.
 
 Do not load real school/student data until the school approves hosting and identity arrangements, the trusted API is deployed with secrets configured, and a security review and backup/restore test are completed. No paid service is activated by this repository.
@@ -76,3 +79,24 @@ The fee schema stores amounts as integer pesewas to avoid floating-point currenc
 ## Fee API behavior
 
 The invoice list returns integer pesewa values as decimal strings to avoid JavaScript number precision issues. The outstanding balance is calculated from append-only payment rows. Verified guardians are limited by database row-level security to their linked children; school administrators can view the school's invoices. Only school administrators can issue invoices and record payments. Invoice numbers use a generated UUID suffix so separate devices do not need a shared paid numbering service. Each payment operation uses a UUID, a server-derived receiving user, an append-only idempotency receipt and a deterministic receipt number (`RCPT-` plus the operation UUID). An identical retry returns the original payment ID and receipt number instead of inserting a second payment. The database trigger remains the final authority on the invoice balance. A manually entered MoMo reference is a note only; the API does not verify or move funds.
+
+
+## Guardian relationship verification
+
+`GET /v1/schools/{schoolId}/guardians/directory` supplies the administrator with active guardian accounts from that school only. It returns IDs and display names, not email addresses or unrelated account details. The database function checks the caller's active school-admin role and does not widen direct account-table access.
+
+Only school administrators can create pending guardian-to-student links and verify or reject them. A pending link grants no access. Verification records the authenticated administrator and server timestamp, and creation/decisions are audited. The guardian and student must already exist as members/records in the same school. No automatic matching by name is used.
+
+
+## Parent-initiated child-link requests
+
+Authenticated guardian accounts can submit a request with the learner's admission number and full name:
+
+- `POST /v1/schools/{schoolId}/guardians/link-requests`
+- `GET /v1/schools/{schoolId}/guardians/link-requests`
+
+The create endpoint returns a generic receipt and does not search for or disclose a matching student record. Requests expire after 30 days. Guardians can see only their own request statuses. School administrators can see the pending queue for their school and review a request with:
+
+- `PATCH /v1/schools/{schoolId}/guardians/link-requests/{requestId}`
+
+Approval matches both the admission number and normalized learner name against an active student in the same school, creates the verified guardian-student link, and records an audit event. Rejection does not create a link. No email/SMS provider or paid messaging service is required.
