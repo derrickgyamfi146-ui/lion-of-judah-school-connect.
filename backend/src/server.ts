@@ -711,7 +711,10 @@ async function route(
     const schoolId = classMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "CLASS_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the class roster.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, stream_name AS "streamName", is_active AS "isActive"
@@ -739,7 +742,10 @@ async function route(
     }
 
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "STUDENT_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the student roster.");
+      }
       const values: unknown[] = [schoolId];
       const filters = ["school_id = $1"];
       if (classId) {
