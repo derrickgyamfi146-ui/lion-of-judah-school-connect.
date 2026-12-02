@@ -922,7 +922,7 @@ test("academic setup read endpoints scope records to the requested school", asyn
   const captured: Array<{ sql: string; values?: unknown[] }> = [];
   const api = await startApi({
     query: async (sql, values) => {
-      captured.push({ sql, values });
+      captured.push(values === undefined ? { sql } : { sql, values });
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
       if (sql.includes("FROM public.academic_years")) return { rows: [{ id: "20000000-0000-4000-8000-000000000001", name: "2026/2027" }] };
