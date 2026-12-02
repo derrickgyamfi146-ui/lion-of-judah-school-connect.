@@ -55,6 +55,6 @@ Do not load real school/student data until the school approves hosting and ident
 
 ### JWT validation requirements and revocation limitation
 
-The API JWT verifier accepts only RS256 or ES256 signatures and requires signed `exp`, `iat`, and `sub` claims, alongside the configured exact issuer and audience. Tokens with an empty, whitespace-only, or overlong subject are rejected. The configured JWKS and issuer URLs must use HTTPS.
+The API JWT verifier accepts only RS256 or ES256 signatures and requires signed `exp`, `iat`, and `sub` claims, alongside the configured exact issuer and audience. Access tokens are rejected when their issued-at time is more than 15 minutes old. Tokens with an empty, whitespace-only, or overlong subject are rejected. The configured JWKS and issuer URLs must use HTTPS.
 
 Important: validating a signed JWT locally does not by itself provide immediate per-device revocation. A provider may revoke its refresh session while an already-issued access JWT remains usable until expiry. Production must therefore use short-lived access tokens and a provider/API revocation strategy appropriate to the chosen identity service (for example, introspection or a server-side session/denylist check where supported). Do not claim immediate logout or lost-device revocation until that check is implemented and tested. The current API has no login, refresh-token rotation, logout-revocation or session-management endpoint.
