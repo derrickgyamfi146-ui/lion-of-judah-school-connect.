@@ -167,6 +167,40 @@ async function route(
     return { status: 200, body };
   }
 
+  const guardianAttendanceMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/guardians\\/attendance$/);
+  if (method === "GET" && guardianAttendanceMatch) {
+    const schoolId = guardianAttendanceMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const studentId = url.searchParams.get("studentId");
+    if (studentId && !isUuid(studentId)) throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") {
+        throw new ApiError(403, "GUARDIAN_ATTENDANCE_ACCESS_DENIED", "Only a guardian can view linked-child attendance.");
+      }
+      const values: unknown[] = [schoolId];
+      const studentFilter = studentId ? (values.push(studentId), " AND ar.student_id = $2") : "";
+      const result = await db.query(
+        `SELECT ar.id::text AS id,
+                ar.student_id::text AS "studentId",
+                st.display_name AS "studentName",
+                ar.class_id::text AS "classId",
+                ar.attendance_date::text AS "attendanceDate",
+                ar.status,
+                ar.reason
+           FROM public.attendance_records ar
+           JOIN public.students st
+             ON st.school_id = ar.school_id AND st.id = ar.student_id
+          WHERE ar.school_id = $1${studentFilter}
+          ORDER BY ar.attendance_date DESC, st.display_name
+          LIMIT 500`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const announcementsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/announcements$/);
   if (method === "GET" && announcementsMatch) {
     const schoolId = announcementsMatch[1]!;
