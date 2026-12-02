@@ -7,7 +7,7 @@ import '../data/student_result_draft_repository.dart';
 /// Result-entry form with account-scoped local drafts. The server and database
 /// re-check school membership and class/subject assignments whenever syncing.
 class TeacherResultsEntryScreen extends StatefulWidget {
-  const TeacherResultsEntryScreen({
+  TeacherResultsEntryScreen({
     super.key,
     required this.schoolId,
     required this.api,
