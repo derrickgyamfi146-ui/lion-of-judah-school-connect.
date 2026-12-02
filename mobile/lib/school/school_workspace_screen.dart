@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/school_api_client.dart';
 import '../fees/guardian_fee_screen.dart';
+import 'school_communications_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../fees/fee_management_screen.dart';
@@ -228,6 +229,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                 'Only records already authorized and cached for this school appear here.',
               ),
               const SizedBox(height: 14),
+              if (widget.guardianApi != null &&
+                  ['school_admin', 'teacher', 'staff'].contains(membership.role.name))
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.campaign_outlined)),
+                    title: const Text('Announcements and homework'),
+                    subtitle: const Text('Read school notices and class assignments'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SchoolCommunicationsScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (membership.role == 'school_admin')
                 Card(
                   child: ListTile(
