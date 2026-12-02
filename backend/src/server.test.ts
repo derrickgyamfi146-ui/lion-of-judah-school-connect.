@@ -12,7 +12,10 @@ async function startApi(options?: {
   query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 }) {
   const database: UserDatabase = {
-    async withUser<T>(_subject, work) {
+    async withUser<T>(
+      _subject: string,
+      work: (db: Queryable, userId: string) => Promise<T>,
+    ): Promise<T> {
       const db: Queryable = {
         query: options?.query ?? (async () => ({ rows: [] })),
       };
