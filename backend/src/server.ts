@@ -140,11 +140,11 @@ async function route(
       const filters = ["school_id = $1", "attendance_date = $2"];
       if (classId) {
         values.push(classId);
-        filters.push(`class_id = ${values.length}`);
+        filters.push("class_id = $" + values.length);
       }
       if (cursor) {
         values.push(cursor);
-        filters.push(`id > ${values.length}::uuid`);
+        filters.push("id > $" + values.length + "::uuid");
       }
       values.push(requestedLimit + 1);
       const result = await db.query(
