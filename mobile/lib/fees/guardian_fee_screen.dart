@@ -97,6 +97,19 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
           _invoices = const [];
         }
       });
+      final verifiedIds = fresh.map((child) => child.studentId).toSet();
+      final filteredAttendance = _attendance
+          .where((row) => verifiedIds.contains(row['studentId']))
+          .toList(growable: false);
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'attendance',
+        items: filteredAttendance,
+      );
+      if (mounted) {
+        setState(() => _attendance = filteredAttendance);
+      }
       if (_selectedStudentId != null) {
         await _selectChild(_selectedStudentId!, refreshOnline: true);
       }
