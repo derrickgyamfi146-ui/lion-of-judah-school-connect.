@@ -144,3 +144,10 @@ The repository now includes a Node.js 22 / TypeScript API service in `backend/sr
 - Automated API route tests and strict TypeScript checking in GitHub Actions.
 
 The API does not yet support write/sync endpoints, and no identity provider or production database/host has been selected. Account subjects must be provisioned from a school-approved identity provider before sign-in can work. The production database login must be granted membership in `school_app_api`, must not own protected tables, and must not have superuser or `BYPASSRLS` privileges. The API has not been independently security-reviewed or deployed.
+
+
+## 10. Attendance storage and offline sync
+
+A fourth migration, `backend/db/migrations/0004_attendance_records.sql`, creates daily attendance records. Composite foreign keys ensure the student, class and school belong together. Row-level policies allow school administrators to record attendance and teachers only for assigned classes; parents can read attendance only for verified linked children. The application role cannot update or delete attendance history.
+
+The trusted API now implements `POST /v1/schools/{schoolId}/attendance/sync`. It validates batches (maximum 200), rejects client-supplied actor IDs, derives the actor and role from the verified session and database membership, and uses transaction-scoped advisory locks plus operation receipts to make retries idempotent. Invalid or unauthorized operations receive per-operation rejection codes. Real-device offline queue integration and a deployed identity provider/server remain outstanding.
