@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
 import '../data/school_cache_repository.dart';
+import '../data/communications_cache_repository.dart';
 
 /// Communications feed with an authenticated online refresh and staff publishing.
 class SchoolCommunicationsScreen extends StatefulWidget {
@@ -28,6 +29,7 @@ class _SchoolCommunicationsScreenState
   late Future<List<Map<String, Object?>>> _announcements;
   late Future<List<Map<String, Object?>>> _homework;
   late Future<List<SchoolClassRecord>> _classes;
+  final CommunicationsCacheRepository _cache = CommunicationsCacheRepository();
 
   @override
   void initState() {
@@ -36,20 +38,52 @@ class _SchoolCommunicationsScreenState
   }
 
   void _load() {
-    _announcements = widget.api.fetchAnnouncements(widget.schoolId);
-    _homework = widget.api.fetchHomework(widget.schoolId);
+    // Render the last server-authorized snapshot immediately, even offline.
+    _announcements = _cache.load(
+      schoolId: widget.schoolId,
+      resource: 'announcements',
+    );
+    _homework = _cache.load(
+      schoolId: widget.schoolId,
+      resource: 'homework',
+    );
     if (widget.canPublish) {
       _classes = widget.api.fetchSchoolClasses(widget.schoolId);
+    }
+    _refreshOnline();
+  }
+
+  Future<void> _refreshOnline() async {
+    try {
+      final results = await Future.wait([
+        widget.api.fetchAnnouncements(widget.schoolId),
+        widget.api.fetchHomework(widget.schoolId),
+      ]);
+      await _cache.save(
+        schoolId: widget.schoolId,
+        resource: 'announcements',
+        items: results[0],
+      );
+      await _cache.save(
+        schoolId: widget.schoolId,
+        resource: 'homework',
+        items: results[1],
+      );
+      if (!mounted) return;
+      setState(() {
+        _announcements = Future.value(results[0]);
+        _homework = Future.value(results[1]);
+      });
+    } catch (_) {
+      // Keep the last cached data visible when the network is unavailable.
     }
   }
 
   Future<void> _refresh() async {
-    setState(_load);
-    try {
-      await Future.wait([_announcements, _homework]);
-    } catch (_) {
-      // Each feed displays its own error state.
+    if (widget.canPublish) {
+      _classes = widget.api.fetchSchoolClasses(widget.schoolId);
     }
+    await _refreshOnline();
   }
 
   String _date(Object? value) {
@@ -312,7 +346,7 @@ class _SchoolCommunicationsScreenState
             ),
             const SizedBox(height: 16),
             const Text(
-              'The server checks your school membership and class or verified-child access before returning records.',
+              'Previously downloaded notices remain available offline. New updates require internet. The server checks your school membership and class or verified-child access.',
               style: TextStyle(color: Colors.black54),
             ),
           ],
