@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
 
   Database? _database;
 
@@ -184,6 +184,32 @@ class LocalDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE student_result_drafts (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        class_id TEXT NOT NULL,
+        subject_id TEXT NOT NULL,
+        term_id TEXT NOT NULL,
+        assessment_name TEXT NOT NULL,
+        score REAL NOT NULL CHECK(score >= 0),
+        maximum_score REAL NOT NULL CHECK(maximum_score > 0 AND score <= maximum_score),
+        teacher_comment TEXT NOT NULL DEFAULT '',
+        result_status TEXT NOT NULL CHECK(result_status IN ('draft', 'published')),
+        operation_id TEXT NOT NULL UNIQUE,
+        server_result_id TEXT,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_student_result_drafts_sync
+      ON student_result_drafts(school_id, actor_user_id, sync_state, created_at)
+    ''');
     await db.insert('app_metadata', {
       'key': 'schema_version',
       'value': version.toString(),
@@ -356,6 +382,40 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '9'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 10 && newVersion >= 10) {
+      await db.execute('''
+        CREATE TABLE student_result_drafts (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          actor_user_id TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          class_id TEXT NOT NULL,
+          subject_id TEXT NOT NULL,
+          term_id TEXT NOT NULL,
+          assessment_name TEXT NOT NULL,
+          score REAL NOT NULL CHECK(score >= 0),
+          maximum_score REAL NOT NULL CHECK(maximum_score > 0 AND score <= maximum_score),
+          teacher_comment TEXT NOT NULL DEFAULT '',
+          result_status TEXT NOT NULL CHECK(result_status IN ('draft', 'published')),
+          operation_id TEXT NOT NULL UNIQUE,
+          server_result_id TEXT,
+          sync_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_student_result_drafts_sync
+        ON student_result_drafts(school_id, actor_user_id, sync_state, created_at)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '10'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
