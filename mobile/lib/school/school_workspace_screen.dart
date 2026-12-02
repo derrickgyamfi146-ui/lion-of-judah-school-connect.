@@ -230,7 +230,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
               ),
               const SizedBox(height: 14),
               if (widget.guardianApi != null &&
-                  ['school_admin', 'teacher', 'staff'].contains(membership.role.name))
+                  [SchoolRole.schoolAdmin, SchoolRole.teacher, SchoolRole.staff].contains(membership.role))
                 Card(
                   child: ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.campaign_outlined)),
@@ -247,7 +247,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                     ),
                   ),
                 ),
-              if (membership.role == 'school_admin')
+              if (membership.role == SchoolRole.schoolAdmin)
                 Card(
                   child: ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.account_balance_wallet_outlined)),
