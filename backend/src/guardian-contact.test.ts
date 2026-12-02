@@ -43,5 +43,6 @@ test("admin reply records status and audit event", async () => {
   const result = await replyToGuardianContactRequest(db, schoolId, requestId, adminId, "Please visit the office.", "responded");
   assert.equal(result?.status, "responded");
   assert.match(sql, /guardian_contact_request_replied/);
+  assert.match(sql, /status = 'open'/);
   assert.deepEqual(values, [schoolId, requestId, adminId, "Please visit the office.", "responded"]);
 });
