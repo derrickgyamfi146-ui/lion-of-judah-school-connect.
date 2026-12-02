@@ -1,0 +1,83 @@
+import 'dart:convert';
+
+import 'local_database.dart';
+
+/// Stores only communications already filtered by the authenticated server.
+/// Cached data is for display convenience, never an authorization decision.
+class CommunicationsCacheRepository {
+  CommunicationsCacheRepository({LocalDatabase? database})
+      : _database = database ?? LocalDatabase.instance;
+
+  final LocalDatabase _database;
+
+  Future<void> save({
+    required String schoolId,
+    required String resource,
+    required List<Map<String, Object?>> items,
+  }) async {
+    _validate(schoolId, resource);
+    final db = await _database.database;
+    await db.insert(
+      'cached_communications',
+      {
+        'school_id': schoolId,
+        'resource': resource,
+        'payload_json': jsonEncode(items),
+        'fetched_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Map<String, Object?>>> load({
+    required String schoolId,
+    required String resource,
+  }) async {
+    _validate(schoolId, resource);
+    final db = await _database.database;
+    final rows = await db.query(
+      'cached_communications',
+      columns: ['payload_json'],
+      where: 'school_id = ? AND resource = ?',
+      whereArgs: [schoolId, resource],
+      limit: 1,
+    );
+    if (rows.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(rows.single['payload_json'] as String);
+      if (decoded is! List) return const [];
+      return decoded.map((item) {
+        if (item is! Map) throw const FormatException();
+        return item.map((key, value) => MapEntry(key.toString(), value));
+      }).toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<DateTime?> lastFetchedAt({
+    required String schoolId,
+    required String resource,
+  }) async {
+    _validate(schoolId, resource);
+    final db = await _database.database;
+    final rows = await db.query(
+      'cached_communications',
+      columns: ['fetched_at'],
+      where: 'school_id = ? AND resource = ?',
+      whereArgs: [schoolId, resource],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return DateTime.tryParse(rows.single['fetched_at'] as String);
+  }
+
+  static void _validate(String schoolId, String resource) {
+    if (schoolId.trim().isEmpty) {
+      throw ArgumentError.value(schoolId, 'schoolId');
+    }
+    if (resource != 'announcements' && resource != 'homework') {
+      throw ArgumentError.value(resource, 'resource');
+    }
+  }
+}
