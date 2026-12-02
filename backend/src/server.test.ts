@@ -167,3 +167,32 @@ test("attendance history uses the authenticated school membership", async () => 
   const body = await response.json() as { items: Array<{ status: string }> };
   assert.equal(body.items[0]?.status, "present");
 });
+
+test("attendance history returns a bounded page and next cursor", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.attendance_records")) {
+        return {
+          rows: [
+            { id: "20000000-0000-4000-8000-000000000071", status: "present" },
+            { id: "20000000-0000-4000-8000-000000000072", status: "absent" },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/attendance?date=2026-12-01&limit=1`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as {
+    items: Array<{ id: string }>;
+    nextCursor: string | null;
+  };
+  assert.equal(body.items.length, 1);
+  assert.equal(body.nextCursor, "20000000-0000-4000-8000-000000000071");
+});
