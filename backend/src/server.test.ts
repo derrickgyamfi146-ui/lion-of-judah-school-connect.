@@ -766,3 +766,49 @@ test("student result entry rejects scores above maximum before database access",
   assert.equal(response.status, 400);
   assert.equal(queried, false);
 });
+
+test("teacher result-entry choices are restricted to assigned classes and subjects", async () => {
+  const queries: string[] = [];
+  const api = await startApi({
+    query: async (sql) => {
+      queries.push(sql);
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.school_classes sc")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041", name: "Primary 4" }] };
+      if (sql.includes("FROM public.students st")) return { rows: [{ id: "20000000-0000-4000-8000-000000000051", classId: "20000000-0000-4000-8000-000000000041" }] };
+      if (sql.includes("FROM public.subjects sub")) return { rows: [{ id: "20000000-0000-4000-8000-000000000061", name: "Mathematics" }] };
+      if (sql.includes("FROM public.terms t")) return { rows: [{ id: "20000000-0000-4000-8000-000000000071", name: "Term 1" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/options`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { classes: unknown[]; students: unknown[]; subjects: unknown[]; terms: unknown[] };
+  assert.equal(body.classes.length, 1);
+  assert.equal(body.students.length, 1);
+  assert.equal(body.subjects.length, 1);
+  assert.equal(body.terms.length, 1);
+  assert.ok(queries.some((sql) => sql.includes("ta.staff_user_id = $3") && sql.includes("ta.assignment_status = 'active'")));
+});
+
+test("guardians cannot load teacher result-entry choices", async () => {
+  let loadedChoices = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      loadedChoices = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/options`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(loadedChoices, false);
+});
+
