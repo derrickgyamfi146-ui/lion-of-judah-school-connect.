@@ -199,3 +199,13 @@ A reusable Flutter `SignInScreen` now provides:
 - a success callback for the app shell to navigate after the authentication adapter accepts the account.
 
 The screen is deliberately not wired to a fake provider. The project still needs the school-approved identity provider, concrete `AuthRepository`, secure Android token storage, and deployed HTTPS API before users can sign in for real. The form itself does not authenticate anyone.
+
+## Authenticated app navigation shell
+
+The Flutter app now has a reusable `AuthenticatedSchoolApp` shell. When the host supplies an `AuthSessionController`, school cache and optional attendance/roster-sync dependencies, it:
+- starts on the sign-in screen;
+- opens the authenticated school workspace only after the injected authentication adapter accepts the account;
+- provides a sign-out action that clears the in-memory session and returns to sign-in even if remote sign-out reports an error;
+- passes the optional authenticated roster refresher to the workspace, where refresh is always guarded by the active session.
+
+The shell deliberately does not construct a demo account, hard-code credentials, choose an identity provider, or invent an API endpoint. `main.dart` remains a clearly labelled foundation preview until a real provider and approved service configuration exist. The shell is an integration component, not proof of production authentication.
