@@ -1,3 +1,7 @@
+// This screen uses Flutter's standard Material widgets; keep this import until
+// the replacement Material UI package is adopted across the app.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
