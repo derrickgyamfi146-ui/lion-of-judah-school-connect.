@@ -41,6 +41,22 @@ CREATE INDEX IF NOT EXISTS idx_student_results_teacher
 
 ALTER TABLE public.student_results ENABLE ROW LEVEL SECURITY;
 
+-- Guardians may read only the subject labels needed for their linked child's
+-- published result rows; this avoids widening general subject-directory access.
+CREATE POLICY subjects_read_published_guardian_results ON public.subjects
+  FOR SELECT TO school_app_api
+  USING (
+    public.has_school_role(school_id, ARRAY['guardian'])
+    AND EXISTS (
+      SELECT 1
+        FROM public.student_results r
+       WHERE r.school_id = subjects.school_id
+         AND r.subject_id = subjects.id
+         AND r.result_status = 'published'
+         AND public.is_verified_guardian(r.school_id, r.student_id)
+    )
+  );
+
 CREATE POLICY student_results_read_scope ON public.student_results
   FOR SELECT TO school_app_api
   USING (
