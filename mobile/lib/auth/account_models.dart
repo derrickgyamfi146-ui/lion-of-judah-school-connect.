@@ -8,6 +8,7 @@ enum SchoolRole {
   teacher,
   parentGuardian,
   student,
+  staff,
 }
 
 enum MembershipStatus { active, suspended, pending, revoked }
@@ -69,9 +70,12 @@ SchoolRole _parseRole(String? value) {
     case 'teacher':
       return SchoolRole.teacher;
     case 'parent_guardian':
+    case 'guardian':
       return SchoolRole.parentGuardian;
     case 'student':
       return SchoolRole.student;
+    case 'staff':
+      return SchoolRole.staff;
     default:
       throw FormatException('Unknown school role: $value');
   }
@@ -113,6 +117,31 @@ class AccountContext {
       }
     }
     return null;
+  }
+
+  factory AccountContext.fromApiJson(Map<String, Object?> json) {
+    final rawUser = json['user'];
+    final rawMemberships = json['memberships'];
+    if (rawUser is! Map || rawMemberships is! List) {
+      throw const FormatException('Invalid account context response.');
+    }
+    final user = SignedInUser.fromJson(
+      rawUser.map((key, value) => MapEntry(key.toString(), value)),
+    );
+    final memberships = rawMemberships.map((item) {
+      if (item is! Map) {
+        throw const FormatException('Invalid school membership response.');
+      }
+      return SchoolMembership.fromJson(
+        item.map((key, value) => MapEntry(key.toString(), value)),
+      );
+    }).toList(growable: false);
+    final firstActive = memberships.where((item) => item.isActive).firstOrNull;
+    return AccountContext(
+      user: user,
+      memberships: memberships,
+      activeMembershipId: firstActive?.id,
+    );
   }
 
   bool get canEnterSchoolApp =>
