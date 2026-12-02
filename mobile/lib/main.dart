@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'school/timetable_calendar_preview_screen.dart';
+import 'school/homework_preview_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -175,7 +176,9 @@ class SchoolHomeScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       builder: (_) => module.title == 'Timetable' || module.title == 'School calendar'
                           ? const TimetableCalendarPreviewScreen()
-                          : ModulePreviewScreen(module: module),
+                          : module.title == 'Homework'
+                              ? const HomeworkPreviewScreen()
+                              : ModulePreviewScreen(module: module),
                     ),
                   ),
                 ),
