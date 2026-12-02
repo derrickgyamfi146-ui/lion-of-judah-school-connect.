@@ -304,6 +304,15 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000051' AND result_status = 'published') THEN
     RAISE EXCEPTION 'Guardian should see published results for the verified child only';
   END IF;
+  IF (
+    SELECT count(*)
+      FROM public.student_results r
+      JOIN public.subjects sub
+        ON sub.school_id = r.school_id AND sub.id = r.subject_id
+     WHERE r.student_id = '10000000-0000-4000-8000-000000000051'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'Guardian must see subject names for the linked child published results';
+  END IF;
   BEGIN
     INSERT INTO public.fee_payments(
       school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
