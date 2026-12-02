@@ -45,9 +45,9 @@ export async function listGuardianLinkRequests(
             req.status,
             req.created_at AS "createdAt",
             req.expires_at AS "expiresAt"
-            ${isAdmin ? ', req.guardian_user_id::text AS "guardianUserId", ua.display_name AS "guardianName"' : ""}
+            ${isAdmin ? ', g.user_id::text AS "guardianUserId", g.display_name AS "guardianName"' : ""}
        FROM public.guardian_link_requests req
-       ${isAdmin ? "JOIN public.user_accounts ua ON ua.id = req.guardian_user_id" : ""}
+       ${isAdmin ? "LEFT JOIN LATERAL public.list_school_guardians($1) g ON g.user_id = req.guardian_user_id" : ""}
       WHERE req.school_id = $1
         AND (${isAdmin ? "req.status = 'pending'" : "req.guardian_user_id = $2"})
       ORDER BY req.created_at DESC, req.id DESC
