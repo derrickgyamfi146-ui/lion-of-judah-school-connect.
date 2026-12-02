@@ -11,15 +11,17 @@ class CommunicationsCacheRepository {
   final LocalDatabase _database;
 
   Future<void> save({
+    required String userId,
     required String schoolId,
     required String resource,
     required List<Map<String, Object?>> items,
   }) async {
-    _validate(schoolId, resource);
+    _validate(userId, schoolId, resource);
     final db = await _database.database;
     await db.insert(
       'cached_communications',
       {
+        'user_id': userId,
         'school_id': schoolId,
         'resource': resource,
         'payload_json': jsonEncode(items),
@@ -38,8 +40,8 @@ class CommunicationsCacheRepository {
     final rows = await db.query(
       'cached_communications',
       columns: ['payload_json'],
-      where: 'school_id = ? AND resource = ?',
-      whereArgs: [schoolId, resource],
+      where: 'user_id = ? AND school_id = ? AND resource = ?',
+      whereArgs: [userId, schoolId, resource],
       limit: 1,
     );
     if (rows.isEmpty) return const [];
@@ -72,7 +74,10 @@ class CommunicationsCacheRepository {
     return DateTime.tryParse(rows.single['fetched_at'] as String);
   }
 
-  static void _validate(String schoolId, String resource) {
+  static void _validate(String userId, String schoolId, String resource) {
+    if (userId.trim().isEmpty) {
+      throw ArgumentError.value(userId, 'userId');
+    }
     if (schoolId.trim().isEmpty) {
       throw ArgumentError.value(schoolId, 'schoolId');
     }
