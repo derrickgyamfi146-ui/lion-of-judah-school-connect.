@@ -119,7 +119,6 @@ void main() {
     );
     client.close();
   });
-}
 
   test('loads authorized classes from the school API', () async {
     final client = SchoolApiClient(
@@ -185,3 +184,4 @@ void main() {
     expect(page.hasMore, isTrue);
     client.close();
   });
+}
