@@ -56,6 +56,11 @@ void main() {
     expect(posted, isTrue);
     expect(listCalls, 2);
     expect(find.text('Request received'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ama Mensah'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Ama Mensah'), findsOneWidget);
     expect(find.text('Waiting for school'), findsOneWidget);
     api.close();
