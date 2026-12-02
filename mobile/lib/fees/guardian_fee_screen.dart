@@ -117,7 +117,6 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
       _offlineInvoices = false;
     });
 
-    final cacheKey = 'invoices:$studentId';
     final cached = await _cache.load(
       userId: widget.userId,
       schoolId: widget.schoolId,
@@ -144,7 +143,9 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
         widget.schoolId,
         studentId: studentId,
       );
-      final combined = cached.where((row) => row['studentId'] != studentId).toList()
+      final verifiedIds = _children.map((child) => child.studentId).toSet();
+      final combined = cached.where((row) =>
+          row['studentId'] != studentId && verifiedIds.contains(row['studentId'])).toList()
         ..addAll(fresh.map((invoice) => <String, Object?>{
           ...invoice,
           'studentId': studentId,
