@@ -1197,3 +1197,98 @@ test("teachers and guardians cannot load the administrator teacher directory", a
   assert.equal(response.status, 403);
   assert.equal(directoryQuery, false);
 });
+
+
+test("only school administrators can register students in their school", async () => {
+  let insertedValues: unknown[] | undefined;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("INSERT INTO public.students")) {
+        insertedValues = values;
+        return { rows: [{
+          id: "20000000-0000-4000-8000-000000000051",
+          schoolId,
+          admissionNumber: "LOJ-2027-001",
+          displayName: "Synthetic Learner",
+          classId: "20000000-0000-4000-8000-000000000041",
+          studentStatus: "active",
+        }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/students`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      admissionNumber: " LOJ-2027-001 ",
+      displayName: " Synthetic Learner ",
+      classId: "20000000-0000-4000-8000-000000000041",
+    }),
+  });
+  assert.equal(response.status, 201);
+  assert.deepEqual(insertedValues, [schoolId, "LOJ-2027-001", "Synthetic Learner", "20000000-0000-4000-8000-000000000041"]);
+  const body = await response.json() as { admissionNumber: string; displayName: string; schoolId: string };
+  assert.equal(body.admissionNumber, "LOJ-2027-001");
+  assert.equal(body.displayName, "Synthetic Learner");
+  assert.equal(body.schoolId, schoolId);
+});
+
+test("teachers and guardians cannot register students", async () => {
+  let studentWrite = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  for (const role of ["teacher", "guardian"]) {
+    const api = await startApi({
+      query: async (sql) => {
+        if (sql.includes("public.school_memberships")) return { rows: [{ role }] };
+        if (sql.includes("INSERT INTO public.students")) studentWrite = true;
+        return { rows: [] };
+      },
+    });
+    const response = await fetch(`${api.url}/v1/schools/${schoolId}/students`, {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ admissionNumber: "LOJ-001", displayName: "Synthetic Learner" }),
+    });
+    assert.equal(response.status, 403);
+  }
+  assert.equal(studentWrite, false);
+});
+
+test("student admission validates fields before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch("${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/students", {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ admissionNumber: " ", displayName: "Synthetic Learner", classId: "bad-id" }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
+test("student admission conflicts return a safe conflict response", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.students")) throw Object.assign(new Error("duplicate"), { code: "23505" });
+      return { rows: [] };
+    },
+  });
+  const response = await fetch("${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/students", {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ admissionNumber: "LOJ-001", displayName: "Synthetic Learner" }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "STUDENT_ADMISSION_CONFLICT");
+});
