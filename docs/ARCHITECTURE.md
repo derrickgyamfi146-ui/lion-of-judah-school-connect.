@@ -52,3 +52,8 @@ The repository now includes:
 - A local `server_record_id` field added through an additive SQLite migration; existing drafts and outbox rows are preserved.
 
 The coordinator is not yet connected to a real identity provider, configured API URL, connectivity/foreground trigger or deployed server. Do not use real student data until those pieces and security review are complete.
+
+
+## Offline fee records
+
+The Android local database stores an authorized cache of issued fee invoices and pending manual payment drafts. A payment draft and its generic sync-outbox operation are written in one SQLite transaction. The client checks the last cached invoice balance and reserves the sum of locally pending drafts to reduce accidental over-entry while offline. This is only a convenience check: the server revalidates the signed-in administrator, invoice status, operation ID and authoritative remaining balance before accepting the payment. A successful sync stores the server receipt number locally. Failed or conflicting operations remain visible in local storage for review; network/server failures leave pending operations queued. The fee sync coordinator is implemented as a data-layer component but is not yet connected to a finished fee screen or automatic background scheduler.
