@@ -17,7 +17,7 @@ test("guardian link input requires valid guardian and student IDs", () => {
 test("creating a guardian link always starts pending and writes an audit event", async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const db = { query: async (sql: string, values?: unknown[]) => {
-    calls.push({ sql, values });
+    calls.push(values === undefined ? { sql } : { sql, values });
     return { rows: sql.includes("INSERT INTO public.guardian_student_links")
       ? [{ linkId, guardianUserId: guardianId, studentId, status: "pending" }] : [] };
   }};
@@ -31,7 +31,7 @@ test("creating a guardian link always starts pending and writes an audit event",
 test("verification records the school administrator and audit event only for a pending link", async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const db = { query: async (sql: string, values?: unknown[]) => {
-    calls.push({ sql, values });
+    calls.push(values === undefined ? { sql } : { sql, values });
     return { rows: sql.startsWith("UPDATE public.guardian_student_links")
       ? [{ linkId, guardianUserId: guardianId, studentId, status: "verified" }] : [] };
   }};
