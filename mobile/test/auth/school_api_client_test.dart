@@ -401,6 +401,64 @@ void main() {
     client.close();
   });
 
+  test('rejects unpublished or another child’s results in a guardian response', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'items': [
+          {
+            'id': '20000000-0000-4000-8000-000000000071',
+            'studentId': '10000000-0000-4000-8000-000000000051',
+            'subjectName': 'Mathematics',
+            'termName': 'Term 1',
+            'assessmentName': 'Draft test',
+            'score': '85.00',
+            'maximumScore': '100.00',
+            'status': 'draft',
+          },
+        ],
+      }), 200)),
+    );
+
+    await expectLater(
+      client.fetchGuardianResults(
+        '10000000-0000-4000-8000-000000000001',
+        studentId: '10000000-0000-4000-8000-000000000051',
+      ),
+      throwsA(isA<SchoolApiException>()),
+    );
+    client.close();
+
+    final mismatchedClient = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'items': [
+          {
+            'id': '20000000-0000-4000-8000-000000000072',
+            'studentId': '10000000-0000-4000-8000-000000000099',
+            'subjectName': 'English',
+            'termName': 'Term 1',
+            'assessmentName': 'Test',
+            'score': '70.00',
+            'maximumScore': '100.00',
+            'status': 'published',
+          },
+        ],
+      }), 200)),
+    );
+
+    await expectLater(
+      mismatchedClient.fetchGuardianResults(
+        '10000000-0000-4000-8000-000000000001',
+        studentId: '10000000-0000-4000-8000-000000000051',
+      ),
+      throwsA(isA<SchoolApiException>()),
+    );
+    mismatchedClient.close();
+  });
+
   test('loads authorized class, student, subject and term choices', () async {
     final client = SchoolApiClient(
       baseUri: Uri.parse('https://api.school.example'),
