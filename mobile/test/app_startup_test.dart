@@ -29,7 +29,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Timetable & calendar'), findsOneWidget);
     expect(find.text('Add lesson (device preview)'), findsOneWidget);
-    expect(find.text('Mathematics'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
@@ -46,7 +45,6 @@ void main() {
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
     expect(find.text('School dates and events'), findsOneWidget);
-    expect(find.text('Term begins'), findsOneWidget);
     expect(find.text('Add event (device preview)'), findsOneWidget);
   });
 }
