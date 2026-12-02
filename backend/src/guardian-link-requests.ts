@@ -39,16 +39,18 @@ export async function listGuardianLinkRequests(
   db: Queryable, schoolId: string, guardianUserId: string, isAdmin: boolean,
 ): Promise<{ items: Record<string, unknown>[] }> {
   const result = await db.query(
-    `SELECT id::text AS "requestId",
-            admission_number AS "admissionNumber",
-            learner_name AS "learnerName",
-            status,
-            created_at AS "createdAt",
-            expires_at AS "expiresAt"
-       FROM public.guardian_link_requests
-      WHERE school_id = $1
-        AND (${isAdmin ? "status = 'pending'" : "guardian_user_id = $2"})
-      ORDER BY created_at DESC, id DESC
+    `SELECT req.id::text AS "requestId",
+            req.admission_number AS "admissionNumber",
+            req.learner_name AS "learnerName",
+            req.status,
+            req.created_at AS "createdAt",
+            req.expires_at AS "expiresAt"
+            ${isAdmin ? ', req.guardian_user_id::text AS "guardianUserId", ua.display_name AS "guardianName"' : ""}
+       FROM public.guardian_link_requests req
+       ${isAdmin ? "JOIN public.user_accounts ua ON ua.id = req.guardian_user_id" : ""}
+      WHERE req.school_id = $1
+        AND (${isAdmin ? "req.status = 'pending'" : "req.guardian_user_id = $2"})
+      ORDER BY req.created_at DESC, req.id DESC
       LIMIT 100`,
     isAdmin ? [schoolId] : [schoolId, guardianUserId],
   );
