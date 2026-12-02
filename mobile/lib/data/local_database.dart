@@ -37,6 +37,7 @@ class LocalDatabase {
         admission_number TEXT NOT NULL,
         display_name TEXT NOT NULL,
         class_id TEXT,
+        student_status TEXT NOT NULL DEFAULT 'active',
         updated_at TEXT NOT NULL,
         UNIQUE(school_id, admission_number)
       )
@@ -130,6 +131,34 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '2'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    if (oldVersion < 3 && newVersion >= 3) {
+      await db.execute('''
+        CREATE TABLE cached_classes (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          level TEXT,
+          stream_name TEXT,
+          academic_year_id TEXT,
+          is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+          updated_at TEXT NOT NULL,
+          UNIQUE(school_id, name, stream_name)
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_cached_classes_school_active
+        ON cached_classes(school_id, is_active, name)
+      ''');
+      await db.execute("""
+        ALTER TABLE cached_students
+        ADD COLUMN student_status TEXT NOT NULL DEFAULT 'active'
+      """);
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '3'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
