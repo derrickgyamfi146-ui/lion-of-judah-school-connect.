@@ -335,10 +335,10 @@ class SchoolApiClient {
       return items.map((item) {
         if (item is! Map) throw const FormatException();
         final row = item.map((key, value) => MapEntry(key.toString(), value));
-        for (final key in ['id', 'studentId', 'studentName', 'subjectName', 'termName', 'assessmentName', 'score', 'maximumScore', 'status']) {
+        for (final key in ['id', 'studentId', 'studentName', 'subjectName', 'termName', 'assessmentName', 'score', 'maximumScore', 'status', 'recordedBy']) {
           if (row[key] == null) throw const FormatException();
         }
-        if (!['draft', 'published'].contains(row['status']) || row['score'] is! String || row['maximumScore'] is! String) {
+        if (!['draft', 'published'].contains(row['status']) || row['score'] is! String || row['maximumScore'] is! String || row['recordedBy'] is! String) {
           throw const FormatException();
         }
         return row;
