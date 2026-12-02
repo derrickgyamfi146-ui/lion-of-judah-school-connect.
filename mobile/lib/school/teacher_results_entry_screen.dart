@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
 import '../data/student_result_draft_repository.dart';
+import '../data/result_entry_options_cache_repository.dart';
 
 /// Result-entry form with account-scoped local drafts. The server and database
 /// re-check school membership and class/subject assignments whenever syncing.
@@ -13,12 +14,15 @@ class TeacherResultsEntryScreen extends StatefulWidget {
     required this.api,
     required this.actorUserId,
     StudentResultDraftRepository? drafts,
-  }) : drafts = drafts ?? StudentResultDraftRepository();
+    ResultEntryOptionsCacheRepository? optionsCache,
+  })  : drafts = drafts ?? StudentResultDraftRepository(),
+        optionsCache = optionsCache ?? ResultEntryOptionsCacheRepository();
 
   final String schoolId;
   final String actorUserId;
   final SchoolApiClient api;
   final StudentResultDraftRepository drafts;
+  final ResultEntryOptionsCacheRepository optionsCache;
 
   @override
   State<TeacherResultsEntryScreen> createState() => _TeacherResultsEntryScreenState();
@@ -35,6 +39,7 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
   String? _subjectId;
   String? _termId;
   bool _loading = true;
+  bool _usingOfflineOptions = false;
   bool _saving = false;
   int _pendingDrafts = 0;
   int _conflictDrafts = 0;
@@ -68,17 +73,36 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
         widget.schoolId,
         classId: classId,
       );
+      await widget.optionsCache.save(
+        userId: widget.actorUserId,
+        schoolId: widget.schoolId,
+        classId: classId,
+        options: options,
+      );
       if (!mounted) return;
       setState(() {
         _options = options;
         _classId = classId ?? _classId;
+        _usingOfflineOptions = false;
         _loading = false;
       });
     } catch (_) {
+      final cached = await widget.optionsCache.load(
+        userId: widget.actorUserId,
+        schoolId: widget.schoolId,
+        classId: classId,
+      );
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Could not load your authorized classes, students, subjects and terms. Check your connection and sign-in.';
+        if (cached != null) {
+          _options = cached;
+          _classId = classId ?? _classId;
+          _usingOfflineOptions = true;
+          _error = null;
+        } else {
+          _error = 'No saved choices are available for this class yet. Connect to the internet once while signed in to download your authorized classes, students, subjects and terms.';
+        }
       });
     }
   }
@@ -222,6 +246,13 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
                   padding: const EdgeInsets.all(16),
                   children: [
                     const Text('Choose the class, learner, subject and term. Your school account only receives choices it is authorized to use.'),
+                    if (_usingOfflineOptions) ...[
+                      const SizedBox(height: 8),
+                      const MaterialBanner(
+                        content: Text('Offline mode: using choices previously downloaded for this account and school. They may be out of date. Sync will be checked by the server.'),
+                        actions: [SizedBox.shrink()],
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
                       initialValue: _classId,
