@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
@@ -149,7 +150,7 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
       return const Text('Create an academic year before adding terms or classes.');
     }
     return DropdownButtonFormField<String>(
-      value: _selectedYearId,
+      initialValue: _selectedYearId,
       decoration: const InputDecoration(
         labelText: 'Academic year',
         border: OutlineInputBorder(),
