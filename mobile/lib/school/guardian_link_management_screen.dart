@@ -81,8 +81,8 @@ class _GuardianLinkManagementScreenState
       builder: (context) => AlertDialog(
         title: const Text('Create guardian link?'),
         content: Text(
-          'Guardian: ${guardian['displayName']}\\n'
-          'Student: ${student['displayName']} (${student['admissionNumber']})\\n\\n'
+          'Guardian: ${guardian['displayName']}\n'
+          'Student: ${student['displayName']} (${student['admissionNumber']})\n\n'
           'The link will remain pending until an administrator verifies it.',
         ),
         actions: [
@@ -134,7 +134,7 @@ class _GuardianLinkManagementScreenState
       builder: (context) => AlertDialog(
         title: Text(decision == 'verified' ? 'Verify guardian link?' : 'Reject guardian link?'),
         content: Text(
-          'Guardian ID: $guardianId\\nStudent ID: $studentId\\n\\n'
+          'Guardian ID: $guardianId\nStudent ID: $studentId\n\n'
           'Only continue after checking these IDs against the school’s official records.',
         ),
         actions: [
@@ -185,9 +185,9 @@ class _GuardianLinkManagementScreenState
             ? 'Approve parent request?'
             : 'Reject parent request?'),
         content: Text(
-          'Parent: ${item['guardianName'] ?? 'Guardian account'}\\n'
-          'Child: ${item['learnerName']}\\n'
-          'Admission number: ${item['admissionNumber']}\\n\\n'
+          'Parent: ${item['guardianName'] ?? 'Guardian account'}\n'
+          'Child: ${item['learnerName']}\n'
+          'Admission number: ${item['admissionNumber']}\n\n'
           'Only approve if the child’s name and admission number match the school’s official records and the parent-child relationship has been checked.',
         ),
         actions: [
