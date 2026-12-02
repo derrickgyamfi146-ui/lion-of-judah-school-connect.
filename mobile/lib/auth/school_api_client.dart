@@ -179,6 +179,44 @@ class SchoolApiClient {
     }
   }
 
+  Future<List<Map<String, Object?>>> fetchFeeInvoices(String schoolId, {String? studentId}) async {
+    _requireSchoolId(schoolId);
+    if (studentId != null && studentId.trim().isEmpty) {
+      throw ArgumentError.value(studentId, 'studentId');
+    }
+    final query = <String, String>{};
+    if (studentId != null) query['studentId'] = studentId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/fees/invoices',
+      query: query.isEmpty ? null : query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_fee_invoices_response',
+        'The school fee invoice list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final invoice = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['invoiceId', 'studentId', 'invoiceNumber', 'description', 'amountDuePesewas', 'amountPaidPesewas', 'balancePesewas', 'currency', 'status']) {
+          if (invoice[key] == null) throw const FormatException();
+        }
+        if (invoice['dueDate'] != null && invoice['dueDate'] is! String) {
+          throw const FormatException();
+        }
+        return invoice;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_fee_invoices_response',
+        'The school fee invoice list contained an invalid record.',
+      );
+    }
+  }
+
   Future<Map<String, Object?>> _getJson(
     String path, {
     Map<String, String>? query,
