@@ -275,7 +275,43 @@ class SchoolApiClient {
     return body;
   }
 
-  /// Returns results visible to an administrator or assigned teacher in this school.\n  Future<List<Map<String, Object?>>> fetchSchoolResults(\n    String schoolId, {\n    String? termId,\n  }) async {\n    _requireSchoolId(schoolId);\n    if (termId != null && termId.trim().isEmpty) {\n      throw ArgumentError.value(termId, 'termId');\n    }\n    final query = <String, String>{};\n    if (termId != null) query['termId'] = termId;\n    final body = await _getJson(\n      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',\n      query: query.isEmpty ? null : query,\n    );\n    final items = body['items'];\n    if (items is! List) {\n      throw const SchoolApiException('invalid_school_results_response', 'The school results list could not be understood.');\n    }\n    try {\n      return items.map((item) {\n        if (item is! Map) throw const FormatException();\n        final row = item.map((key, value) => MapEntry(key.toString(), value));\n        for (final key in ['id', 'studentId', 'studentName', 'subjectName', 'termName', 'assessmentName', 'score', 'maximumScore', 'status']) {\n          if (row[key] == null) throw const FormatException();\n        }\n        if (!['draft', 'published'].contains(row['status']) || row['score'] is! String || row['maximumScore'] is! String) {\n          throw const FormatException();\n        }\n        return row;\n      }).toList(growable: false);\n    } catch (_) {\n      throw const SchoolApiException('invalid_school_results_response', 'The school results list contained an invalid record.');\n    }\n  }\n\n  /// Returns published results visible to the signed-in guardian for one verified child.
+  /// Returns results visible to an administrator or assigned teacher in this school.
+  Future<List<Map<String, Object?>>> fetchSchoolResults(
+    String schoolId, {
+    String? termId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (termId != null && termId.trim().isEmpty) {
+      throw ArgumentError.value(termId, 'termId');
+    }
+    final query = <String, String>{};
+    if (termId != null) query['termId'] = termId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      query: query.isEmpty ? null : query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException('invalid_school_results_response', 'The school results list could not be understood.');
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['id', 'studentId', 'studentName', 'subjectName', 'termName', 'assessmentName', 'score', 'maximumScore', 'status']) {
+          if (row[key] == null) throw const FormatException();
+        }
+        if (!['draft', 'published'].contains(row['status']) || row['score'] is! String || row['maximumScore'] is! String) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException('invalid_school_results_response', 'The school results list contained an invalid record.');
+    }
+  }
+
+  /// Returns published results visible to the signed-in guardian for one verified child.
   Future<List<Map<String, Object?>>> fetchGuardianResults(
     String schoolId, {
     required String studentId,
