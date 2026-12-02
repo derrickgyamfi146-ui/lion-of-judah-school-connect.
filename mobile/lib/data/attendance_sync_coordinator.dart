@@ -1,8 +1,6 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:sqflite/sqflite.dart';
-
 import 'local_database.dart';
 
 typedef AccessTokenProvider = Future<String> Function();
@@ -186,10 +184,13 @@ class AttendanceSyncCoordinator {
         case 'accepted':
         case 'already_applied':
           synced++;
+          break;
         case 'rejected':
           rejected++;
+          break;
         case 'conflict':
           conflicted++;
+          break;
       }
     }
     return AttendanceSyncSummary(
