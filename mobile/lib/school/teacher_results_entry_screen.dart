@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import '../auth/school_api_client.dart';
 import '../data/student_result_draft_repository.dart';
 
-/// Online result-entry form. All selectable records come from the authorized
-/// school API; the server and database re-check class/subject assignments.
+/// Result-entry form with account-scoped local drafts. The server and database
+/// re-check school membership and class/subject assignments whenever syncing.
 class TeacherResultsEntryScreen extends StatefulWidget {
   const TeacherResultsEntryScreen({
     super.key,
