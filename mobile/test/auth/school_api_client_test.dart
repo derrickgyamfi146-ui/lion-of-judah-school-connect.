@@ -120,3 +120,68 @@ void main() {
     client.close();
   });
 }
+
+  test('loads authorized classes from the school API', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/classes');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '10000000-0000-4000-8000-000000000041',
+              'schoolId': '10000000-0000-4000-8000-000000000001',
+              'name': 'Primary 4',
+              'streamName': 'A',
+              'isActive': true,
+            },
+          ],
+        }), 200);
+      }),
+    );
+
+    final classes = await client.fetchSchoolClasses(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(classes, hasLength(1));
+    expect(classes.single.name, 'Primary 4');
+    expect(classes.single.streamName, 'A');
+    client.close();
+  });
+
+  test('loads a bounded student page and preserves the next cursor', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'token',
+      client: MockClient((request) async {
+        expect(request.url.queryParameters['limit'], '25');
+        expect(request.url.queryParameters['classId'],
+            '10000000-0000-4000-8000-000000000041');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '10000000-0000-4000-8000-000000000051',
+              'schoolId': '10000000-0000-4000-8000-000000000001',
+              'admissionNumber': 'LOJ-0001',
+              'displayName': 'Synthetic Student',
+              'classId': '10000000-0000-4000-8000-000000000041',
+              'studentStatus': 'active',
+            },
+          ],
+          'nextCursor': '10000000-0000-4000-8000-000000000051',
+        }), 200);
+      }),
+    );
+
+    final page = await client.fetchStudentsPage(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      classId: '10000000-0000-4000-8000-000000000041',
+      limit: 25,
+    );
+    expect(page.students, hasLength(1));
+    expect(page.students.single.displayName, 'Synthetic Student');
+    expect(page.nextCursor, '10000000-0000-4000-8000-000000000051');
+    expect(page.hasMore, isTrue);
+    client.close();
+  });
