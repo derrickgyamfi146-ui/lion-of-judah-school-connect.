@@ -78,6 +78,37 @@ class AuthSessionController {
     }
   }
 
+  /// Attempts to restore a previously saved server session at app startup.
+  ///
+  /// The repository must load tokens from secure storage and revalidate the
+  /// account with the server. Cached account roles are never restored alone.
+  Future<AccountContext?> restoreSession() async {
+    if (_status == AuthSessionStatus.signingIn ||
+        _status == AuthSessionStatus.refreshing) {
+      throw StateError('An authentication operation is already in progress');
+    }
+
+    _status = AuthSessionStatus.refreshing;
+    _account = null;
+    try {
+      final restored = await _repository.refreshAccountContext();
+      _requireUsableAccount(restored);
+      _account = restored;
+      _status = AuthSessionStatus.authenticated;
+      return restored;
+    } on AuthFailure catch (error) {
+      _account = null;
+      _status = error.code == AuthFailureCode.membershipUnavailable
+          ? AuthSessionStatus.signedOut
+          : AuthSessionStatus.reauthenticationRequired;
+      rethrow;
+    } catch (_) {
+      _account = null;
+      _status = AuthSessionStatus.reauthenticationRequired;
+      rethrow;
+    }
+  }
+
   /// Switches between active memberships already supplied by the server.
   /// No permissions are granted by this local selection.
   AccountContext selectSchool(String membershipId) {
