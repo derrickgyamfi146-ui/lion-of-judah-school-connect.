@@ -11,7 +11,7 @@ The Node.js 22 + TypeScript service is in `src/`.
 - `GET /v1/me`: authenticated account and active school memberships.
 - `GET /v1/schools/{schoolId}/classes`: classes visible to the authenticated school member.
 - `GET /v1/schools/{schoolId}/students`: authorized, paginated student records; supports `classId`, `cursor` and `limit`.
-- `GET /v1/schools/{schoolId}/attendance?date=YYYY-MM-DD`: reads attendance for one date, with row-level security limiting teachers to assigned classes and guardians to verified children.
+- `GET /v1/schools/{schoolId}/attendance?date=YYYY-MM-DD`: reads attendance for one date with cursor pagination (up to 200 records per page); row-level security limits teachers to assigned classes and guardians to verified children.
 - `POST /v1/schools/{schoolId}/attendance/sync`: validates and submits up to 200 offline attendance operations with server-derived actor identity, class assignment checks, idempotency receipts and per-operation outcomes.
 
 Authentication validates bearer JWTs against a configured JWKS endpoint, issuer and audience. The API takes the identity subject from the validated token, resolves it to an internal account, and establishes a transaction-scoped PostgreSQL role and user context. It never accepts a user ID from the request as identity.
