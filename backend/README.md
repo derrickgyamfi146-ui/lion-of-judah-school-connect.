@@ -19,7 +19,7 @@ Authentication validates bearer JWTs against a configured JWKS endpoint, issuer 
 ## Required runtime configuration
 
 - `DATABASE_URL`: PostgreSQL connection string stored as a secret.
-- `DB_SSL=true`: require verified TLS for the database connection where supported.
+- `DB_SSL`: verified database TLS is enabled by default; set `DB_SSL=false` only for local disposable development databases.
 - `AUTH_JWKS_URL`: identity provider's public JWKS endpoint.
 - `AUTH_ISSUER`: exact expected token issuer.
 - `AUTH_AUDIENCE`: expected token audience.
