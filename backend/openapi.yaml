@@ -448,6 +448,64 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/results:
+    post:
+      tags: [Results]
+      summary: Enter or publish a student result
+      operationId: createStudentResult
+      description: >
+        Administrators and assigned teachers may enter results. Database row-level
+        security verifies the school, student, class, subject and teacher assignment.
+        Draft results are hidden from guardians; published results become visible
+        only to the student's verified guardians.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId, classId, subjectId, termId, assessmentName, score, maximumScore]
+              properties:
+                studentId:
+                  type: string
+                  format: uuid
+                classId:
+                  type: string
+                  format: uuid
+                subjectId:
+                  type: string
+                  format: uuid
+                termId:
+                  type: string
+                  format: uuid
+                assessmentName:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                score:
+                  type: number
+                  minimum: 0
+                maximumScore:
+                  type: number
+                  exclusiveMinimum: 0
+                teacherComment:
+                  type: string
+                  maxLength: 2000
+                status:
+                  type: string
+                  enum: [draft, published]
+      responses:
+        '201':
+          description: Result entered
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     get:
       tags: [Results]
       summary: List results visible to the authenticated school member
