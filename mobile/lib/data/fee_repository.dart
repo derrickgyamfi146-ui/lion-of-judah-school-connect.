@@ -266,7 +266,7 @@ class FeeRepository {
     _requireText(schoolId, 'schoolId');
     final db = await _localDatabase.database;
     final rows = await db.rawQuery(
-      `SELECT p.id, p.invoice_id, COALESCE(i.invoice_number, p.invoice_id) AS invoice_number,
+      '''SELECT p.id, p.invoice_id, COALESCE(i.invoice_number, p.invoice_id) AS invoice_number,
               p.amount_paid_pesewas, p.payment_method, p.received_at_device,
               p.sync_state, p.receipt_number, p.reference_note
          FROM fee_payment_drafts p
@@ -274,7 +274,7 @@ class FeeRepository {
            ON i.id = p.invoice_id AND i.school_id = p.school_id
         WHERE p.school_id = ?
         ORDER BY p.created_at DESC
-        LIMIT 200`,
+        LIMIT 200''',
       [schoolId],
     );
     return rows.map((row) => FeePaymentHistoryRecord(
