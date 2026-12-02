@@ -161,3 +161,15 @@ Do not call the security milestone complete until these tests pass against the r
 ## 11. Release gate
 
 Use fictional test data only during development. Do not upload real student names, photos, medical information, guardian contacts, marks, or fee balances until the school has approved the data handling, account administration, backups, and access rules. This document is a design plan, not a claim that those protections are already implemented.
+
+## Current Flutter session implementation
+
+The mobile foundation now includes an in-memory `AuthSessionController` that:
+- delegates credential verification to the `AuthRepository` adapter contract;
+- accepts a session only when the account is active and has an active school membership;
+- permits switching only among active memberships already returned by the trusted authentication adapter;
+- refreshes account/membership context through the adapter;
+- invalidates the in-memory session if refresh fails, rather than continuing to rely on stale role data;
+- clears in-memory session state even if remote sign-out reports an error.
+
+This controller does not implement a network provider, token storage, secure Android storage, server-side authorization, or cache deletion. Those remain release blockers. Credentials and tokens must stay inside a future concrete provider and Android secure storage, never ordinary SQLite or logs. Server-side permission checks remain mandatory for every request and queued sync operation.
