@@ -209,3 +209,16 @@ The Flutter app now has a reusable `AuthenticatedSchoolApp` shell. When the host
 - passes the optional authenticated roster refresher to the workspace, where refresh is always guarded by the active session.
 
 The shell deliberately does not construct a demo account, hard-code credentials, choose an identity provider, or invent an API endpoint. `main.dart` remains a clearly labelled foundation preview until a real provider and approved service configuration exist. The shell is an integration component, not proof of production authentication.
+
+## Secure Android session storage and startup restoration
+
+The mobile foundation now includes `SecureSessionTokenStore`, backed by `flutter_secure_storage`:
+- stores only server-issued access and optional refresh tokens;
+- exposes a token-provider method for authenticated API requests;
+- clears both tokens on sign-out;
+- does not store passwords or tokens in ordinary SQLite;
+- treats an incomplete/interrupted token replacement as signed out.
+
+`AuthSessionController.restoreSession()` now supports app-startup restoration by asking the injected authentication repository to revalidate the saved session with the server. It never restores account roles from local cache alone. If the saved session cannot be refreshed, the controller clears its in-memory account and requires reauthentication.
+
+These are reusable components, not a complete authentication provider. The app shell does not yet automatically invoke startup restoration, and no real login endpoint, token issuer, refresh-token rotation/revocation service, secure-cache deletion workflow, or deployed API host has been configured. Those remain release blockers. Android backup exclusions and real-device upgrade/restore tests are also required before production.
