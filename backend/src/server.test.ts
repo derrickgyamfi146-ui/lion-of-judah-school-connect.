@@ -917,3 +917,79 @@ test("staff roster endpoints accept an authorized school administrator", async (
     assert.equal(response.status, 200, `${resource} should load for a school administrator`);
   }
 });
+
+test("academic setup read endpoints scope records to the requested school", async () => {
+  const captured: Array<{ sql: string; values?: unknown[] }> = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      captured.push({ sql, values });
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.academic_years")) return { rows: [{ id: "20000000-0000-4000-8000-000000000001", name: "2026/2027" }] };
+      if (sql.includes("FROM public.terms")) return { rows: [{ id: "20000000-0000-4000-8000-000000000002", name: "Term 1" }] };
+      if (sql.includes("FROM public.subjects")) return { rows: [{ id: "20000000-0000-4000-8000-000000000003", name: "English" }] };
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token" };
+  const years = await fetch(`${api.url}/v1/schools/${schoolId}/academic-years`, { headers });
+  assert.equal(years.status, 200);
+  assert.equal((await years.json() as { items: unknown[] }).items.length, 1);
+
+  const yearId = "20000000-0000-4000-8000-000000000001";
+  const terms = await fetch(`${api.url}/v1/schools/${schoolId}/terms?academicYearId=${yearId}`, { headers });
+  assert.equal(terms.status, 200);
+  assert.equal((await terms.json() as { items: unknown[] }).items.length, 1);
+
+  const subjects = await fetch(`${api.url}/v1/schools/${schoolId}/subjects`, { headers });
+  assert.equal(subjects.status, 200);
+  assert.equal((await subjects.json() as { items: unknown[] }).items.length, 1);
+
+  for (const call of captured.filter((entry) => /FROM public\.(academic_years|terms|subjects)/.test(entry.sql))) {
+    assert.match(call.sql, /WHERE school_id = \$1/);
+    assert.equal(call.values?.[0], schoolId);
+  }
+  const termCall = captured.find((entry) => entry.sql.includes("FROM public.terms"));
+  assert.deepEqual(termCall?.values, [schoolId, yearId]);
+});
+
+test("guardians may read academic years and terms but not the staff subject catalogue", async () => {
+  let subjectCatalogueRead = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.subjects")) subjectCatalogueRead = true;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token" };
+  for (const resource of ["academic-years", "terms"]) {
+    const response = await fetch(`${api.url}/v1/schools/${schoolId}/${resource}`, { headers });
+    assert.equal(response.status, 200);
+  }
+  const subjects = await fetch(`${api.url}/v1/schools/${schoolId}/subjects`, { headers });
+  assert.equal(subjects.status, 403);
+  assert.equal(subjectCatalogueRead, false);
+});
+
+test("academic setup endpoints reject malformed school and year identifiers before reads", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const headers = { authorization: "Bearer valid-test-token" };
+  const invalidSchool = await fetch(`${api.url}/v1/schools/nope/academic-years`, { headers });
+  assert.equal(invalidSchool.status, 400);
+  const invalidYear = await fetch(
+    "${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/terms?academicYearId=nope",
+    { headers },
+  );
+  assert.equal(invalidYear.status, 400);
+  assert.equal(queried, false);
+});
