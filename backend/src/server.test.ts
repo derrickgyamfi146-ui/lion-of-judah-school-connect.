@@ -351,7 +351,7 @@ test("school administrator can issue an invoice with server-derived school and c
   assert.equal(body.status, "issued");
   assert.match(body.invoiceNumber, /^INV-/);
   assert.equal(insertValues[1], "10000000-0000-4000-8000-000000000001");
-  assert.equal(insertValues[9], "10000000-0000-4000-8000-000000000011");
+  assert.equal(insertValues[9], "10000000-0000-4000-8000-000000000001");
 });
 
 test("guardians cannot issue fee invoices", async () => {
