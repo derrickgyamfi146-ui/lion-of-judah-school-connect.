@@ -747,7 +747,7 @@ test("student result entry rejects scores above maximum before database access",
     },
   });
   const response = await fetch(
-    "http://127.0.0.1:1/v1/schools/10000000-0000-4000-8000-000000000001/results",
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results`,
     {
       method: "POST",
       headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
