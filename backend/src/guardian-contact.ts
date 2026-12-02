@@ -70,7 +70,7 @@ export async function replyToGuardianContactRequest(
     `WITH updated AS (
        UPDATE public.guardian_contact_requests
           SET staff_reply = $4, replied_by = $3, replied_at = now(), status = $5
-        WHERE school_id = $1 AND id = $2
+        WHERE school_id = $1 AND id = $2 AND status = 'open'
         RETURNING id, guardian_user_id, status
      ), audited AS (
        INSERT INTO public.audit_events (school_id, actor_user_id, action, entity_type, entity_id, details)
