@@ -28,7 +28,7 @@ test("creating a guardian link always starts pending and writes an audit event",
   assert.match(calls[1]!.sql, /guardian_link_created/);
 });
 
-test("verification records the school administrator and audit event", async () => {
+test("verification records the school administrator and audit event only for a pending link", async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const db = { query: async (sql: string, values?: unknown[]) => {
     calls.push({ sql, values });
@@ -37,9 +37,21 @@ test("verification records the school administrator and audit event", async () =
   }};
   const result = await decideGuardianLink(db, schoolId, adminId, linkId, "verified");
   assert.equal(result?.status, "verified");
+  assert.match(calls[0]!.sql, /verification_status = 'pending'/);
   assert.match(calls[0]!.sql, /verified_by = CASE WHEN/);
   assert.match(calls[1]!.sql, /guardian_link_verified/);
   assert.deepEqual(calls[0]!.values, [schoolId, linkId, "verified", adminId]);
+});
+
+test("a previously decided guardian link cannot be decided again", async () => {
+  const calls: string[] = [];
+  const db = { query: async (sql: string) => {
+    calls.push(sql);
+    return { rows: [] };
+  }};
+  assert.equal(await decideGuardianLink(db, schoolId, adminId, linkId, "rejected"), null);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!, /verification_status = 'pending'/);
 });
 
 test("missing guardian link is not treated as verified", async () => {
