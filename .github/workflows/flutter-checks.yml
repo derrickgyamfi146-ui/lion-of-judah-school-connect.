@@ -89,3 +89,28 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/tests/0001_core_schema_smoke.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/tests/0002_row_level_security.sql
+
+  backend-api-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package.json
+
+      - name: Install API dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check API
+        run: npm run typecheck
+
+      - name: Run API tests
+        run: npm test
