@@ -2,7 +2,7 @@ name: Flutter and database checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**", "integration/**"]
     paths:
       - "mobile/**"
       - "backend/**"
@@ -165,6 +165,12 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0009_student_results.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0010_student_result_idempotency.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0011_guardian_directory.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0012_guardian_link_requests.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0013_guardian_contact_requests.sql
 
       - name: Run synthetic integrity tests
         env:

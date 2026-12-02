@@ -10,6 +10,7 @@ import 'teacher_results_entry_screen.dart';
 import 'teacher_results_review_screen.dart';
 import 'academic_setup_screen.dart';
 import 'teacher_assignment_screen.dart';
+import 'guardian_link_management_screen.dart';
 import 'student_admissions_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
@@ -367,6 +368,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           repository: FeeRepository(),
                           invoiceRefresher: widget.feeInvoiceRefresher,
                           paymentSyncCoordinator: widget.feePaymentSyncCoordinator,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.verified_user_outlined)),
+                    title: const Text('Guardian verification'),
+                    subtitle: const Text('Review and verify parent or guardian links to learners'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => GuardianLinkManagementScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
                         ),
                       ),
                     ),

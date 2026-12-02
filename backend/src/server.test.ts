@@ -475,14 +475,16 @@ test("non-guardian cannot list linked children", async () => {
   assert.equal(response.status, 403);
 });
 
-test("guardian announcement list is school-scoped and relies on database recipient policies", async () => {
+test("guardian announcements include whole-school notices and only verified child-class notices", async () => {
   let listQuery = "";
+  let listValues: unknown[] = [];
   const api = await startApi({
-    query: async (sql) => {
+    query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
       if (sql.includes("public.school_announcements")) {
         listQuery = sql;
+        listValues = values ?? [];
         return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "School notice" }] };
       }
       return { rows: [] };
@@ -495,8 +497,49 @@ test("guardian announcement list is school-scoped and relies on database recipie
   assert.equal(response.status, 200);
   const body = await response.json() as { items: { title: string }[] };
   assert.equal(body.items[0]?.title, "School notice");
-  assert.match(listQuery, /WHERE school_id = \$1/);
-  assert.match(listQuery, /LIMIT 100/);
+  assert.ok(listQuery.includes("WHERE school_id = $1"));
+  assert.ok(listQuery.includes("$3 <> 'guardian'"));
+  assert.ok(listQuery.includes("gsl.verification_status = 'verified'"));
+  assert.ok(listQuery.includes("st.class_id = public.school_announcements.class_id"));
+  assert.ok(listQuery.includes("class_id IS NULL"));
+  assert.ok(listQuery.includes("LIMIT 100"));
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "guardian",
+  ]);
+});
+
+test("guardian homework is restricted to active classes of verified linked children", async () => {
+  let listQuery = "";
+  let listValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.class_homework")) {
+        listQuery = sql;
+        listValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000081", title: "Math homework" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  assert.ok(listQuery.includes("gsl.guardian_user_id = $2"));
+  assert.ok(listQuery.includes("gsl.verification_status = 'verified'"));
+  assert.ok(listQuery.includes("st.student_status = 'active'"));
+  assert.ok(listQuery.includes("st.class_id = public.class_homework.class_id"));
+  assert.ok(listQuery.includes("LIMIT 100"));
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "guardian",
+  ]);
 });
 
 test("homework list rejects non-member roles", async () => {
@@ -1180,6 +1223,53 @@ test("teacher directory is limited to school administrators and active teachers"
   ]);
 });
 
+test("guardian directory returns only the school-scoped active guardian accounts", async () => {
+  let directoryCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({ query: async (sql) => {
+    if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+    if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+    if (sql.includes("public.list_school_guardians")) {
+      directoryCalled = true;
+      assert.match(sql, /ORDER BY display_name, user_id/);
+      return { rows: [
+        { id: "10000000-0000-4000-8000-000000000021", displayName: "Guardian One" },
+        { id: "10000000-0000-4000-8000-000000000022", displayName: "Guardian Two" },
+      ] };
+    }
+    return { rows: [] };
+  }});
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/guardians/directory`, { headers: { authorization: "Bearer valid-test-token" } });
+  assert.equal(response.status, 200);
+  assert.equal(directoryCalled, true);
+  assert.deepEqual((await response.json() as { items: unknown[] }).items, [
+    { id: "10000000-0000-4000-8000-000000000021", displayName: "Guardian One" },
+    { id: "10000000-0000-4000-8000-000000000022", displayName: "Guardian Two" },
+  ]);
+});
+
+test("non-administrators cannot load the guardian directory", async () => {
+  let directoryCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({ query: async (sql) => {
+    if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+    if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+    if (sql.includes("public.list_school_guardians")) directoryCalled = true;
+    return { rows: [] };
+  }});
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/guardians/directory`, { headers: { authorization: "Bearer valid-test-token" } });
+  assert.equal(response.status, 403);
+  assert.equal(directoryCalled, false);
+});
+
+test("invalid school IDs are rejected before guardian directory access", async () => {
+  let queried = false;
+  const api = await startApi({ query: async () => { queried = true; return { rows: [] }; } });
+  const response = await fetch(`${api.url}/v1/schools/not-a-uuid/guardians/directory`, { headers: { authorization: "Bearer valid-test-token" } });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
 test("teachers and guardians cannot load the administrator teacher directory", async () => {
   let directoryQuery = false;
   const schoolId = "10000000-0000-4000-8000-000000000001";
@@ -1196,6 +1286,140 @@ test("teachers and guardians cannot load the administrator teacher directory", a
   });
   assert.equal(response.status, 403);
   assert.equal(directoryQuery, false);
+});
+
+
+test("authenticated guardian can submit a private child-link request without student lookup", async () => {
+  let requestInsert = false;
+  let requestValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.guardian_link_requests")) {
+        requestInsert = true;
+        requestValues = values ?? [];
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ admissionNumber: "LOJ-001", learnerName: "Ama Mensah" }),
+    },
+  );
+  const responseBody = await response.clone().text();
+  assert.equal(response.status, 201, responseBody);
+  const body = JSON.parse(responseBody) as Record<string, unknown>;
+  assert.match(String(body.message), /Child records remain hidden/);
+  assert.equal("studentId" in body, false);
+  assert.equal(requestInsert, true);
+  assert.deepEqual(requestValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "LOJ-001",
+    "Ama Mensah",
+  ]);
+});
+
+test("non-guardian cannot submit a child-link request", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.guardian_link_requests")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ admissionNumber: "LOJ-001", learnerName: "Ama Mensah" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("only school administrators can approve parent child-link requests", async () => {
+  let attemptedDecision = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("WITH decided AS")) attemptedDecision = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests/20000000-0000-4000-8000-000000000001`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ decision: "verified" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedDecision, false);
+});
+
+test("guardian can send a school contact request without exposing staff contact details", async () => {
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.guardian_contact_requests")) {
+        insertValues = values ?? [];
+        return { rows: [{ requestId: "20000000-0000-4000-8000-000000000001", status: "open" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/contact-requests`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ subject: "School fees", message: "Please explain the balance." }),
+    },
+  );
+  assert.equal(response.status, 201);
+  assert.deepEqual(insertValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    null,
+    "School fees",
+    "Please explain the balance.",
+  ]);
+});
+
+test("only school administrators can reply to parent contact requests", async () => {
+  let updateAttempted = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("UPDATE public.guardian_contact_requests")) updateAttempted = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/contact-requests/20000000-0000-4000-8000-000000000001`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ staffReply: "Visit the office.", status: "responded" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(updateAttempted, false);
 });
 
 
