@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
 
   Database? _database;
 
@@ -72,6 +72,7 @@ class LocalDatabase {
         status TEXT NOT NULL CHECK(status IN ('present', 'absent', 'late', 'excused')),
         reason TEXT,
         operation_id TEXT NOT NULL UNIQUE,
+        server_record_id TEXT,
         sync_state TEXT NOT NULL DEFAULT 'pending'
           CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
         created_at TEXT NOT NULL,
@@ -131,6 +132,17 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '2'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    if (oldVersion < 4 && newVersion >= 4) {
+      await db.execute('''
+        ALTER TABLE attendance_drafts
+        ADD COLUMN server_record_id TEXT
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '4'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
