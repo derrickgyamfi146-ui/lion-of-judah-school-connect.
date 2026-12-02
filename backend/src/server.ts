@@ -231,7 +231,7 @@ async function handleRequest(
     }
     const identitySubject = await dependencies.authenticator.authenticate(request.headers);
     const isAttendanceSync = request.method === "POST"
-      && /^\\/v1\\/schools\\/[^/]+\\/attendance\\/sync$/.test(url.pathname);
+      && /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname);
     const requestBody = isAttendanceSync ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
     send(response, result.status, result.body, requestId);
