@@ -146,6 +146,49 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Fees]
+      summary: Issue a fee invoice for one student
+      operationId: createFeeInvoice
+      description: School administrators only. The school and creator are derived from the authenticated session.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId, academicYearId, termId, description, amountDuePesewas]
+              properties:
+                studentId:
+                  type: string
+                  format: uuid
+                academicYearId:
+                  type: string
+                  format: uuid
+                termId:
+                  type: string
+                  format: uuid
+                description:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                amountDuePesewas:
+                  type: integer
+                  minimum: 1
+                dueDate:
+                  type: [string, 'null']
+                  format: date
+      responses:
+        '201':
+          description: Issued invoice
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/fees/payments/sync:
     post:
       tags: [Fees]
