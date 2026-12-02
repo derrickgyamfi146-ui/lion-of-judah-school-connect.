@@ -72,3 +72,21 @@ export async function decideGuardianLink(
   );
   return link;
 }
+
+export async function listPendingGuardianLinks(
+  db: Queryable,
+  schoolId: string,
+): Promise<{ items: Record<string, unknown>[] }> {
+  const result = await db.query(
+    `SELECT id::text AS "linkId",
+            guardian_user_id::text AS "guardianUserId",
+            student_id::text AS "studentId",
+            verification_status AS status,
+            created_at AS "createdAt"
+       FROM public.guardian_student_links
+      WHERE school_id = $1 AND verification_status = 'pending'
+      ORDER BY created_at, id`,
+    [schoolId],
+  );
+  return { items: result.rows };
+}
