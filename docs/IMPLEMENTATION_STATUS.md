@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-12-02
 Working branch: `feature/provider-neutral-session-adapter`
-Latest verified commit at review: `a775cb4355a6fb6eab7eaba2001b5ea4866e395d`
+Latest verified commit: `ea1f620adc3539075b2bdb823eb83f7704d4ec65`
 
 This document distinguishes implemented code from a deployable school system. A passing CI build is not a production-readiness approval.
 
@@ -11,7 +11,9 @@ This document distinguishes implemented code from a deployable school system. A 
 - Provider-neutral authentication/session interfaces and secure token-storage adapter.
 - School-scoped PostgreSQL schema, row-level security, and tenant/role checks.
 - Offline attendance capture and synchronization foundations.
+- Attendance review history is scoped to the signed-in staff member as well as school, class, and date.
 - Fee invoice and manual payment records, idempotency, and balance guards.
+- Local fee-payment history is scoped to the signed-in staff member through its matching sync-outbox actor record.
 - Guardian-only verified-child access to fees, attendance, and published results.
 - School announcements and class homework APIs and mobile screens.
 - Teacher result entry, offline drafts, synchronization, review, and draft editing/publishing.
@@ -21,7 +23,7 @@ This document distinguishes implemented code from a deployable school system. A 
 
 ## Latest verification
 
-GitHub Actions run [46894204709](https://github.com/derrickgyamfi146-ui/lion-of-judah-school-connect./actions/runs/46894204709) completed successfully for all four jobs:
+GitHub Actions run [46898169448](https://github.com/derrickgyamfi146-ui/lion-of-judah-school-connect./actions/runs/46898169448) completed successfully for all four jobs:
 
 1. Flutter analysis and tests
 2. Android debug APK build
