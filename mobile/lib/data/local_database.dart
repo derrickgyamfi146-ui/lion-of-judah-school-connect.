@@ -8,6 +8,9 @@ import 'package:sqflite/sqflite.dart';
 class LocalDatabase {
   LocalDatabase._();
 
+  /// Creates an instance backed by a supplied database for isolated tests.
+  LocalDatabase.forTesting(Database database) : _database = database;
+
   static final LocalDatabase instance = LocalDatabase._();
   static const int schemaVersion = 11;
 
