@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
 
-/// School-administrator queue for reviewing pending guardian-child links.
-/// IDs are shown explicitly because names are not returned by this endpoint.
+/// School-administrator tools for creating and reviewing guardian-child links.
+/// Choices are loaded from the authenticated school's existing records.
 class GuardianLinkManagementScreen extends StatefulWidget {
   const GuardianLinkManagementScreen({
     super.key,
@@ -22,20 +22,105 @@ class GuardianLinkManagementScreen extends StatefulWidget {
 
 class _GuardianLinkManagementScreenState
     extends State<GuardianLinkManagementScreen> {
+  late Future<_GuardianOptions> _options;
   late Future<List<Map<String, Object?>>> _pending;
+  String? _selectedGuardianId;
+  String? _selectedStudentId;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  Future<_GuardianOptions> _loadOptions() async {
+    final guardians = await widget.api.fetchGuardianDirectory(widget.schoolId);
+    final students = <Map<String, Object?>>[];
+    String? cursor;
+    do {
+      final page = await widget.api.fetchStudentsPage(
+        schoolId: widget.schoolId,
+        cursor: cursor,
+        limit: 100,
+      );
+      students.addAll(page.students.map((student) => <String, Object?>{
+        'id': student.id,
+        'displayName': student.displayName,
+        'admissionNumber': student.admissionNumber,
+      }));
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    return _GuardianOptions(guardians: guardians, students: students);
+  }
+
+  void _load() {
+    _options = _loadOptions();
     _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId);
+    _selectedGuardianId = null;
+    _selectedStudentId = null;
   }
 
   Future<void> _refresh() async {
-    setState(() {
-      _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId);
-    });
-    await _pending;
+    setState(_load);
+    await Future.wait([_options, _pending]);
+  }
+
+  Future<void> _createLink() async {
+    final guardianId = _selectedGuardianId;
+    final studentId = _selectedStudentId;
+    if (guardianId == null || studentId == null || _busy) return;
+    final guardian = (await _options).guardians
+        .firstWhere((item) => item['id'] == guardianId);
+    final student = (await _options).students
+        .firstWhere((item) => item['id'] == studentId);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Create guardian link?'),
+        content: Text(
+          'Guardian: ${guardian['displayName']}\n'
+          'Student: ${student['displayName']} (${student['admissionNumber']})\n\n'
+          'The link will remain pending until an administrator verifies it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Create pending link'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.createGuardianLink(
+        schoolId: widget.schoolId,
+        guardianUserId: guardianId,
+        studentId: studentId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId);
+        _selectedGuardianId = null;
+        _selectedStudentId = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pending guardian link created.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is SchoolApiException
+          ? error.message
+          : 'The guardian link could not be created. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _decide(Map<String, Object?> item, String decision) async {
@@ -74,9 +159,7 @@ class _GuardianLinkManagementScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(decision == 'verified' ? 'Guardian link verified.' : 'Guardian link rejected.')),
       );
-      setState(() {
-        _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId);
-      });
+      setState(() => _pending = widget.api.fetchPendingGuardianLinks(widget.schoolId));
     } catch (error) {
       if (!mounted) return;
       final message = error is SchoolApiException
@@ -101,78 +184,147 @@ class _GuardianLinkManagementScreenState
           ),
         ],
       ),
-      body: FutureBuilder<List<Map<String, Object?>>>(
-        future: _pending,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            final message = snapshot.error is SchoolApiException
-                ? (snapshot.error as SchoolApiException).message
-                : 'Could not load guardian requests. Check your connection and try again.';
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Create a guardian link', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 6),
+          const Text('Choose an existing guardian account and an existing learner from this school. New links remain pending until verified.'),
+          const SizedBox(height: 12),
+          FutureBuilder<_GuardianOptions>(
+            future: _options,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(message, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
+                    Text(snapshot.error is SchoolApiException
+                        ? (snapshot.error as SchoolApiException).message
+                        : 'Could not load guardian and student choices.'),
+                    TextButton(onPressed: _refresh, child: const Text('Try again')),
+                  ],
+                );
+              }
+              final options = snapshot.data!;
+              if (options.guardians.isEmpty || options.students.isEmpty) {
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(options.guardians.isEmpty
+                        ? 'No active guardian accounts are registered in this school yet.'
+                        : 'No student records are available in this school yet.'),
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: _selectedGuardianId,
+                    decoration: const InputDecoration(labelText: 'Guardian account'),
+                    items: options.guardians.map((guardian) => DropdownMenuItem<String>(
+                      value: guardian['id'] as String,
+                      child: Text(guardian['displayName'] as String, overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: _busy ? null : (value) => setState(() => _selectedGuardianId = value),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _selectedStudentId,
+                    decoration: const InputDecoration(labelText: 'Student'),
+                    items: options.students.map((student) => DropdownMenuItem<String>(
+                      value: student['id'] as String,
+                      child: Text('${student['displayName']} — ${student['admissionNumber']}', overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: _busy ? null : (value) => setState(() => _selectedStudentId = value),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy || _selectedGuardianId == null || _selectedStudentId == null
+                          ? null
+                          : _createLink,
+                      icon: const Icon(Icons.link),
+                      label: const Text('Create pending link'),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const Divider(height: 32),
+          Text('Pending requests', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          FutureBuilder<List<Map<String, Object?>>>(
+            future: _pending,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                final message = snapshot.error is SchoolApiException
+                    ? (snapshot.error as SchoolApiException).message
+                    : 'Could not load guardian requests. Check your connection and try again.';
+                return Column(
+                  children: [
+                    Text(message),
                     OutlinedButton(onPressed: _refresh, child: const Text('Try again')),
                   ],
-                ),
-              ),
-            );
-          }
-          final items = snapshot.data ?? const <Map<String, Object?>>[];
-          if (items.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('There are no pending guardian requests.', textAlign: TextAlign.center),
-              ),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text(
-                'Check each guardian and student ID against official school records before making a decision. A verified link allows that guardian to see the child’s authorized information.',
-              ),
-              const SizedBox(height: 12),
-              ...items.map((item) => Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Pending request', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      SelectableText('Guardian ID: ${item['guardianUserId']}'),
-                      SelectableText('Student ID: ${item['studentId']}'),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          OutlinedButton(
-                            onPressed: _busy ? null : () => _decide(item, 'rejected'),
-                            child: const Text('Reject'),
-                          ),
-                          FilledButton(
-                            onPressed: _busy ? null : () => _decide(item, 'verified'),
-                            child: const Text('Verify'),
-                          ),
-                        ],
-                      ),
-                    ],
+                );
+              }
+              final items = snapshot.data ?? const <Map<String, Object?>>[];
+              if (items.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('There are no pending guardian requests.'),
+                );
+              }
+              return Column(
+                children: items.map((item) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Pending request', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        SelectableText('Guardian ID: ${item['guardianUserId']}'),
+                        SelectableText('Student ID: ${item['studentId']}'),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: _busy ? null : () => _decide(item, 'rejected'),
+                              child: const Text('Reject'),
+                            ),
+                            FilledButton(
+                              onPressed: _busy ? null : () => _decide(item, 'verified'),
+                              child: const Text('Verify'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              )),
-            ],
-          );
-        },
+                )).toList(),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
+}
+
+class _GuardianOptions {
+  const _GuardianOptions({required this.guardians, required this.students});
+  final List<Map<String, Object?>> guardians;
+  final List<Map<String, Object?>> students;
 }
