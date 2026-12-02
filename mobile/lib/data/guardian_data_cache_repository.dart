@@ -80,7 +80,7 @@ class GuardianDataCacheRepository {
   static void _validate(String userId, String schoolId, String resource) {
     if (userId.trim().isEmpty) throw ArgumentError.value(userId, 'userId');
     if (schoolId.trim().isEmpty) throw ArgumentError.value(schoolId, 'schoolId');
-    if (resource != 'children' && resource != 'invoices' && resource != 'attendance') {
+    if (resource != 'children' && resource != 'invoices' && resource != 'attendance' && resource != 'results') {
       throw ArgumentError.value(resource, 'resource');
     }
   }
