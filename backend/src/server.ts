@@ -577,8 +577,20 @@ async function route(
                WHERE ta.school_id = sub.school_id AND ta.subject_id = sub.id
                  AND ta.staff_user_id = $3 AND ta.assignment_status = 'active'
             ))
+            AND ($4::uuid IS NULL OR EXISTS (
+              SELECT 1
+                FROM public.teaching_assignments ta
+                JOIN public.school_classes sc
+                  ON sc.school_id = ta.school_id AND sc.id = ta.class_id
+               WHERE ta.school_id = sub.school_id
+                 AND ta.subject_id = sub.id
+                 AND ta.class_id = $4
+                 AND ta.assignment_status = 'active'
+                 AND ta.academic_year_id = sc.academic_year_id
+                 AND ($2 = 'school_admin' OR ta.staff_user_id = $3)
+            ))
           ORDER BY sub.name, sub.id`,
-        [schoolId, role, userId],
+        [schoolId, role, userId, requestedClassId],
       );
       const termResult = await db.query(
         `SELECT t.id::text AS id, t.name, t.start_date::text AS "startDate",
