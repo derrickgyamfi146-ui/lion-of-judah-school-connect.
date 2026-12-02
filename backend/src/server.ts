@@ -707,6 +707,31 @@ async function route(
     return { status: 200, body };
   }
 
+  const teachersMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teachers$/);
+  if (method === "GET" && teachersMatch) {
+    const schoolId = teachersMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "TEACHER_LIST_ACCESS_DENIED", "Only school administrators can load the teacher directory.");
+      const result = await db.query(
+        `SELECT sm.user_id::text AS id, ua.display_name AS "displayName",
+                sp.staff_number AS "staffNumber"
+           FROM public.school_memberships sm
+           JOIN public.user_accounts ua ON ua.id = sm.user_id
+           JOIN public.staff_profiles sp
+             ON sp.school_id = sm.school_id AND sp.user_id = sm.user_id
+          WHERE sm.school_id = $1 AND sm.role = 'teacher'
+            AND sm.status = 'active' AND ua.account_active = true
+            AND sp.employment_status = 'active'
+          ORDER BY ua.display_name, sm.user_id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const assignmentsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teaching-assignments$/);
   if ((method === "GET" || method === "POST") && assignmentsMatch) {
     const schoolId = assignmentsMatch[1]!;
