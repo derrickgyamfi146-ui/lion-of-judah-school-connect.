@@ -83,3 +83,17 @@ The invoice list returns integer pesewa values as decimal strings to avoid JavaS
 `GET /v1/schools/{schoolId}/guardians/directory` supplies the administrator with active guardian accounts from that school only. It returns IDs and display names, not email addresses or unrelated account details. The database function checks the caller's active school-admin role and does not widen direct account-table access.
 
 Only school administrators can create pending guardian-to-student links and verify or reject them. A pending link grants no access. Verification records the authenticated administrator and server timestamp, and creation/decisions are audited. The guardian and student must already exist as members/records in the same school. No automatic matching by name is used.
+
+
+## Parent-initiated child-link requests
+
+Authenticated guardian accounts can submit a request with the learner's admission number and full name:
+
+- `POST /v1/schools/{schoolId}/guardians/link-requests`
+- `GET /v1/schools/{schoolId}/guardians/link-requests`
+
+The create endpoint returns a generic receipt and does not search for or disclose a matching student record. Requests expire after 30 days. Guardians can see only their own request statuses. School administrators can see the pending queue for their school and review a request with:
+
+- `PATCH /v1/schools/{schoolId}/guardians/link-requests/{requestId}`
+
+Approval matches both the admission number and normalized learner name against an active student in the same school, creates the verified guardian-student link, and records an audit event. Rejection does not create a link. No email/SMS provider or paid messaging service is required.
