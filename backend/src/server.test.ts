@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import type { Server } from "node:http";
+import { AuthenticationError } from "./auth.js";
+import type { Queryable, UserDatabase } from "./database.js";
+import { createApiServer } from "./server.js";
+
+const servers: Server[] = [];
+
+async function startApi(options?: {
+  authenticated?: boolean;
+  query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+}) {
+  const database: UserDatabase = {
+    async withUser<T>(_subject, work) {
+      const db: Queryable = {
+        query: options?.query ?? (async () => ({ rows: [] })),
+      };
+      return work(db, "10000000-0000-4000-8000-000000000001");
+    },
+  };
+  const server = createApiServer({
+    authenticator: {
+      async authenticate(headers) {
+        if (options?.authenticated === false || headers.authorization !== "Bearer valid-test-token") {
+          throw new AuthenticationError("A valid session is required.");
+        }
+        return "test-identity-subject";
+      },
+    },
+    database,
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
+  };
+}
+
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) =>
+    new Promise<void>((resolve) => server.close(() => resolve())),
+  ));
+});
+
+test("health endpoint is available without a user session", async () => {
+  const api = await startApi({ authenticated: false });
+  const response = await fetch(`${api.url}/health`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json().then((x: unknown) => (x as { status: string }).status), "ok");
+});
+
+test("private endpoints reject missing or invalid bearer tokens", async () => {
+  const api = await startApi({ authenticated: false });
+  const response = await fetch(`${api.url}/v1/me`);
+  assert.equal(response.status, 401);
+  const body = await response.json() as { code: string; requestId: string };
+  assert.equal(body.code, "UNAUTHORIZED");
+  assert.ok(body.requestId.length > 0);
+});
+
+test("account endpoint returns only the authenticated account context", async () => {
+  const api = await startApi({
+    query: async () => ({
+      rows: [{
+        accountId: "10000000-0000-4000-8000-000000000001",
+        displayName: "Synthetic Test Account",
+        memberships: [],
+      }],
+    }),
+  });
+  const response = await fetch(`${api.url}/v1/me`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { accountId: string; displayName: string };
+  assert.equal(body.accountId, "10000000-0000-4000-8000-000000000001");
+  assert.equal(body.displayName, "Synthetic Test Account");
+});
+
+test("invalid school identifiers are rejected before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/not-a-uuid/classes`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
