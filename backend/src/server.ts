@@ -77,29 +77,36 @@ async function route(
   if (method === "GET" && url.pathname === "/v1/me") {
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const result = await db.query(
-        `SELECT ua.id::text AS "accountId",
-                ua.display_name AS "displayName",
-                COALESCE(
-                  json_agg(
-                    json_build_object(
-                      'schoolId', s.id::text,
-                      'schoolName', s.name,
-                      'role', sm.role,
-                      'status', sm.status
-                    ) ORDER BY s.name
-                  ) FILTER (WHERE s.id IS NOT NULL),
-                  '[]'::json
-                ) AS memberships
+        `SELECT json_build_object(
+                  'user', json_build_object(
+                    'id', ua.id::text,
+                    'display_name', ua.display_name,
+                    'account_active', ua.account_active
+                  ),
+                  'memberships', COALESCE(
+                    json_agg(
+                      json_build_object(
+                        'id', sm.id::text,
+                        'school_id', s.id::text,
+                        'school_name', s.name,
+                        'role', sm.role,
+                        'status', sm.status
+                      ) ORDER BY s.name
+                    ) FILTER (WHERE s.id IS NOT NULL),
+                    '[]'::json
+                  )
+                ) AS account_context
            FROM public.user_accounts ua
            LEFT JOIN public.school_memberships sm
              ON sm.user_id = ua.id AND sm.status = 'active'
-           LEFT JOIN public.schools s ON s.id = sm.school_id
+           LEFT JOIN public.schools s
+             ON s.id = sm.school_id AND s.status = 'active'
           WHERE ua.id = $1
-          GROUP BY ua.id, ua.display_name`,
+          GROUP BY ua.id, ua.display_name, ua.account_active`,
         [userId],
       );
       if (!result.rows[0]) throw new ApiError(401, "ACCOUNT_NOT_FOUND", "The account is not available.");
-      return result.rows[0];
+      return result.rows[0].account_context as Record<string, unknown>;
     });
     return { status: 200, body };
   }
