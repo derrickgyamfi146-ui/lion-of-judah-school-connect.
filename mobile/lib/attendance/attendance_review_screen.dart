@@ -32,22 +32,43 @@ class AttendanceReviewScreen extends StatefulWidget {
 
 class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
   late final AttendanceRepository _repository;
+  late DateTime _selectedDate;
   late Future<List<AttendanceDraftRecord>> _records;
 
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? AttendanceRepository();
+    _selectedDate = _dateOnly(widget.attendanceDate);
     _reload();
   }
+
+  DateTime _dateOnly(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
 
   void _reload() {
     _records = _repository.attendanceForDate(
       schoolId: widget.schoolId,
       actorUserId: widget.actorUserId,
       classId: widget.classId,
-      attendanceDate: widget.attendanceDate,
+      attendanceDate: _selectedDate,
     );
+  }
+
+  Future<void> _chooseDate() async {
+    final today = _dateOnly(DateTime.now());
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isAfter(today) ? today : _selectedDate,
+      firstDate: DateTime(2000),
+      lastDate: today,
+      helpText: 'Choose attendance date',
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _selectedDate = _dateOnly(selected);
+      _reload();
+    });
   }
 
   String _label(AttendanceStatus status) {
@@ -150,13 +171,18 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final date = widget.attendanceDate;
+    final date = _selectedDate;
     final dateLabel = '${date.day.toString().padLeft(2, '0')}/'
         '${date.month.toString().padLeft(2, '0')}/${date.year}';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Saved attendance'),
         actions: [
+          IconButton(
+            tooltip: 'Choose attendance date',
+            onPressed: _chooseDate,
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: () => setState(_reload),
@@ -174,7 +200,16 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
               children: [
                 Text(widget.className,
                     style: Theme.of(context).textTheme.titleLarge),
-                Text(dateLabel),
+                Row(
+                  children: [
+                    Expanded(child: Text('Attendance date: $dateLabel')),
+                    TextButton.icon(
+                      onPressed: _chooseDate,
+                      icon: const Icon(Icons.calendar_today, size: 18),
+                      label: const Text('Change date'),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 const Text(
                   'Pending records are stored on this device. Synced records '
@@ -218,7 +253,7 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
                         title: Text(name),
                         subtitle: Text(
                           '${_label(record.status)} • ${record.syncState}'
-                          '${record.reason == null || record.reason!.isEmpty ? '' : '\n${record.reason}'}',
+                          '${record.reason == null || record.reason!.isEmpty ? '' : '\\n${record.reason}'}',
                         ),
                         isThreeLine: record.reason != null && record.reason!.isNotEmpty,
                         trailing: record.canEditLocally
