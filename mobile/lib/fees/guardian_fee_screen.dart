@@ -110,8 +110,29 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
         resource: 'attendance',
         items: filteredAttendance,
       );
+      final cachedResults = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'results',
+      );
+      final filteredResults = cachedResults
+          .where((row) => verifiedIds.contains(row['studentId']) && row['status'] == 'published')
+          .toList(growable: false);
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'results',
+        items: filteredResults,
+      );
       if (mounted) {
-        setState(() => _attendance = filteredAttendance);
+        setState(() {
+          _attendance = filteredAttendance;
+          _results = filteredResults
+              .where((row) => row['studentId'] == _selectedStudentId)
+              .map((row) => Map<String, Object?>.from(row)..remove('studentId'))
+              .toList(growable: false);
+          _offlineResults = _results.isNotEmpty;
+        });
       }
       if (_selectedStudentId != null) {
         await _selectChild(_selectedStudentId!, refreshOnline: true);
