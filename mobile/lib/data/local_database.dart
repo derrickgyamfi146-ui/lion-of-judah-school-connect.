@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   Database? _database;
 
@@ -83,6 +83,11 @@ class LocalDatabase {
     ''');
 
     await db.execute('''
+      CREATE UNIQUE INDEX idx_attendance_unique_student_day
+      ON attendance_drafts(school_id, student_id, class_id, attendance_date)
+    ''');
+
+    await db.execute('''
       CREATE TABLE app_metadata (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -96,10 +101,18 @@ class LocalDatabase {
   }
 
   Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
-    // Add future migrations incrementally. Never delete user data as an
-    // upgrade shortcut. Each migration should be transactional.
+    // Migrations are additive. Never delete user data as an upgrade shortcut.
     if (oldVersion < 2 && newVersion >= 2) {
-      // Example: await db.execute('ALTER TABLE ...');
+      // Development preview only: no production attendance data exists yet.
+      await db.execute('''
+        CREATE UNIQUE INDEX idx_attendance_unique_student_day
+        ON attendance_drafts(school_id, student_id, class_id, attendance_date)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '2'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
   }
 
