@@ -115,6 +115,16 @@ BEGIN
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'School A admin should see its attendance record';
   END IF;
+  IF (
+    SELECT count(*) FROM public.student_class_enrollments
+    WHERE school_id = '10000000-0000-4000-8000-000000000001'
+      AND student_id = '10000000-0000-4000-8000-000000000051'
+      AND class_id = '10000000-0000-4000-8000-000000000041'
+      AND start_date <= '2026-12-01'
+      AND (end_date IS NULL OR end_date >= '2026-12-01')
+  ) <> 1 THEN
+    RAISE EXCEPTION 'Historical class enrollment must remain valid for prior attendance date';
+  END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
   END IF;
