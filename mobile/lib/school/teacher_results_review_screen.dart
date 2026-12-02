@@ -37,6 +37,75 @@ class _TeacherResultsReviewScreenState
     });
   }
 
+  Future<void> _editDraft(Map<String, Object?> row) async {
+    final assessment = TextEditingController(text: row['assessmentName']?.toString() ?? '');
+    final score = TextEditingController(text: row['score']?.toString() ?? '');
+    final maximum = TextEditingController(text: row['maximumScore']?.toString() ?? '');
+    final comment = TextEditingController(text: row['teacherComment']?.toString() ?? '');
+    bool? publish;
+    try {
+      publish = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Edit result draft'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: assessment, decoration: const InputDecoration(labelText: 'Assessment name')),
+                TextField(controller: score, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Score')),
+                TextField(controller: maximum, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Maximum score')),
+                TextField(controller: comment, maxLines: 3, decoration: const InputDecoration(labelText: 'Teacher comment')),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Save draft')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Publish')),
+          ],
+        ),
+      );
+      if (publish == null || !mounted) return;
+      final parsedScore = double.tryParse(score.text.trim());
+      final parsedMaximum = double.tryParse(maximum.text.trim());
+      if (assessment.text.trim().isEmpty || parsedScore == null || parsedMaximum == null ||
+          !parsedScore.isFinite || !parsedMaximum.isFinite || parsedScore < 0 ||
+          parsedMaximum <= 0 || parsedScore > parsedMaximum) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a valid assessment name and score.')),
+        );
+        return;
+      }
+      try {
+        await widget.api.updateStudentResult(
+          schoolId: widget.schoolId,
+          resultId: row['id'].toString(),
+          assessmentName: assessment.text,
+          score: parsedScore,
+          maximumScore: parsedMaximum,
+          teacherComment: comment.text,
+          publish: publish,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(publish ? 'Result published.' : 'Draft saved.')),
+        );
+        _load();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update this draft: $error')),
+        );
+      }
+    } finally {
+      assessment.dispose();
+      score.dispose();
+      maximum.dispose();
+      comment.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -135,6 +204,7 @@ class _TeacherResultsReviewScreenState
                                 ),
                               ),
                               isThreeLine: true,
+                              onTap: status == 'draft' ? () => _editDraft(row) : null,
                               trailing: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -160,7 +230,7 @@ class _TeacherResultsReviewScreenState
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Text(
-                  'This screen is for reviewing records. Publishing and editing existing drafts will be added as a separate, permission-checked workflow.',
+                  'Tap a draft to edit it or publish it. Published results are locked.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12),
                 ),
