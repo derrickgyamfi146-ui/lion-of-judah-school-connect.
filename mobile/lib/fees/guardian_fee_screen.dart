@@ -389,7 +389,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My children’s school fees'),
+        title: const Text('Parent dashboard'),
         actions: [
           IconButton(
             tooltip: 'Request child link',
@@ -435,6 +435,16 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    Text(
+                      'Your child’s school information',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Choose a child to view their fees, published results and attendance. '
+                      'Only children verified by the school are shown here.',
+                    ),
+                    const SizedBox(height: 12),
                     if (_offlineChildren || _offlineInvoices || _offlineAttendance || _offlineResults)
                       const Card(
                         child: ListTile(
