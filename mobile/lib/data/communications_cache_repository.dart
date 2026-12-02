@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import 'local_database.dart';
 
 /// Stores only communications returned by the authenticated, permission-filtered API.
