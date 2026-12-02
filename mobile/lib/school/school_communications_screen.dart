@@ -1,3 +1,7 @@
+// Flutter 3.50 currently flags the established Material import as deprecated.
+// Keep this screen aligned with the rest of the app until its Material API migration.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
