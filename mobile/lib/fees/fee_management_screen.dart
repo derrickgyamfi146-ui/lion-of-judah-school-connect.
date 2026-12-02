@@ -23,7 +23,7 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
   void initState() { super.initState(); _load(); }
   void _load() {
     invoices = widget.repository.invoicesForSchool(widget.schoolId);
-    payments = widget.repository.paymentHistoryForSchool(widget.schoolId);
+    payments = widget.repository.paymentHistoryForSchool(schoolId: widget.schoolId, actorUserId: widget.actorUserId);
   }
   String _money(int p) => 'GH₵ ' + (p / 100).toStringAsFixed(2);
 
