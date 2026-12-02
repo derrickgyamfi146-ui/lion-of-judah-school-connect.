@@ -166,6 +166,20 @@ export async function submitAttendanceOperations(
     let recordId: string | undefined;
     let failureCode: string | undefined;
     try {
+      const enrollment = await db.query(
+        `SELECT 1
+           FROM public.student_class_enrollments
+          WHERE school_id = $1 AND student_id = $2 AND class_id = $3
+            AND start_date <= $4::date
+            AND (end_date IS NULL OR end_date >= $4::date)
+          LIMIT 1`,
+        [schoolId, operation.studentId, operation.classId, operation.attendanceDate],
+      );
+      if (enrollment.rows.length === 0) {
+        throw Object.assign(new Error("No matching class enrollment exists for the attendance date."), {
+          code: "23503",
+        });
+      }
       const inserted = await db.query(
         `INSERT INTO public.attendance_records(
            school_id, student_id, class_id, attendance_date, status, reason,
