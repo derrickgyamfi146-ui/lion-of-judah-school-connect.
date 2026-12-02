@@ -85,12 +85,18 @@ jobs:
       - name: Install Android NDK with retry
         run: |
           set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "Android SDK manager not found at $SDKMANAGER" >&2
+            exit 1
+          fi
           for attempt in 1 2 3; do
-            if yes | sdkmanager --install "ndk;28.2.13676358"; then
+            if yes | "$SDKMANAGER" --install "ndk;28.2.13676358"; then
               exit 0
             fi
             echo "NDK installation attempt ${attempt} failed; clearing incomplete package and retrying."
-            rm -rf "$ANDROID_SDK_ROOT/ndk/28.2.13676358" "$ANDROID_SDK_ROOT/.temp"
+            rm -rf "$SDK_ROOT/ndk/28.2.13676358" "$SDK_ROOT/.temp"
             sleep 5
           done
           echo "Android NDK installation failed after three attempts." >&2
