@@ -191,6 +191,43 @@ class SchoolApiClient {
     }
   }
 
+  /// Loads school-authorized choices for the marks-entry form.
+  Future<Map<String, List<Map<String, Object?>>>> fetchResultEntryOptions(
+    String schoolId, {
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    final query = <String, String>{};
+    if (classId != null) query['classId'] = classId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results/options',
+      query: query,
+    );
+    Map<String, List<Map<String, Object?>>> parseList(String key) {
+      final raw = body[key];
+      if (raw is! List) throw const FormatException();
+      return {
+        key: raw.map((item) {
+          if (item is! Map) throw const FormatException();
+          return item.map((k, v) => MapEntry(k.toString(), v));
+        }).toList(growable: false),
+      };
+    }
+    try {
+      return {
+        ...parseList('classes'),
+        ...parseList('students'),
+        ...parseList('subjects'),
+        ...parseList('terms'),
+      };
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_result_entry_options',
+        'The classes, students, subjects or terms could not be loaded.',
+      );
+    }
+  }
+
   /// Enters a draft or publishes a result; the server enforces school and assignment access.
   Future<Map<String, Object?>> createStudentResult({
     required String schoolId,
