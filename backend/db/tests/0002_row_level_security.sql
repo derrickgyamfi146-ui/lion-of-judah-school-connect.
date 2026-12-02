@@ -34,6 +34,34 @@ INSERT INTO guardian_student_links(
  now()
 );
 
+INSERT INTO sync_operation_receipts(
+ operation_id,school_id,actor_user_id,operation_type,payload_sha256,outcome_status,outcome_json
+) VALUES (
+ '10000000-0000-4000-8000-000000000061',
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000011',
+ 'attendance.create',
+ repeat('a',64),
+ 'accepted',
+ '{"status":"accepted"}'::jsonb
+);
+
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO sync_operation_receipts(
+      operation_id,school_id,actor_user_id,operation_type,payload_sha256,outcome_status,outcome_json
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000061',
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000011',
+      'attendance.create',repeat('a',64),'accepted','{"status":"accepted"}'::jsonb
+    );
+    RAISE EXCEPTION 'Expected duplicate operation ID to be rejected';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+END $;
+
 SET LOCAL ROLE school_app_api;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
 DO $$
@@ -44,6 +72,9 @@ BEGIN
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'School A admin can see another school student';
   END IF;
+  IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
+    RAISE EXCEPTION 'Admin should see receipt in own school';
+  END IF;
 END $$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
@@ -52,6 +83,21 @@ BEGIN
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see exactly their verified child';
   END IF;
+  IF (SELECT count(*) FROM public.sync_operation_receipts) <> 0 THEN
+    RAISE EXCEPTION 'Guardian must not see another actor operation receipt';
+  END IF;
+  BEGIN
+    INSERT INTO public.sync_operation_receipts(
+      operation_id,school_id,actor_user_id,operation_type,payload_sha256,outcome_status,outcome_json
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000062',
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000012',
+      'attendance.create',repeat('b',64),'accepted','{"status":"accepted"}'::jsonb
+    );
+    RAISE EXCEPTION 'Guardian must not create sync receipts';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   IF NOT EXISTS (
     SELECT 1 FROM public.students
     WHERE id = '10000000-0000-4000-8000-000000000051'
