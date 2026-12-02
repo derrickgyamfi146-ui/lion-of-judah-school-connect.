@@ -222,3 +222,12 @@ The mobile foundation now includes `SecureSessionTokenStore`, backed by `flutter
 `AuthSessionController.restoreSession()` now supports app-startup restoration by asking the injected authentication repository to revalidate the saved session with the server. It never restores account roles from local cache alone. If the saved session cannot be refreshed, the controller clears its in-memory account and requires reauthentication.
 
 These are reusable components, not a complete authentication provider. The app shell does not yet automatically invoke startup restoration, and no real login endpoint, token issuer, refresh-token rotation/revocation service, secure-cache deletion workflow, or deployed API host has been configured. Those remain release blockers. Android backup exclusions and real-device upgrade/restore tests are also required before production.
+
+
+## Latest implementation status (2 December 2026)
+
+The provider-neutral adapter now exists in `mobile/lib/auth/secure_auth_repository.dart`. It implements the `AuthRepository` contract by asking an injected `IdentityProviderSessionClient` for provider-issued tokens, persisting them with `SessionTokenStore`, and then retrieving the account and memberships from the school API. The API remains authoritative; provider tokens alone do not grant school access. Startup session restoration is wired through the authenticated app shell and revalidates with the server.
+
+The adapter is covered by automated tests and the current CI run passes Flutter analysis/tests, Android debug build, backend API checks, and PostgreSQL schema/security tests. This is not a deployed sign-in system: no identity provider, production API endpoint, issuer/JWKS/audience configuration, or production credentials have been selected or deployed.
+
+The existing sign-in form currently collects an identifier and password for an injected provider SDK. Do not implement the deprecated OAuth password grant. If the chosen provider requires browser-based Authorization Code with PKCE, change the UI and adapter to launch that supported native-app flow rather than collecting the provider password in this app. See [Identity Provider Integration and Release Gate](IDENTITY_PROVIDER_INTEGRATION.md).
