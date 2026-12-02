@@ -1,4 +1,4 @@
--- RLS integration tests. Synthetic fixtures only; run after migrations 0001, 0002 and 0003.
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0004.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -73,13 +73,27 @@ BEGIN
   END IF;
 END $identity_lookup$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
-DO $$
+INSERT INTO public.attendance_records(
+ school_id,student_id,class_id,attendance_date,status,reason,
+ recorded_by,recorded_by_role,operation_id,device_recorded_at
+) VALUES (
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000051',
+ '10000000-0000-4000-8000-000000000041',
+ '2026-12-01','present',NULL,
+ '10000000-0000-4000-8000-000000000011','school_admin',
+ '10000000-0000-4000-8000-000000000071',now()
+);
+DO $
 BEGIN
   IF (SELECT count(*) FROM public.schools) <> 1 THEN
     RAISE EXCEPTION 'School A admin can see another school';
   END IF;
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'School A admin can see another school student';
+  END IF;
+  IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
+    RAISE EXCEPTION 'School A admin should see its attendance record';
   END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
@@ -103,6 +117,24 @@ BEGIN
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 0 THEN
     RAISE EXCEPTION 'Guardian must not see another actor operation receipt';
   END IF;
+  IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
+    RAISE EXCEPTION 'Guardian should see attendance for their verified child';
+  END IF;
+  BEGIN
+    INSERT INTO public.attendance_records(
+      school_id,student_id,class_id,attendance_date,status,recorded_by,
+      recorded_by_role,operation_id,device_recorded_at
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000051',
+      '10000000-0000-4000-8000-000000000041',
+      '2026-12-02','present',
+      '10000000-0000-4000-8000-000000000012','guardian',
+      '10000000-0000-4000-8000-000000000072',now()
+    );
+    RAISE EXCEPTION 'Guardian must not create attendance records';
+  EXCEPTION WHEN check_violation OR foreign_key_violation OR insufficient_privilege THEN NULL;
+  END;
   BEGIN
     INSERT INTO public.sync_operation_receipts(
       operation_id,school_id,actor_user_id,operation_type,payload_sha256,outcome_status,outcome_json
@@ -128,6 +160,9 @@ DO $$
 BEGIN
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'School B admin can see another school student';
+  END IF;
+  IF (SELECT count(*) FROM public.attendance_records) <> 0 THEN
+    RAISE EXCEPTION 'School B admin can see another school attendance';
   END IF;
 END $$;
 
