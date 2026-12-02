@@ -356,9 +356,11 @@ async function handleRequest(
       return;
     }
     const identitySubject = await dependencies.authenticator.authenticate(request.headers);
-    const isAttendanceSync = request.method === "POST"
-      && /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname);
-    const requestBody = isAttendanceSync ? await readJsonBody(request) : undefined;
+    const needsJsonBody = request.method === "POST" && (
+      /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
+    );
+    const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
     send(response, result.status, result.body, requestId);
   } catch (error) {
