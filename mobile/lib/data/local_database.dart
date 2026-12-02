@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
 
   Database? _database;
 
@@ -40,6 +40,25 @@ class LocalDatabase {
         updated_at TEXT NOT NULL,
         UNIQUE(school_id, admission_number)
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE cached_classes (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        level TEXT,
+        stream_name TEXT,
+        academic_year_id TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+        updated_at TEXT NOT NULL,
+        UNIQUE(school_id, name, stream_name)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_cached_classes_school_active
+      ON cached_classes(school_id, is_active, name)
     ''');
 
     await db.execute('''
