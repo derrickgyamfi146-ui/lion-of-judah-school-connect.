@@ -9,6 +9,7 @@ import '../data/authenticated_roster_refresher.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
 import '../data/fee_payment_sync_coordinator.dart';
 import '../data/school_cache_repository.dart';
+import '../data/local_data_lifecycle_repository.dart';
 import 'school_workspace_screen.dart';
 
 /// Navigation shell for an app instance whose trusted auth dependencies have
@@ -43,6 +44,8 @@ class AuthenticatedSchoolApp extends StatefulWidget {
 class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
   bool _showWorkspace = false;
   bool _restoringSession = true;
+  final LocalDataLifecycleRepository _localDataLifecycle =
+      LocalDataLifecycleRepository();
 
   @override
   void initState() {
@@ -66,6 +69,67 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
   }
 
   Future<void> _signOut() async {
+    final userId = widget.session.account?.user.id;
+    if (userId == null || userId.trim().isEmpty) return;
+
+    var outstandingWork = 0;
+    try {
+      outstandingWork =
+          await _localDataLifecycle.outstandingWorkCount(userId: userId);
+    } catch (_) {
+      // If local work cannot be inspected, do not risk silently signing out
+      // while the user may have unsynchronized records.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not check pending work. Please try again.'),
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    if (outstandingWork > 0) {
+      final shouldContinue = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Unsent work is still on this device'),
+          content: Text(
+            '$outstandingWork item(s) are pending, failed, or need review. '
+            'Signing out will clear downloaded school data, but your unsent '
+            'work will be kept on this device and linked to this account. '
+            'Sign back in with this account to continue syncing or resolving it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Stay signed in'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Sign out and keep work'),
+            ),
+          ],
+        ),
+      );
+      if (shouldContinue != true) return;
+    }
+
+    try {
+      await _localDataLifecycle.clearCachedData();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Downloaded data could not be cleared. Sign-out will continue, '
+              'but close this app before another person uses this device.',
+            ),
+          ),
+        );
+      }
+    }
+
     try {
       await widget.session.signOut();
     } catch (_) {
