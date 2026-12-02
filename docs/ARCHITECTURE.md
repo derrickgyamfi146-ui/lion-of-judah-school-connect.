@@ -66,3 +66,8 @@ SQLite schema version 12 adds two isolated local tables:
 - `preview_calendar_events` stores fictional event examples and edits.
 
 The preview repository seeds examples only when both preview tables are empty, then preserves user additions across screen exits, app restarts and additive app upgrades. These rows have no school ID, are never written to the sync outbox, and must not be treated as authorized school records. The preview screen labels the data as device-only demo content. Real timetable/calendar records require authenticated school-scoped APIs and role authorization before they can be introduced.
+
+
+## Homework preview persistence
+
+SQLite schema version 13 adds `preview_homework_assignments` for fictional homework examples and local preview edits. Assignment completion changes and new preview assignments survive app restarts. This table has no school or user identity, is not an authorized school cache, and is never written to the synchronization outbox. Do not enter real student assignments here. Live homework requires authenticated, school-scoped API responses and server-side role checks.
