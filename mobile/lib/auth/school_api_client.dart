@@ -561,6 +561,37 @@ class SchoolApiClient {
     }
   }
 
+  /// Returns pending guardian-link requests for school-administrator review.
+  Future<List<Map<String, Object?>>> fetchPendingGuardianLinks(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/links',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_links_response',
+        'The pending guardian requests could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['linkId', 'guardianUserId', 'studentId', 'status']) {
+          if (row[key] is! String) throw const FormatException();
+        }
+        if (row['status'] != 'pending') throw const FormatException();
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_links_response',
+        'The pending guardian requests contained an invalid record.',
+      );
+    }
+  }
+
   /// Returns only school-verified child links for the authenticated guardian.
   Future<List<GuardianLinkedChild>> fetchGuardianChildren(String schoolId) async {
     _requireSchoolId(schoolId);
