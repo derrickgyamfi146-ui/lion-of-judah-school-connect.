@@ -401,4 +401,33 @@ void main() {
     client.close();
   });
 
+  test('loads authorized class, student, subject and term choices', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/results/options');
+        expect(request.url.queryParameters['classId'],
+            '10000000-0000-4000-8000-000000000041');
+        expect(request.headers['authorization'], 'Bearer teacher-token');
+        return http.Response(jsonEncode({
+          'classes': [{'id': '10000000-0000-4000-8000-000000000041', 'name': 'Primary 4'}],
+          'students': [{'id': '10000000-0000-4000-8000-000000000051', 'displayName': 'Ama'}],
+          'subjects': [{'id': '10000000-0000-4000-8000-000000000061', 'name': 'Mathematics'}],
+          'terms': [{'id': '30000000-0000-4000-8000-000000000071', 'name': 'Term 1'}],
+        }), 200);
+      }),
+    );
+    final options = await client.fetchResultEntryOptions(
+      '10000000-0000-4000-8000-000000000001',
+      classId: '10000000-0000-4000-8000-000000000041',
+    );
+    expect(options['classes']!.single['name'], 'Primary 4');
+    expect(options['students']!.single['displayName'], 'Ama');
+    expect(options['subjects']!.single['name'], 'Mathematics');
+    expect(options['terms']!.single['name'], 'Term 1');
+    client.close();
+  });
+
 }
