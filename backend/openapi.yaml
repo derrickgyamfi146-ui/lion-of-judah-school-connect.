@@ -446,6 +446,71 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/links:
+    post:
+      tags: [Students]
+      summary: Create a pending guardian-to-student link
+      operationId: createGuardianLink
+      description: School administrators only. The guardian must already have an active guardian membership in this school and the student must belong to this school. New links are pending and grant no child-record access.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [guardianUserId, studentId]
+              properties:
+                guardianUserId:
+                  type: string
+                  format: uuid
+                studentId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Pending link created and audited
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Link already exists or the guardian/student reference is invalid
+  /v1/schools/{schoolId}/guardians/links/{linkId}:
+    patch:
+      tags: [Students]
+      summary: Verify or reject a guardian-to-student link
+      operationId: decideGuardianLink
+      description: School administrators only. Verification records the authenticated administrator and timestamp; rejection grants no access. Decisions are audited.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [verified, rejected]
+      responses:
+        '200':
+          description: Link decision recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Link not found in this school
   /v1/schools/{schoolId}/guardians/children:
     get:
       tags: [Students]
