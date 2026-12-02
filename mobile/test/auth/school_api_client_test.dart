@@ -215,4 +215,71 @@ void main() {
     expect(children.single.admissionNumber, 'LOJ-0002');
     client.close();
   });
+
+  test('loads announcements with the authenticated school session', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/announcements');
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'classId': null,
+              'title': 'School notice',
+              'body': 'Term opens Monday.',
+              'publishedAt': '2026-12-01T08:00:00Z',
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final items = await client.fetchAnnouncements(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(items.single['title'], 'School notice');
+    client.close();
+  });
+
+  test('loads class homework and rejects malformed records', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'items': [
+          {
+            'id': '20000000-0000-4000-8000-000000000081',
+            'classId': '10000000-0000-4000-8000-000000000041',
+            'title': 'Mathematics',
+            'instructions': 'Complete exercise 2.',
+            'dueDate': '2026-12-05',
+            'publishedAt': '2026-12-01T08:00:00Z',
+          },
+        ],
+      }), 200)),
+    );
+    final items = await client.fetchHomework(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(items.single['instructions'], 'Complete exercise 2.');
+    client.close();
+
+    final malformed = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((_) async => http.Response(
+        jsonEncode({'items': [{'id': 'missing-fields'}]}),
+        200,
+      )),
+    );
+    await expectLater(
+      malformed.fetchHomework('10000000-0000-4000-8000-000000000001'),
+      throwsA(isA<SchoolApiException>()),
+    );
+    malformed.close();
+  });
+
 }
