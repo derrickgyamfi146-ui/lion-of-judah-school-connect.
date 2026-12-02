@@ -76,7 +76,7 @@ class _GuardianContactScreenState extends State<GuardianContactScreen> {
           padding: EdgeInsets.all(16),
           child: Text(
             'Send a private message to the school office. The school will reply here. '
-            'This does not use SMS or charge mobile credit. / Fa nkra kɔ sukuu adwumayɛbea hɔ. '
+            'This uses internet data, but it does not send SMS. / Fa data na fa nkra kɔ sukuu adwumayɛbea hɔ; ɛnyɛ SMS.'
             'Sukuu no bɛsan akyerɛw wo wɔ ha.',
           ),
         )),
