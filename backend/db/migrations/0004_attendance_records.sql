@@ -38,7 +38,7 @@ CREATE POLICY attendance_read_scope
   ON public.attendance_records
   FOR SELECT TO school_app_api
   USING (
-    public.has_school_role(school_id, ARRAY['school_admin','staff'])
+    public.has_school_role(school_id, ARRAY['school_admin'])
     OR public.is_assigned_teacher(school_id, class_id)
     OR public.is_verified_guardian(school_id, student_id)
   );
