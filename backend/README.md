@@ -13,6 +13,7 @@ The Node.js 22 + TypeScript service is in `src/`.
 - `GET /v1/schools/{schoolId}/students`: authorized, paginated student records; supports `classId`, `cursor` and `limit`.
 - `GET /v1/schools/{schoolId}/attendance?date=YYYY-MM-DD`: reads attendance for one date with cursor pagination (up to 200 records per page); row-level security limits teachers to assigned classes and guardians to verified children.
 - `GET /v1/schools/{schoolId}/fees/invoices`: lists invoices and calculates amount paid and outstanding balance for school administrators and verified guardians; guardians see only issued invoices for linked children.
+- `POST /v1/schools/{schoolId}/fees/invoices`: lets school administrators issue a GHS invoice for a student, academic year and term belonging to that school; creator and school identity are derived from the authenticated request.
 - `POST /v1/schools/{schoolId}/fees/payments/sync`: records one manual payment per request for school administrators, derives the staff identity from the session, and returns the original receipt on an identical retry.
 - `POST /v1/schools/{schoolId}/attendance/sync`: validates and submits up to 200 offline attendance operations with server-derived actor identity, class assignment checks, idempotency receipts and per-operation outcomes.
 
@@ -52,7 +53,7 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - No live identity provider or account invitation/provisioning flow.
 - No production hosting, database, backups or restore procedure.
 - Attendance sync is implemented, but it still needs a production identity provider, deployment, monitoring and real-device offline-to-online integration tests.
-- Fee invoice and payment database tables, role policies, balance calculation, manual payment API and idempotent receipt identifiers are implemented. The Android fee screens/local offline payment queue, invoice creation API, receipt PDF/print layout, reconciliation and reversal/refund workflow are not implemented yet.
+- Fee invoice and payment database tables, role policies, balance calculation, invoice creation API, manual payment API and idempotent receipt identifiers are implemented. The Android fee screens/local offline payment queue, receipt PDF/print layout, reconciliation and reversal/refund workflow are not implemented yet.
 - No results, homework, messaging or staff-management API endpoints yet.
 - No production rate limiting, monitoring, incident response or independent security review.
 
@@ -73,4 +74,4 @@ The fee schema stores amounts as integer pesewas to avoid floating-point currenc
 
 ## Fee API behavior
 
-The invoice list returns integer pesewa values as decimal strings to avoid JavaScript number precision issues. The outstanding balance is calculated from append-only payment rows. Verified guardians are limited by database row-level security to their linked children; school administrators can view the school's invoices. Only school administrators can record payments. Each payment operation uses a UUID, a server-derived receiving user, an append-only idempotency receipt and a deterministic receipt number (`RCPT-` plus the operation UUID). An identical retry returns the original payment ID and receipt number instead of inserting a second payment. The database trigger remains the final authority on the invoice balance. A manually entered MoMo reference is a note only; the API does not verify or move funds.
+The invoice list returns integer pesewa values as decimal strings to avoid JavaScript number precision issues. The outstanding balance is calculated from append-only payment rows. Verified guardians are limited by database row-level security to their linked children; school administrators can view the school's invoices. Only school administrators can issue invoices and record payments. Invoice numbers use a generated UUID suffix so separate devices do not need a shared paid numbering service. Each payment operation uses a UUID, a server-derived receiving user, an append-only idempotency receipt and a deterministic receipt number (`RCPT-` plus the operation UUID). An identical retry returns the original payment ID and receipt number instead of inserting a second payment. The database trigger remains the final authority on the invoice balance. A manually entered MoMo reference is a note only; the API does not verify or move funds.
