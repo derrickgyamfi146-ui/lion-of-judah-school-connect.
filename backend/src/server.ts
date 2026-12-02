@@ -452,7 +452,7 @@ async function route(
         throw new ApiError(403, "RESULT_UPDATE_DENIED", "Only school administrators and assigned teachers can update draft results.");
       }
       const updated = await db.query(
-        \`UPDATE public.student_results
+        `UPDATE public.student_results
             SET assessment_name = $3, score = $4, maximum_score = $5,
                 teacher_comment = $6, result_status = $7,
                 published_at = CASE WHEN $7 = 'published' THEN COALESCE(published_at, now()) ELSE NULL END
@@ -460,7 +460,7 @@ async function route(
           RETURNING id::text AS id, assessment_name AS "assessmentName",
                     score::text AS score, maximum_score::text AS "maximumScore",
                     teacher_comment AS "teacherComment", result_status AS status,
-                    published_at AS "publishedAt"\`,
+                    published_at AS "publishedAt"`,
         [schoolId, resultId, assessmentName, score, maximumScore, teacherComment, resultStatus],
       );
       if (!updated.rows[0]) {
