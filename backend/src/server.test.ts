@@ -1159,14 +1159,14 @@ test("teacher directory is limited to school administrators and active teachers"
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const api = await startApi({
     query: async (sql) => {
-      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
-      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
       if (sql.includes("FROM public.school_memberships sm")) {
         directoryQuery = true;
         assert.match(sql, /sm\.role = 'teacher'/);
         assert.match(sql, /sp\.employment_status = 'active'/);
         return { rows: [{ id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" }] };
       }
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
       return { rows: [] };
     },
   });
