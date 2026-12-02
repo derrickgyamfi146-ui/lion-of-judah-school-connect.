@@ -143,7 +143,7 @@ The repository now includes a Node.js 22 / TypeScript API service in `backend/sr
 - Health and database-readiness endpoints.
 - Automated API route tests and strict TypeScript checking in GitHub Actions.
 
-The API does not yet support write/sync endpoints, and no identity provider or production database/host has been selected. Account subjects must be provisioned from a school-approved identity provider before sign-in can work. The production database login must be granted membership in `school_app_api`, must not own protected tables, and must not have superuser or `BYPASSRLS` privileges. The API has not been independently security-reviewed or deployed.
+Attendance write/sync is now implemented; other school modules still need their API endpoints. No identity provider or production database/host has been selected. Account subjects must be provisioned from a school-approved identity provider before sign-in can work. The production database login must be granted membership in `school_app_api`, must not own protected tables, and must not have superuser or `BYPASSRLS` privileges. The API has not been independently security-reviewed or deployed.
 
 
 ## 10. Attendance storage and offline sync
