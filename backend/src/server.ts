@@ -286,13 +286,28 @@ async function route(
       if (!["school_admin", "teacher", "guardian", "staff"].includes(role)) {
         throw new ApiError(403, "ANNOUNCEMENT_ACCESS_DENIED", "You do not have permission to view announcements.");
       }
-      const values: unknown[] = [schoolId];
-      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const values: unknown[] = [schoolId, userId, role];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $4") : "";
       const result = await db.query(
         `SELECT id::text AS id, class_id::text AS "classId", title, body,
                 published_at AS "publishedAt"
            FROM public.school_announcements
-          WHERE school_id = $1${classFilter}
+          WHERE school_id = $1
+            AND (
+              $3 <> 'guardian'
+              OR class_id IS NULL
+              OR EXISTS (
+                SELECT 1
+                  FROM public.guardian_student_links gsl
+                  JOIN public.students st
+                    ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+                 WHERE gsl.school_id = $1
+                   AND gsl.guardian_user_id = $2
+                   AND gsl.verification_status = 'verified'
+                   AND st.student_status = 'active'
+                   AND st.class_id = public.school_announcements.class_id
+              )
+            )${classFilter}
           ORDER BY published_at DESC, id DESC
           LIMIT 100`,
         values,
@@ -344,14 +359,28 @@ async function route(
       if (!["school_admin", "teacher", "guardian"].includes(role)) {
         throw new ApiError(403, "HOMEWORK_ACCESS_DENIED", "You do not have permission to view homework.");
       }
-      const values: unknown[] = [schoolId];
-      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const values: unknown[] = [schoolId, userId, role];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $4") : "";
       const result = await db.query(
         `SELECT id::text AS id, class_id::text AS "classId", title,
                 instructions, due_date::text AS "dueDate",
                 published_at AS "publishedAt"
            FROM public.class_homework
-          WHERE school_id = $1${classFilter}
+          WHERE school_id = $1
+            AND (
+              $3 <> 'guardian'
+              OR EXISTS (
+                SELECT 1
+                  FROM public.guardian_student_links gsl
+                  JOIN public.students st
+                    ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+                 WHERE gsl.school_id = $1
+                   AND gsl.guardian_user_id = $2
+                   AND gsl.verification_status = 'verified'
+                   AND st.student_status = 'active'
+                   AND st.class_id = public.class_homework.class_id
+              )
+            )${classFilter}
           ORDER BY published_at DESC, id DESC
           LIMIT 100`,
         values,
