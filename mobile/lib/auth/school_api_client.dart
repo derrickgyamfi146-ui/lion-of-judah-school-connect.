@@ -7,6 +7,18 @@ import '../data/school_cache_repository.dart';
 
 typedef SchoolAccessTokenProvider = Future<String> Function();
 
+class GuardianLinkedChild {
+  const GuardianLinkedChild({
+    required this.studentId,
+    required this.studentName,
+    required this.admissionNumber,
+  });
+
+  final String studentId;
+  final String studentName;
+  final String admissionNumber;
+}
+
 class SchoolApiException implements Exception {
   const SchoolApiException(this.code, this.message, {this.statusCode});
 
@@ -175,6 +187,36 @@ class SchoolApiClient {
       throw const SchoolApiException(
         'invalid_students_response',
         'The student list contained an invalid record.',
+      );
+    }
+  }
+
+  /// Returns only school-verified child links for the authenticated guardian.
+  Future<List<GuardianLinkedChild>> fetchGuardianChildren(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/children',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_children_response',
+        'The linked-child list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return GuardianLinkedChild(
+          studentId: item['studentId'] as String,
+          studentName: item['studentName'] as String,
+          admissionNumber: item['admissionNumber'] as String,
+        );
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_children_response',
+        'The linked-child list contained an invalid record.',
       );
     }
   }
