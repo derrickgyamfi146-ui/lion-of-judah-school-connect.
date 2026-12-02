@@ -59,7 +59,7 @@ class _SchoolCommunicationsScreenState
     final classes = await _classes;
     if (!mounted) return;
     if (classes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(this.context).showSnackBar(
         const SnackBar(content: Text('No active classes are available. Refresh the class list first.')),
       );
       return;
@@ -75,7 +75,7 @@ class _SchoolCommunicationsScreenState
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (dialogBuildContext, setDialogState) => AlertDialog(
           title: Text(kind == 'announcement' ? 'Publish announcement' : 'Publish homework'),
           content: SingleChildScrollView(
             child: Column(
