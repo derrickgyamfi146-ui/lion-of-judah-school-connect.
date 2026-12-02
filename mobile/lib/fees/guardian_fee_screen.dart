@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../school/school_communications_screen.dart';
 
 /// Read-only guardian fee view. Every child and invoice is loaded from the
 /// authenticated API; the app does not accept a client-supplied relationship.
@@ -53,7 +54,23 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My children’s school fees')),
+      appBar: AppBar(
+        title: const Text('My children’s school fees'),
+        actions: [
+          IconButton(
+            tooltip: 'Announcements and homework',
+            icon: const Icon(Icons.campaign_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SchoolCommunicationsScreen(
+                  schoolId: widget.schoolId,
+                  api: widget.api,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<GuardianLinkedChild>>(
         future: _children,
         builder: (context, snapshot) {
