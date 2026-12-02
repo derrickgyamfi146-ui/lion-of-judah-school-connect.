@@ -239,7 +239,7 @@ components:
         classId:
           type: string
           format: uuid
-          nullable: true
+          type: [string, 'null']
         studentStatus:
           type: string
           enum: [active, transferred, graduated, withdrawn]
@@ -252,8 +252,7 @@ components:
           items:
             $ref: '#/components/schemas/Student'
         nextCursor:
-          type: string
-          nullable: true
+          type: [string, 'null']
     AttendanceOperation:
       type: object
       required: [operationId, classId, studentId, attendanceDate, status, deviceRecordedAt]
