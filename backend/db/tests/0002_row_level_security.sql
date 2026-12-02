@@ -1,4 +1,4 @@
--- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0004.
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0005.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -18,6 +18,8 @@ INSERT INTO school_memberships(school_id,user_id,role) VALUES
 INSERT INTO academic_years(id,school_id,name,start_date,end_date) VALUES
  ('10000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000001','RLS Year A','2026-09-01','2027-07-31'),
  ('20000000-0000-4000-8000-000000000032','20000000-0000-4000-8000-000000000002','RLS Year B','2026-09-01','2027-07-31');
+INSERT INTO terms(id,school_id,academic_year_id,name,start_date,end_date) VALUES
+ ('10000000-0000-4000-8000-000000000033','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000031','RLS Term A','2026-09-01','2026-12-31');
 INSERT INTO school_classes(id,school_id,academic_year_id,name) VALUES
  ('10000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000031','RLS Class A'),
  ('20000000-0000-4000-8000-000000000042','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000032','RLS Class B'),
@@ -92,6 +94,31 @@ BEGIN
   END IF;
 END $identity_lookup$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
+INSERT INTO public.fee_invoices(
+ id,school_id,student_id,academic_year_id,term_id,invoice_number,
+ description,amount_due_pesewas,created_by
+) VALUES (
+ '10000000-0000-4000-8000-000000000091',
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000051',
+ '10000000-0000-4000-8000-000000000031',
+ '10000000-0000-4000-8000-000000000033',
+ 'RLS-INV-001','Term fees',125000,
+ '10000000-0000-4000-8000-000000000011'
+);
+INSERT INTO public.fee_payments(
+ id,school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
+ receipt_number,received_by,operation_id,received_at_device
+) VALUES (
+ '10000000-0000-4000-8000-000000000092',
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000091',
+ '10000000-0000-4000-8000-000000000051',
+ 50000,'cash','RLS-REC-001',
+ '10000000-0000-4000-8000-000000000011',
+ '10000000-0000-4000-8000-000000000093',now()
+);
+
 INSERT INTO public.attendance_records(
  school_id,student_id,class_id,attendance_date,status,reason,
  recorded_by,recorded_by_role,operation_id,device_recorded_at
@@ -130,6 +157,9 @@ BEGIN
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'School A admin should see its attendance record';
   END IF;
+  IF (SELECT count(*) FROM public.fee_invoices) <> 1 OR (SELECT count(*) FROM public.fee_payments) <> 1 THEN
+    RAISE EXCEPTION 'School A admin should see its invoice and payment';
+  END IF;
   IF (
     SELECT count(*) FROM public.student_class_enrollments
     WHERE school_id = '10000000-0000-4000-8000-000000000001'
@@ -165,6 +195,23 @@ BEGIN
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see attendance for their verified child';
   END IF;
+  IF (SELECT count(*) FROM public.fee_invoices) <> 1 OR (SELECT count(*) FROM public.fee_payments) <> 1 THEN
+    RAISE EXCEPTION 'Guardian should see fees and payments for their verified child';
+  END IF;
+  BEGIN
+    INSERT INTO public.fee_payments(
+      school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
+      receipt_number,received_by,operation_id,received_at_device
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000091',
+      '10000000-0000-4000-8000-000000000051',100,'cash','GUARDIAN-REC',
+      '10000000-0000-4000-8000-000000000012',
+      '10000000-0000-4000-8000-000000000094',now()
+    );
+    RAISE EXCEPTION 'Guardian must not record fee payments';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   BEGIN
     INSERT INTO public.attendance_records(
       school_id,student_id,class_id,attendance_date,status,recorded_by,
@@ -249,6 +296,9 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'Teacher should only see attendance in assigned classes';
+  END IF;
+  IF (SELECT count(*) FROM public.fee_invoices) <> 0 OR (SELECT count(*) FROM public.fee_payments) <> 0 THEN
+    RAISE EXCEPTION 'Teacher must not see financial records';
   END IF;
 END $teacher_scope$;
 
