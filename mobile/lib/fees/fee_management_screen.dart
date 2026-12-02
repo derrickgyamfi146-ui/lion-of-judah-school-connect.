@@ -33,6 +33,9 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
     setState(() => _refreshing = true);
     try {
       final summary = await coordinator.syncPending(schoolId: widget.schoolId, actorUserId: widget.actorUserId);
+      if (summary.synced > 0 && widget.invoiceRefresher != null) {
+        try { await widget.invoiceRefresher!.refreshCurrentSchool(); } catch (_) { /* Confirmed receipts remain valid; cached balances can refresh later. */ }
+      }
       if (!mounted) return;
       setState(_load);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Payment sync: ' + summary.synced.toString() + ' confirmed, ' + summary.conflicted.toString() + ' need review, ' + summary.failed.toString() + ' not accepted.')));
