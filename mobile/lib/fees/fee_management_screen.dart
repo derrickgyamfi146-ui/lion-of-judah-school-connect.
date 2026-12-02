@@ -2,13 +2,15 @@
 import 'package:flutter/material.dart';
 import '../data/fee_repository.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
+import '../data/fee_payment_sync_coordinator.dart';
 
 class FeeManagementScreen extends StatefulWidget {
-  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository, this.invoiceRefresher});
+  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository, this.invoiceRefresher, this.paymentSyncCoordinator});
   final String schoolId;
   final String actorUserId;
   final FeeRepository repository;
   final AuthenticatedFeeInvoiceRefresher? invoiceRefresher;
+  final FeePaymentSyncCoordinator? paymentSyncCoordinator;
   @override
   State<FeeManagementScreen> createState() => _FeeManagementScreenState();
 }
@@ -25,6 +27,22 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
   }
   String _money(int p) => 'GH₵ ' + (p / 100).toStringAsFixed(2);
 
+  Future<void> _syncPayments() async {
+    final coordinator = widget.paymentSyncCoordinator;
+    if (coordinator == null) return;
+    setState(() => _refreshing = true);
+    try {
+      final summary = await coordinator.syncPending(schoolId: widget.schoolId, actorUserId: widget.actorUserId);
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Payment sync: ' + summary.synced.toString() + ' confirmed, ' + summary.conflicted.toString() + ' need review, ' + summary.failed.toString() + ' not accepted.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment sync could not finish. Pending entries remain saved on this device.')));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
   Future<void> _refreshInvoices() async {
     final refresher = widget.invoiceRefresher;
     if (refresher == null) {
@@ -102,7 +120,7 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('School fees'), actions: [IconButton(tooltip: 'Refresh invoices', onPressed: _refreshing ? null : _refreshInvoices, icon: _refreshing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh))]),
+    appBar: AppBar(title: const Text('School fees'), actions: [if (widget.paymentSyncCoordinator != null) IconButton(tooltip: 'Synchronize pending payments', onPressed: _refreshing ? null : _syncPayments, icon: const Icon(Icons.sync)), IconButton(tooltip: 'Refresh invoices', onPressed: _refreshing ? null : _refreshInvoices, icon: _refreshing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh))]),
     body: FutureBuilder<List<CachedFeeInvoice>>(future: invoices, builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
       if (snapshot.hasError) return const Center(child: Text('Could not load saved fee invoices.'));
