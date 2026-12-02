@@ -1,0 +1,212 @@
+import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { AuthenticationError } from "./auth.js";
+import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
+
+interface Authenticator {
+  authenticate(headers: IncomingMessage["headers"]): Promise<string>;
+}
+
+interface ApiDependencies {
+  authenticator: Authenticator;
+  database: UserDatabase;
+  readiness?: () => Promise<boolean>;
+}
+
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function send(
+  response: ServerResponse,
+  status: number,
+  body: Record<string, unknown>,
+  requestId: string,
+): void {
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-request-id": requestId,
+  });
+  response.end(JSON.stringify({ ...body, requestId }));
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function assertSchoolMembership(
+  db: Queryable,
+  userId: string,
+  schoolId: string,
+): Promise<void> {
+  const membership = await db.query(
+    "SELECT 1 FROM public.school_memberships WHERE school_id = $1 AND user_id = $2 AND status = 'active'",
+    [schoolId, userId],
+  );
+  const school = await db.query(
+    "SELECT 1 FROM public.schools WHERE id = $1 AND status = 'active'",
+    [schoolId],
+  );
+  if (membership.rows.length === 0 || school.rows.length === 0) {
+    throw new ApiError(403, "SCHOOL_ACCESS_DENIED", "You do not have active access to this school.");
+  }
+}
+
+async function route(
+  method: string,
+  url: URL,
+  identitySubject: string,
+  database: UserDatabase,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (method === "GET" && url.pathname === "/v1/me") {
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const result = await db.query(
+        `SELECT ua.id::text AS "accountId",
+                ua.display_name AS "displayName",
+                COALESCE(
+                  json_agg(
+                    json_build_object(
+                      'schoolId', s.id::text,
+                      'schoolName', s.name,
+                      'role', sm.role,
+                      'status', sm.status
+                    ) ORDER BY s.name
+                  ) FILTER (WHERE s.id IS NOT NULL),
+                  '[]'::json
+                ) AS memberships
+           FROM public.user_accounts ua
+           LEFT JOIN public.school_memberships sm
+             ON sm.user_id = ua.id AND sm.status = 'active'
+           LEFT JOIN public.schools s ON s.id = sm.school_id
+          WHERE ua.id = $1
+          GROUP BY ua.id, ua.display_name`,
+        [userId],
+      );
+      if (!result.rows[0]) throw new ApiError(401, "ACCOUNT_NOT_FOUND", "The account is not available.");
+      return result.rows[0];
+    });
+    return { status: 200, body };
+  }
+
+  const classMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/classes$/);
+  if (method === "GET" && classMatch) {
+    const schoolId = classMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      await assertSchoolMembership(db, userId, schoolId);
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                name, stream_name AS "streamName", is_active AS "isActive"
+           FROM public.school_classes
+          WHERE school_id = $1 AND is_active = true
+          ORDER BY name, stream_name, id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const studentMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/students$/);
+  if (method === "GET" && studentMatch) {
+    const schoolId = studentMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const classId = url.searchParams.get("classId");
+    const cursor = url.searchParams.get("cursor");
+    if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    if (cursor && !isUuid(cursor)) throw new ApiError(400, "INVALID_CURSOR", "The page cursor is invalid.");
+    const requestedLimit = Number(url.searchParams.get("limit") ?? "50");
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 100) {
+      throw new ApiError(400, "INVALID_LIMIT", "The page limit must be between 1 and 100.");
+    }
+
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      await assertSchoolMembership(db, userId, schoolId);
+      const values: unknown[] = [schoolId];
+      const filters = ["school_id = $1"];
+      if (classId) {
+        values.push(classId);
+        filters.push(`class_id = $${values.length}`);
+      }
+      if (cursor) {
+        values.push(cursor);
+        filters.push(`id > $${values.length}::uuid`);
+      }
+      values.push(requestedLimit + 1);
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                admission_number AS "admissionNumber",
+                display_name AS "displayName",
+                class_id::text AS "classId",
+                student_status AS "studentStatus"
+           FROM public.students
+          WHERE ${filters.join(" AND ")}
+          ORDER BY id
+          LIMIT $${values.length}`,
+        values,
+      );
+      const hasMore = result.rows.length > requestedLimit;
+      const items = result.rows.slice(0, requestedLimit);
+      return {
+        items,
+        nextCursor: hasMore ? String(items[items.length - 1]?.id) : null,
+      };
+    });
+    return { status: 200, body };
+  }
+
+  throw new ApiError(404, "NOT_FOUND", "The requested endpoint does not exist.");
+}
+
+export function createApiServer(dependencies: ApiDependencies): Server {
+  return createServer((request, response) => {
+    void handleRequest(request, response, dependencies);
+  });
+}
+
+async function handleRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  dependencies: ApiDependencies,
+): Promise<void> {
+  const requestId = randomUUID();
+  try {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (request.method === "GET" && url.pathname === "/health") {
+      send(response, 200, { status: "ok" }, requestId);
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/ready") {
+      const ready = await (dependencies.readiness?.() ?? Promise.resolve(true));
+      send(response, ready ? 200 : 503, { status: ready ? "ready" : "not_ready" }, requestId);
+      return;
+    }
+    const identitySubject = await dependencies.authenticator.authenticate(request.headers);
+    const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database);
+    send(response, result.status, result.body, requestId);
+  } catch (error) {
+    if (error instanceof AuthenticationError) {
+      send(response, 401, { code: "UNAUTHORIZED", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof UnknownAccountError) {
+      send(response, 403, { code: "ACCOUNT_NOT_REGISTERED", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof ApiError) {
+      send(response, error.status, { code: error.code, message: error.message }, requestId);
+      return;
+    }
+    send(response, 500, {
+      code: "INTERNAL_ERROR",
+      message: "The request could not be completed. Provide the request ID to the school support team.",
+    }, requestId);
+  }
+}
