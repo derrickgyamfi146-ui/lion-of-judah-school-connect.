@@ -98,7 +98,9 @@ CREATE POLICY student_results_update_scope ON public.student_results
     )
   )
   WITH CHECK (
-    public.has_school_role(school_id, ARRAY['school_admin'])
+    recorded_by = public.request_user_id()
+    AND (
+      public.has_school_role(school_id, ARRAY['school_admin'])
     OR (
       public.is_assigned_teacher(school_id, class_id)
       AND EXISTS (
@@ -109,6 +111,7 @@ CREATE POLICY student_results_update_scope ON public.student_results
           AND ta.subject_id = student_results.subject_id
           AND ta.assignment_status = 'active'
       )
+    )
     )
   );
 
