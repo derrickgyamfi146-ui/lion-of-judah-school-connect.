@@ -73,4 +73,4 @@ test("rejection records an audit event and leaves verification metadata unset", 
   assert.deepEqual(calls[0]!.values, [schoolId, linkId, "rejected", adminId]);
   assert.match(calls[1]!.sql, /guardian_link_rejected/);
 });
-\n// The verification workflow intentionally uses synthetic UUIDs only.
+// The verification workflow intentionally uses synthetic UUIDs only.
