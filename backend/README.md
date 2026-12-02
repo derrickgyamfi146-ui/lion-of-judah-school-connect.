@@ -75,3 +75,8 @@ The fee schema stores amounts as integer pesewas to avoid floating-point currenc
 ## Fee API behavior
 
 The invoice list returns integer pesewa values as decimal strings to avoid JavaScript number precision issues. The outstanding balance is calculated from append-only payment rows. Verified guardians are limited by database row-level security to their linked children; school administrators can view the school's invoices. Only school administrators can issue invoices and record payments. Invoice numbers use a generated UUID suffix so separate devices do not need a shared paid numbering service. Each payment operation uses a UUID, a server-derived receiving user, an append-only idempotency receipt and a deterministic receipt number (`RCPT-` plus the operation UUID). An identical retry returns the original payment ID and receipt number instead of inserting a second payment. The database trigger remains the final authority on the invoice balance. A manually entered MoMo reference is a note only; the API does not verify or move funds.
+
+
+## Guardian relationship verification
+
+Only school administrators can create pending guardian-to-student links and verify or reject them. A pending link grants no access. Verification records the authenticated administrator and server timestamp, and creation/decisions are audited. The guardian and student must already exist as members/records in the same school. No automatic matching by name is used.
