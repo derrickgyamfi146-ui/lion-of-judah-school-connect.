@@ -297,6 +297,35 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
   String _money(Object? value) =>
       'GH₵ ${(_amount(value) / 100).toStringAsFixed(2)}';
 
+  List<Map<String, Object?>> get _selectedAttendance =>
+      _attendance.where((row) => row['studentId'] == _selectedStudentId).toList();
+
+  int _attendanceCount(String status) =>
+      _selectedAttendance.where((row) => row['status'] == status).length;
+
+  Widget _attendanceCountCard(String label, String status, IconData icon) {
+    return SizedBox(
+      width: 142,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(height: 6),
+              Text(
+                '${_attendanceCount(status)}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text(label),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -415,11 +444,24 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                         );
                       }),
                     const SizedBox(height: 20),
+                    const Text('Attendance summary', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    const Text('Counts are based on the attendance records currently available.'),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        _attendanceCountCard('Present', 'present', Icons.check_circle_outline),
+                        _attendanceCountCard('Absent', 'absent', Icons.cancel_outlined),
+                        _attendanceCountCard('Late', 'late', Icons.schedule),
+                        _attendanceCountCard('Excused', 'excused', Icons.info_outline),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     const Text('Attendance history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-                    if (_attendance.where((row) => row['studentId'] == _selectedStudentId).isEmpty)
+                    if (_selectedAttendance.isEmpty)
                       const Text('No attendance records are available for this child yet.')
                     else
-                      ..._attendance.where((row) => row['studentId'] == _selectedStudentId).map((row) => Card(
+                      ..._selectedAttendance.map((row) => Card(
                         child: ListTile(
                           leading: Icon(
                             row['status'] == 'present' ? Icons.check_circle_outline :
