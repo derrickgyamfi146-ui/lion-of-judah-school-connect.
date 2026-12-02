@@ -33,7 +33,7 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0001_core_school_schema.sql` creates schools, accounts, memberships, academic years, terms, classes, subjects, students, staff profiles, teaching assignments, guardian links and audit events.
 - `db/migrations/0002_row_level_security.sql` adds PostgreSQL row-level policies and the trusted API role. It also provides the internal identity-subject resolver used only after JWT verification.
 - `db/migrations/0003_sync_operation_receipts.sql` adds append-only operation receipts for offline sync operations.
-- `db/migrations/0004_attendance_records.sql` adds daily attendance with student/class integrity and role-based row security.
+- `db/migrations/0004_attendance_records.sql` adds dated student-class enrollment history and daily attendance with role-based row security. Historical attendance remains attached to the class the student attended even after promotion.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
