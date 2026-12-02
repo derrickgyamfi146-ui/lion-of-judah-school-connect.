@@ -47,7 +47,7 @@ test("school admin queue is school-scoped and includes only pending requests", a
   await listGuardianLinkRequests(db, schoolId, adminId, true);
   assert.match(sql, /status = 'pending'/);
   assert.doesNotMatch(sql, /guardian_user_id = \$2/);
-  assert.match(sql, /public\\.list_school_guardians/);
+  assert.match(sql, /public\.list_school_guardians/);
   assert.match(sql, /guardianName/);
 });
 
