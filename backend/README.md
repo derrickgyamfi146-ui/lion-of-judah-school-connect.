@@ -34,6 +34,7 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0002_row_level_security.sql` adds PostgreSQL row-level policies and the trusted API role. It also provides the internal identity-subject resolver used only after JWT verification.
 - `db/migrations/0003_sync_operation_receipts.sql` adds append-only operation receipts for offline sync operations.
 - `db/migrations/0004_attendance_records.sql` adds dated student-class enrollment history and daily attendance with role-based row security. Historical attendance remains attached to the class the student attended even after promotion.
+- `db/migrations/0005_fee_records.sql` adds GHS-denominated invoices and append-only manual payment records. School admins manage financial entries; verified guardians can read only their linked children's invoices and payments; teachers cannot see fee records. Amounts are integer pesewas.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
@@ -47,7 +48,8 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - No live identity provider or account invitation/provisioning flow.
 - No production hosting, database, backups or restore procedure.
 - Attendance sync is implemented, but it still needs a production identity provider, deployment, monitoring and real-device offline-to-online integration tests.
-- No fees, results, homework, messaging or staff-management API endpoints yet.
+- Fee invoice/payment database tables and role policies are in place, but fee API endpoints, offline fee capture/sync, balance calculation, receipt generation and payment reconciliation are not implemented yet.
+- No results, homework, messaging or staff-management API endpoints yet.
 - No production rate limiting, monitoring, incident response or independent security review.
 
 Do not load real school/student data until the school approves hosting and identity arrangements, the trusted API is deployed with secrets configured, and a security review and backup/restore test are completed. No paid service is activated by this repository.
@@ -58,3 +60,8 @@ Do not load real school/student data until the school approves hosting and ident
 The API JWT verifier accepts only RS256 or ES256 signatures and requires signed `exp`, `iat`, and `sub` claims, alongside the configured exact issuer and audience. Access tokens are rejected when their issued-at time is more than 15 minutes old. Tokens with an empty, whitespace-only, or overlong subject are rejected. The configured JWKS and issuer URLs must use HTTPS.
 
 Important: validating a signed JWT locally does not by itself provide immediate per-device revocation. A provider may revoke its refresh session while an already-issued access JWT remains usable until expiry. Production must therefore use short-lived access tokens and a provider/API revocation strategy appropriate to the chosen identity service (for example, introspection or a server-side session/denylist check where supported). Do not claim immediate logout or lost-device revocation until that check is implemented and tested. The current API has no login, refresh-token rotation, logout-revocation or session-management endpoint.
+
+
+## Fee-record safety notes
+
+The fee schema stores amounts as integer pesewas to avoid floating-point currency errors and currently supports GHS only. Payment records are append-only for the API role; corrections should use a reviewed reversal/refund workflow rather than editing or deleting a receipt. The database currently enforces tenant, student, invoice, term/year and role boundaries, but the future payment API must also lock the invoice and calculate its outstanding balance inside one database transaction before accepting a payment. It must reject overpayments and duplicate operation IDs, generate receipt numbers safely, and record audit events. The current schema is for manual cash/bank/MoMo reference entry only: it does not connect to or move money through a payment gateway.
