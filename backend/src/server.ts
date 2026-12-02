@@ -706,6 +706,76 @@ async function route(
     return { status: 200, body };
   }
 
+  const academicYearsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
+  if (method === "GET" && academicYearsMatch) {
+    const schoolId = academicYearsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      await assertSchoolMembership(db, userId, schoolId);
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                name, start_date::text AS "startDate",
+                end_date::text AS "endDate", status
+           FROM public.academic_years
+          WHERE school_id = $1
+          ORDER BY start_date DESC, id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const termsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/terms$/);
+  if (method === "GET" && termsMatch) {
+    const schoolId = termsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const academicYearId = url.searchParams.get("academicYearId");
+    if (academicYearId && !isUuid(academicYearId)) {
+      throw new ApiError(400, "INVALID_ACADEMIC_YEAR_ID", "The academic year ID is invalid.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      await assertSchoolMembership(db, userId, schoolId);
+      const values: unknown[] = [schoolId];
+      const yearFilter = academicYearId ? " AND academic_year_id = $2" : "";
+      if (academicYearId) values.push(academicYearId);
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                academic_year_id::text AS "academicYearId",
+                name, start_date::text AS "startDate",
+                end_date::text AS "endDate"
+           FROM public.terms
+          WHERE school_id = $1${yearFilter}
+          ORDER BY start_date, id`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const subjectsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/subjects$/);
+  if (method === "GET" && subjectsMatch) {
+    const schoolId = subjectsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "SUBJECT_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the subject list.");
+      }
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                name, code, is_active AS "isActive"
+           FROM public.subjects
+          WHERE school_id = $1 AND is_active = true
+          ORDER BY name, code, id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const classMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/classes$/);
   if (method === "GET" && classMatch) {
     const schoolId = classMatch[1]!;
