@@ -711,6 +711,53 @@ test("assigned teacher can enter a draft result for database assignment checks",
   assert.match(insertSql, /ON CONFLICT \(school_id, operation_id\) DO NOTHING/);
 });
 
+test("assigned staff can update only an existing draft and may publish it", async () => {
+  let updateSql = "";
+  let updateValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("UPDATE public.student_results")) {
+        updateSql = sql;
+        updateValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "published" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const resultId = "20000000-0000-4000-8000-000000000071";
+  const response = await fetch(\`\${api.url}/v1/schools/\${schoolId}/results/\${resultId}\`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ assessmentName: "Mid-term", score: 19, maximumScore: 20, teacherComment: "Excellent", status: "published" }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(updateSql, /result_status = 'draft'/);
+  assert.match(updateSql, /published_at = CASE WHEN \\$7 = 'published'/);
+  assert.deepEqual(updateValues, [schoolId, resultId, "Mid-term", 19, 20, "Excellent", "published"]);
+});
+
+test("invalid draft result update is rejected before database write", async () => {
+  let updated = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("UPDATE public.student_results")) updated = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(\`\${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/20000000-0000-4000-8000-000000000071\`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ assessmentName: "Bad score", score: 21, maximumScore: 20, status: "published" }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(updated, false);
+});
+
 test("guardian cannot enter student results", async () => {
   let attemptedInsert = false;
   const api = await startApi({
