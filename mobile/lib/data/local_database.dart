@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
 
   Database? _database;
 
@@ -150,6 +150,7 @@ class LocalDatabase {
         payment_method TEXT NOT NULL CHECK(payment_method IN ('cash', 'bank_transfer', 'mobile_money_manual', 'cheque', 'other')),
         reference_note TEXT,
         operation_id TEXT NOT NULL UNIQUE,
+        receipt_number TEXT,
         received_at_device TEXT NOT NULL,
         sync_state TEXT NOT NULL DEFAULT 'pending'
           CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
@@ -278,6 +279,15 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '6'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 7 && newVersion >= 7) {
+      await db.execute('ALTER TABLE fee_payment_drafts ADD COLUMN receipt_number TEXT');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '7'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
