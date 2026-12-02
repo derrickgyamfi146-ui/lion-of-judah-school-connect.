@@ -16,7 +16,10 @@ export interface UserDatabase {
 
 export function createUserDatabase(pool: Pool): UserDatabase {
   return {
-    async withUser<T>(identitySubject, work) {
+    async withUser<T>(
+      identitySubject: string,
+      work: (db: Queryable, userId: string) => Promise<T>,
+    ): Promise<T> {
       const client: PoolClient = await pool.connect();
       try {
         await client.query("BEGIN");
