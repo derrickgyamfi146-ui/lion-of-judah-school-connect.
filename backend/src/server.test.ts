@@ -618,3 +618,52 @@ test("homework publishing rejects impossible due dates before database access", 
   assert.equal(response.status, 400);
   assert.equal(queried, false);
 });
+
+
+test("guardian must select a child before requesting published results", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      throw new Error("Results query must not run without a selected child.");
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + (new URL(api.url).port) +
+      "/v1/schools/10000000-0000-4000-8000-000000000001/results",
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 400);
+  const body = await response.json() as { code: string };
+  assert.equal(body.code, "STUDENT_ID_REQUIRED");
+});
+
+test("guardian results query is scoped to selected child and optional term", async () => {
+  let capturedSql = "";
+  let capturedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.student_results")) {
+        capturedSql = sql;
+        capturedValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "published" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const studentId = "20000000-0000-4000-8000-000000000051";
+  const termId = "30000000-0000-4000-8000-000000000041";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/results?studentId=${studentId}&termId=${termId}`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ status: string }> };
+  assert.equal(body.items[0]?.status, "published");
+  assert.match(capturedSql, /r.student_id = \\$2/);
+  assert.match(capturedSql, /r.term_id = \\$3/);
+  assert.deepEqual(capturedValues, [schoolId, studentId, termId]);
+});
