@@ -410,6 +410,56 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/students:
+    post:
+      tags: [Students]
+      summary: Register a student (school administrators only)
+      operationId: createSchoolStudent
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [admissionNumber, displayName]
+              properties:
+                admissionNumber:
+                  type: string
+                  minLength: 1
+                  maxLength: 40
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                classId:
+                  type: string
+                  format: uuid
+                  nullable: true
+      responses:
+        '201':
+          description: Student record created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, schoolId, admissionNumber, displayName, studentStatus]
+                properties:
+                  id: { type: string, format: uuid }
+                  schoolId: { type: string, format: uuid }
+                  admissionNumber: { type: string }
+                  displayName: { type: string }
+                  classId: { type: string, format: uuid, nullable: true }
+                  studentStatus: { type: string, enum: [active, transferred, graduated, withdrawn] }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Admission number already exists or class is not available in this school
+    get:
     get:
       tags: [Students]
       summary: List students visible to the current user
