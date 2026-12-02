@@ -1,11 +1,10 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../data/guardian_data_cache_repository.dart';
 import '../school/school_communications_screen.dart';
 
-/// Read-only guardian fee view. Every child and invoice is loaded from the
-/// authenticated API; the app does not accept a client-supplied relationship.
+/// Guardian-only, read-only fee view. Cached records are partitioned by account.
 class GuardianFeeScreen extends StatefulWidget {
   const GuardianFeeScreen({
     super.key,
@@ -23,25 +22,150 @@ class GuardianFeeScreen extends StatefulWidget {
 }
 
 class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
-  late Future<List<GuardianLinkedChild>> _children;
-  Future<List<Map<String, Object?>>>? _invoices;
+  final GuardianDataCacheRepository _cache = GuardianDataCacheRepository();
+  List<GuardianLinkedChild> _children = const [];
+  List<Map<String, Object?>> _invoices = const [];
   String? _selectedStudentId;
+  bool _loadingChildren = true;
+  bool _loadingInvoices = false;
+  bool _offlineChildren = false;
+  bool _offlineInvoices = false;
 
   @override
   void initState() {
     super.initState();
-    _children = widget.api.fetchGuardianChildren(widget.schoolId);
+    _load();
   }
 
-  void _selectChild(String? studentId) {
-    if (studentId == null) return;
+  Future<void> _load() async {
+    try {
+      final cached = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'children',
+      );
+      if (!mounted) return;
+      if (cached.isNotEmpty) {
+        setState(() {
+          _children = _parseChildren(cached);
+          _offlineChildren = true;
+          _loadingChildren = false;
+        });
+        if (_children.isNotEmpty) {
+          await _selectChild(_selectedStudentId ?? _children.first.studentId,
+              refreshOnline: false);
+        }
+      }
+    } catch (_) {
+      // A damaged cache is treated as empty; the authenticated API is retried.
+    }
+
+    try {
+      final fresh = await widget.api.fetchGuardianChildren(widget.schoolId);
+      final rows = fresh.map((child) => <String, Object?>{
+        'studentId': child.studentId,
+        'studentName': child.studentName,
+        'admissionNumber': child.admissionNumber,
+      }).toList(growable: false);
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'children',
+        items: rows,
+      );
+      if (!mounted) return;
+      final previous = _selectedStudentId;
+      setState(() {
+        _children = fresh;
+        _offlineChildren = false;
+        _loadingChildren = false;
+        if (!fresh.any((child) => child.studentId == previous)) {
+          _selectedStudentId = fresh.isEmpty ? null : fresh.first.studentId;
+          _invoices = const [];
+        }
+      });
+      if (_selectedStudentId != null) {
+        await _selectChild(_selectedStudentId!, refreshOnline: true);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingChildren = false);
+      if (_children.isNotEmpty && _selectedStudentId != null) {
+        // Previously verified child links are displayed as last-known data.
+        return;
+      }
+    }
+  }
+
+  List<GuardianLinkedChild> _parseChildren(List<Map<String, Object?>> rows) {
+    try {
+      return rows.map((row) => GuardianLinkedChild(
+        studentId: row['studentId'] as String,
+        studentName: row['studentName'] as String,
+        admissionNumber: row['admissionNumber'] as String,
+      )).toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _selectChild(String studentId, {bool refreshOnline = true}) async {
+    if (!_children.any((child) => child.studentId == studentId)) return;
     setState(() {
       _selectedStudentId = studentId;
-      _invoices = widget.api.fetchFeeInvoices(
+      _loadingInvoices = true;
+      _offlineInvoices = false;
+    });
+
+    final cacheKey = 'invoices:$studentId';
+    final cached = await _cache.load(
+      userId: widget.userId,
+      schoolId: widget.schoolId,
+      resource: 'invoices',
+    );
+    if (!mounted || _selectedStudentId != studentId) return;
+    try {
+      final childRows = cached.where((row) => row['studentId'] == studentId)
+          .map((row) => Map<String, Object?>.from(row)
+            ..remove('studentId'))
+          .toList(growable: false);
+      setState(() {
+        _invoices = childRows;
+        _offlineInvoices = childRows.isNotEmpty;
+        _loadingInvoices = false;
+      });
+    } catch (_) {
+      // Invalid cached data is ignored.
+    }
+
+    if (!refreshOnline) return;
+    try {
+      final fresh = await widget.api.fetchFeeInvoices(
         widget.schoolId,
         studentId: studentId,
       );
-    });
+      final combined = cached.where((row) => row['studentId'] != studentId).toList()
+        ..addAll(fresh.map((invoice) => <String, Object?>{
+          ...invoice,
+          'studentId': studentId,
+        }));
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'invoices',
+        items: combined,
+      );
+      if (!mounted || _selectedStudentId != studentId) return;
+      setState(() {
+        _invoices = fresh;
+        _offlineInvoices = false;
+        _loadingInvoices = false;
+      });
+    } catch (_) {
+      if (mounted && _selectedStudentId == studentId) {
+        setState(() => _loadingInvoices = false);
+      }
+    }
   }
 
   int _amount(Object? value) {
@@ -51,7 +175,8 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
     return 0;
   }
 
-  String _money(Object? value) => 'GH₵ ' + (_amount(value) / 100).toStringAsFixed(2);
+  String _money(Object? value) =>
+      'GH₵ ${(_amount(value) / 100).toStringAsFixed(2)}';
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +184,11 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
       appBar: AppBar(
         title: const Text('My children’s school fees'),
         actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+          ),
           IconButton(
             tooltip: 'Announcements and homework',
             icon: const Icon(Icons.campaign_outlined),
@@ -74,75 +204,50 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<List<GuardianLinkedChild>>(
-        future: _children,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Could not load verified child links. Please contact the school if a child is missing.'),
-              ),
-            );
-          }
-          final children = snapshot.data ?? const <GuardianLinkedChild>[];
-          if (children.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No verified children are linked to this account yet. Ask the school office to verify the parent-child link.'),
-              ),
-            );
-          }
-          final selected = children.any((child) => child.studentId == _selectedStudentId)
-              ? _selectedStudentId
-              : children.first.studentId;
-          if (_selectedStudentId == null && _invoices == null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && _selectedStudentId == null) _selectChild(selected);
-            });
-          }
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text('Choose your child', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: selected,
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-                items: children.map((child) => DropdownMenuItem(
-                  value: child.studentId,
-                  child: Text('${child.studentName} • ${child.admissionNumber}'),
-                )).toList(),
-                onChanged: _selectChild,
-              ),
-              const SizedBox(height: 20),
-              const Text('Fee invoices', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-              if (_invoices == null)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
+      body: _loadingChildren && _children.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : _children.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No verified children are linked to this account yet. Connect to the internet or ask the school office to verify the parent-child link.'),
+                  ),
                 )
-              else
-                FutureBuilder<List<Map<String, Object?>>>(
-                  future: _invoices,
-                  builder: (context, invoiceSnapshot) {
-                    if (invoiceSnapshot.connectionState == ConnectionState.waiting) {
-                      return const Padding(
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (_offlineChildren || _offlineInvoices)
+                      const Card(
+                        child: ListTile(
+                          leading: Icon(Icons.cloud_off_outlined),
+                          title: Text('Showing saved information'),
+                          subtitle: Text('This may be out of date. Connect to refresh verified links and balances.'),
+                        ),
+                      ),
+                    const Text('Choose your child', style: TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: _selectedStudentId ?? _children.first.studentId,
+                      decoration: const InputDecoration(border: OutlineInputBorder()),
+                      items: _children.map((child) => DropdownMenuItem(
+                        value: child.studentId,
+                        child: Text('${child.studentName} • ${child.admissionNumber}'),
+                      )).toList(),
+                      onChanged: (value) {
+                        if (value != null) _selectChild(value);
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    const Text('Fee invoices', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    if (_loadingInvoices && _invoices.isEmpty)
+                      const Padding(
                         padding: EdgeInsets.all(16),
                         child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    if (invoiceSnapshot.hasError) {
-                      return const Text('Could not load fee invoices. Check your connection and try again.');
-                    }
-                    final invoices = invoiceSnapshot.data ?? const <Map<String, Object?>>[];
-                    if (invoices.isEmpty) return const Text('There are no issued fee invoices for this child.');
-                    return Column(
-                      children: invoices.map((invoice) => Card(
+                      )
+                    else if (_invoices.isEmpty)
+                      const Text('There are no issued fee invoices available for this child.')
+                    else
+                      ..._invoices.map((invoice) => Card(
                         child: ListTile(
                           title: Text(invoice['invoiceNumber'] as String? ?? 'Fee invoice'),
                           subtitle: Text(
@@ -153,16 +258,11 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                           ),
                           isThreeLine: true,
                         ),
-                      )).toList(),
-                    );
-                  },
+                      )),
+                    const SizedBox(height: 12),
+                    const Text('This is a read-only view. Contact the school office for payment and receipt confirmation.'),
+                  ],
                 ),
-              const SizedBox(height: 12),
-              const Text('This is a read-only view. Contact the school office for payment and receipt confirmation.'),
-            ],
-          );
-        },
-      ),
     );
   }
 }
