@@ -69,9 +69,14 @@ test("account endpoint returns only the authenticated account context", async ()
   const api = await startApi({
     query: async () => ({
       rows: [{
-        accountId: "10000000-0000-4000-8000-000000000001",
-        displayName: "Synthetic Test Account",
-        memberships: [],
+        account_context: {
+          user: {
+            id: "10000000-0000-4000-8000-000000000001",
+            display_name: "Synthetic Test Account",
+            account_active: true,
+          },
+          memberships: [],
+        },
       }],
     }),
   });
@@ -79,9 +84,14 @@ test("account endpoint returns only the authenticated account context", async ()
     headers: { authorization: "Bearer valid-test-token" },
   });
   assert.equal(response.status, 200);
-  const body = await response.json() as { accountId: string; displayName: string };
-  assert.equal(body.accountId, "10000000-0000-4000-8000-000000000001");
-  assert.equal(body.displayName, "Synthetic Test Account");
+  const body = await response.json() as {
+    user: { id: string; display_name: string; account_active: boolean };
+    memberships: unknown[];
+  };
+  assert.equal(body.user.id, "10000000-0000-4000-8000-000000000001");
+  assert.equal(body.user.display_name, "Synthetic Test Account");
+  assert.equal(body.user.account_active, true);
+  assert.deepEqual(body.memberships, []);
 });
 
 test("invalid school identifiers are rejected before database access", async () => {
