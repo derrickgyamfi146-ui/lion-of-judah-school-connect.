@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'school/timetable_calendar_preview_screen.dart';
 import 'school/homework_preview_screen.dart';
 import 'school/communication_preview_screen.dart';
+import 'school/results_report_preview_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -175,13 +176,15 @@ class SchoolHomeScreen extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => module.title == 'Timetable' || module.title == 'School calendar'
-                          ? const TimetableCalendarPreviewScreen()
-                          : module.title == 'Homework'
+                      builder: (_) => module.title == 'Results'
+                          ? const ResultsReportPreviewScreen()
+                          : module.title == 'Timetable' || module.title == 'School calendar'
+                              ? const TimetableCalendarPreviewScreen()
+                              : module.title == 'Homework'
                               ? const HomeworkPreviewScreen()
                               : module.title == 'Communication'
                                   ? const CommunicationPreviewScreen()
-                              : ModulePreviewScreen(module: module),
+                                  : ModulePreviewScreen(module: module),
                     ),
                   ),
                 ),
