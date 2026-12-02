@@ -39,6 +39,9 @@ void main() {
       if (request.method == 'GET' && request.url.path.endsWith('/guardians/links')) {
         return http.Response(jsonEncode({'items': []}), 200);
       }
+      if (request.method == 'GET' && request.url.path.endsWith('/guardians/link-requests')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
       if (request.method == 'POST' && request.url.path.endsWith('/guardians/links')) {
         expect(jsonDecode(request.body), {'guardianUserId': guardianId, 'studentId': studentId});
         created = true;
@@ -83,6 +86,9 @@ void main() {
       if (request.url.path.endsWith('/students')) {
         return http.Response(jsonEncode({'items': [], 'nextCursor': null}), 200);
       }
+      if (request.url.path.endsWith('/guardians/link-requests')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
       return http.Response(jsonEncode({'items': [
         {'linkId': linkId, 'guardianUserId': guardianId, 'studentId': studentId, 'status': 'pending'},
       ]}), 200);
@@ -109,6 +115,9 @@ void main() {
       }
       if (request.method == 'GET' && request.url.path.endsWith('/students')) {
         return http.Response(jsonEncode({'items': [], 'nextCursor': null}), 200);
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('/guardians/link-requests')) {
+        return http.Response(jsonEncode({'items': []}), 200);
       }
       if (request.method == 'GET') {
         return http.Response(jsonEncode({'items': [
@@ -154,4 +163,58 @@ void main() {
     expect(find.text('There are no pending guardian requests.'), findsOneWidget);
     api.close();
   });
+
+  testWidgets('school administrator can review a parent-submitted child link', (tester) async {
+    var approved = false;
+    var requestLoads = 0;
+    final api = _api(MockClient((request) async {
+      if (request.url.path.endsWith('/guardians/directory')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.url.path.endsWith('/students')) {
+        return http.Response(jsonEncode({'items': [], 'nextCursor': null}), 200);
+      }
+      if (request.url.path.endsWith('/guardians/links')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.url.path.endsWith('/guardians/link-requests') && request.method == 'GET') {
+        requestLoads++;
+        return http.Response(jsonEncode({'items': approved ? [] : [
+          {
+            'requestId': linkId,
+            'guardianUserId': guardianId,
+            'guardianName': 'Parent One',
+            'admissionNumber': 'LOJ-001',
+            'learnerName': 'Ama Mensah',
+            'status': 'pending',
+          },
+        ]}), 200);
+      }
+      if (request.method == 'PATCH' && request.url.path.endsWith('/guardians/link-requests/$linkId')) {
+        expect(jsonDecode(request.body), {'decision': 'verified'});
+        approved = true;
+        return http.Response(jsonEncode({'requestId': linkId, 'status': 'verified'}), 200);
+      }
+      fail('Unexpected request: ${request.method} ${request.url}');
+    }));
+
+    await tester.pumpWidget(MaterialApp(
+      home: GuardianLinkManagementScreen(schoolId: schoolId, api: api),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Parent One'), findsOneWidget);
+    expect(find.text('Child: Ama Mensah'), findsOneWidget);
+    expect(find.text('Admission number: LOJ-001'), findsOneWidget);
+    await tester.tap(find.text('Approve link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Approve parent request?'), findsOneWidget);
+    expect(approved, isFalse);
+    await tester.tap(find.text('Approve link').last);
+    await tester.pumpAndSettle();
+    expect(approved, isTrue);
+    expect(find.text('Parent-child link approved.'), findsOneWidget);
+    expect(requestLoads, 2);
+    api.close();
+  });
+
 }
