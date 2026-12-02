@@ -41,6 +41,9 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
   Future<void> _signOut() async {
     try {
       await widget.session.signOut();
+    } catch (_) {
+      // The session controller clears local state even if remote revocation
+      // fails. Never leave the protected workspace visible on this device.
     } finally {
       if (mounted) setState(() => _showWorkspace = false);
     }
