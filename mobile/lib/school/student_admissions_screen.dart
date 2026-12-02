@@ -1,0 +1,219 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../auth/school_api_client.dart';
+
+/// School-admin admission form. New records are sent to the trusted API;
+/// this screen does not create local student records or guardian links.
+class StudentAdmissionsScreen extends StatefulWidget {
+  const StudentAdmissionsScreen({
+    super.key,
+    required this.schoolId,
+    required this.api,
+  });
+
+  final String schoolId;
+  final SchoolApiClient api;
+
+  @override
+  State<StudentAdmissionsScreen> createState() => _StudentAdmissionsScreenState();
+}
+
+class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _admissionNumber = TextEditingController();
+  final _displayName = TextEditingController();
+  List<Map<String, Object?>> _classes = [];
+  String? _classId;
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadClasses();
+  }
+
+  @override
+  void dispose() {
+    _admissionNumber.dispose();
+    _displayName.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadClasses() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final classes = await widget.api.fetchSchoolClasses(widget.schoolId);
+      if (!mounted) return;
+      setState(() {
+        _classes = classes
+            .where((item) => item.isActive)
+            .map((item) => <String, Object?>{
+                  'id': item.id,
+                  'name': item.name,
+                  'streamName': item.streamName,
+                })
+            .toList(growable: false);
+        if (_classId != null && !_classes.any((item) => item['id'] == _classId)) {
+          _classId = null;
+        }
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Could not load school classes. Check your connection and retry.';
+      });
+    }
+  }
+
+  Future<void> _register() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await widget.api.createSchoolStudent(
+        schoolId: widget.schoolId,
+        admissionNumber: _admissionNumber.text,
+        displayName: _displayName.text,
+        classId: _classId,
+      );
+      if (!mounted) return;
+      _admissionNumber.clear();
+      _displayName.clear();
+      setState(() => _classId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Student admission saved.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is SchoolApiException
+          ? error.message
+          : 'The student could not be registered. Check the details and try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Student admissions'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh classes',
+            onPressed: _loading || _saving ? null : _loadClasses,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton(onPressed: _loadClasses, child: const Text('Retry')),
+                      ],
+                    ),
+                  ),
+                )
+              : Form(
+                  key: _formKey,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      const Text(
+                        'Register a learner using the admission number issued by the school. '
+                        'The school administrator is responsible for checking the details.',
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _admissionNumber,
+                        textCapitalization: TextCapitalization.characters,
+                        maxLength: 40,
+                        decoration: const InputDecoration(
+                          labelText: 'Admission number',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) => value == null || value.trim().isEmpty
+                            ? 'Enter an admission number.'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _displayName,
+                        textCapitalization: TextCapitalization.words,
+                        maxLength: 160,
+                        decoration: const InputDecoration(
+                          labelText: 'Student full name',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) => value == null || value.trim().isEmpty
+                            ? 'Enter the student name.'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String?>(
+                        initialValue: _classId,
+                        decoration: const InputDecoration(
+                          labelText: 'Class (optional)',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Not assigned yet'),
+                          ),
+                          ..._classes.map((item) {
+                            final id = item['id'] as String;
+                            final name = item['name'] as String? ?? 'Class';
+                            final stream = item['streamName'] as String?;
+                            return DropdownMenuItem<String?>(
+                              value: id,
+                              child: Text(stream == null || stream.isEmpty
+                                  ? name
+                                  : '$name - $stream'),
+                            );
+                          }),
+                        ],
+                        onChanged: _saving ? null : (value) => setState(() => _classId = value),
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _register,
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.person_add_alt_1),
+                        label: Text(_saving ? 'Saving...' : 'Register student'),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Only school administrators can register students. '
+                        'Do not enter real learner information until the school has approved the live service and data-handling arrangements.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+    );
+  }
+}
