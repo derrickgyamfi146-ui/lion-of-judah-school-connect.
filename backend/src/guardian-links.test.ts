@@ -59,4 +59,18 @@ test("missing guardian link is not treated as verified", async () => {
   assert.equal(await decideGuardianLink(db, schoolId, adminId, linkId, "verified"), null);
 });
 
-// The verification workflow intentionally uses synthetic UUIDs only.
+
+test("rejection records an audit event and leaves verification metadata unset", async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const db = { query: async (sql: string, values?: unknown[]) => {
+    calls.push(values === undefined ? { sql } : { sql, values });
+    return { rows: sql.startsWith("UPDATE public.guardian_student_links")
+      ? [{ linkId, guardianUserId: guardianId, studentId, status: "rejected" }] : [] };
+  }};
+  const result = await decideGuardianLink(db, schoolId, adminId, linkId, "rejected");
+  assert.equal(result?.status, "rejected");
+  assert.match(calls[0]!.sql, /verified_by = CASE WHEN/);
+  assert.deepEqual(calls[0]!.values, [schoolId, linkId, "rejected", adminId]);
+  assert.match(calls[1]!.sql, /guardian_link_rejected/);
+});
+\n// The verification workflow intentionally uses synthetic UUIDs only.
