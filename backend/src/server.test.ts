@@ -178,6 +178,50 @@ test("attendance history uses the authenticated school membership", async () => 
   assert.equal(body.items[0]?.status, "present");
 });
 
+test("guardian can request recent attendance for one linked child without a date", async () => {
+  let capturedSql = "";
+  let capturedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.attendance_records")) {
+        capturedSql = sql;
+        capturedValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", studentId: "20000000-0000-4000-8000-000000000051", status: "present" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const studentId = "20000000-0000-4000-8000-000000000051";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/attendance?studentId=${studentId}`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ status: string }> };
+  assert.equal(body.items[0]?.status, "present");
+  assert.match(capturedSql, /student_id = \\$2/);
+  assert.match(capturedSql, /ORDER BY attendance_date DESC, id DESC/);
+  assert.deepEqual(capturedValues, [schoolId, studentId, 201]);
+});
+
+test("non-guardian cannot request unfiltered recent attendance history", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      throw new Error("Attendance query must not run without a date for staff.");
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/attendance`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 400);
+});
+
 test("attendance history returns a bounded page and next cursor", async () => {
   const api = await startApi({
     query: async (sql) => {
