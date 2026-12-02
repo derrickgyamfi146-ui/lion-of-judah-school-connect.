@@ -58,7 +58,7 @@ export async function decideGuardianLink(
             verified_by = CASE WHEN $3 = 'verified' THEN $4::uuid ELSE NULL END,
             verifier_role = CASE WHEN $3 = 'verified' THEN 'school_admin' ELSE NULL END,
             verified_at = CASE WHEN $3 = 'verified' THEN now() ELSE NULL END
-      WHERE school_id = $1 AND id = $2
+      WHERE school_id = $1 AND id = $2 AND verification_status = 'pending'
       RETURNING id::text AS "linkId", guardian_user_id::text AS "guardianUserId",
                 student_id::text AS "studentId", verification_status AS status`,
     [schoolId, linkId, decision, actorUserId],
