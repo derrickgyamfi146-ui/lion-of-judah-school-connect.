@@ -1074,3 +1074,81 @@ test("academic structure creation rejects malformed dates and identifiers before
   assert.equal(invalidSchool.status, 400);
   assert.equal(queried, false);
 });
+
+
+test("only school administrators can create teaching assignments", async () => {
+  let inserted = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("INSERT INTO public.teaching_assignments")) {
+        inserted = true;
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000091" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      staffUserId: "10000000-0000-4000-8000-000000000002",
+      classId: "20000000-0000-4000-8000-000000000041",
+      subjectId: "20000000-0000-4000-8000-000000000061",
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+    }),
+  });
+  assert.equal(response.status, 201);
+  assert.equal(inserted, true);
+});
+
+test("guardians cannot create or list teaching assignments", async () => {
+  let assignmentQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("public.teaching_assignments")) assignmentQuery = true;
+      return { rows: [] };
+    },
+  });
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const created = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      staffUserId: "10000000-0000-4000-8000-000000000002",
+      classId: "20000000-0000-4000-8000-000000000041",
+      subjectId: "20000000-0000-4000-8000-000000000061",
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+    }),
+  });
+  const listed = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, { headers });
+  assert.equal(created.status, 403);
+  assert.equal(listed.status, 403);
+  assert.equal(assignmentQuery, false);
+});
+
+test("teachers can list only their own teaching assignments", async () => {
+  let capturedSql = "";
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.teaching_assignments ta")) {
+        capturedSql = sql;
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  assert.match(capturedSql, /ta\.staff_user_id = \$3/);
+});
