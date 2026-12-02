@@ -32,6 +32,35 @@ paths:
                 $ref: '#/components/schemas/AccountContext'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/schools/{schoolId}/teachers:
+    get:
+      tags: [School]
+      summary: List active teachers for administrator assignment workflows
+      operationId: listSchoolTeachers
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Active teachers with active staff profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName, staffNumber]
+                      properties:
+                        id: { type: string, format: uuid }
+                        displayName: { type: string }
+                        staffNumber: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/teaching-assignments:
     get:
       tags: [School]
