@@ -446,6 +446,40 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/directory:
+    get:
+      tags: [Students]
+      summary: List active guardian accounts in a school
+      operationId: listGuardianDirectory
+      description: School administrators only. Returns only account IDs and display names for active guardian memberships in this school; unrelated account details are not exposed.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: School-scoped guardian directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        displayName:
+                          type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/guardians/links:
     post:
       tags: [Students]
