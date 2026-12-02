@@ -274,6 +274,41 @@ paths:
         '409':
           description: Invoice balance exceeded or operation ID conflict
   /v1/schools/{schoolId}/announcements:
+    post:
+      tags: [Communications]
+      summary: Publish a school-wide or class announcement
+      operationId: publishAnnouncement
+      description: School administrators may publish school-wide notices; administrators and assigned teachers may publish class notices. Creator identity is derived from the authenticated session.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body]
+              properties:
+                classId:
+                  type: [string, 'null']
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 8000
+      responses:
+        '201':
+          description: Announcement published
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     get:
       tags: [Communications]
       summary: List announcements visible to the authenticated school member
@@ -323,6 +358,44 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/homework:
+    post:
+      tags: [Communications]
+      summary: Publish homework to a class
+      operationId: publishClassHomework
+      description: School administrators and assigned teachers may publish homework. Creator identity is derived from the authenticated session.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classId, title, instructions]
+              properties:
+                classId:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 180
+                instructions:
+                  type: string
+                  minLength: 1
+                  maxLength: 8000
+                dueDate:
+                  type: [string, 'null']
+                  format: date
+      responses:
+        '201':
+          description: Homework published
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     get:
       tags: [Communications]
       summary: List class homework visible to the authenticated user
