@@ -1,0 +1,251 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../auth/auth_session_controller.dart';
+import '../attendance/attendance_register_screen.dart';
+import '../attendance/attendance_review_screen.dart';
+import '../data/attendance_repository.dart';
+import '../data/school_cache_repository.dart';
+
+/// Authenticated, cache-backed school workspace.
+///
+/// Classes and students must have been loaded from the trusted API into this
+/// user's school-scoped cache. The widget never creates roster records.
+class SchoolWorkspaceScreen extends StatefulWidget {
+  const SchoolWorkspaceScreen({
+    super.key,
+    required this.session,
+    required this.cache,
+    this.attendanceRepository,
+  });
+
+  final AuthSessionController session;
+  final SchoolCacheRepository cache;
+  final AttendanceRepository? attendanceRepository;
+
+  @override
+  State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
+}
+
+class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
+  late Future<List<SchoolClassRecord>> _classesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadClasses();
+  }
+
+  void _loadClasses() {
+    final membership = widget.session.activeMembership;
+    if (!widget.session.isAuthenticated || membership == null) {
+      _classesFuture = Future.error(
+        StateError('Sign in and select an active school before continuing.'),
+      );
+      return;
+    }
+    _classesFuture = widget.cache.classesForSchool(
+      schoolId: membership.schoolId,
+    );
+  }
+
+  Future<void> _openClass(SchoolClassRecord schoolClass) async {
+    final account = widget.session.account;
+    final membership = widget.session.activeMembership;
+    if (!widget.session.isAuthenticated ||
+        account == null ||
+        membership == null ||
+        membership.schoolId != schoolClass.schoolId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your school session has changed. Sign in again.')),
+      );
+      return;
+    }
+
+    final students = await widget.cache.studentsForSchool(
+      schoolId: membership.schoolId,
+      classId: schoolClass.id,
+    );
+    if (!mounted) return;
+
+    final roster = students
+        .map((student) => AttendanceStudent(
+              id: student.id,
+              displayName: student.displayName,
+              admissionNumber: student.admissionNumber,
+            ))
+        .toList(growable: false);
+    final names = {
+      for (final student in students) student.id: student.displayName,
+    };
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _ClassAttendanceHub(
+          schoolId: membership.schoolId,
+          actorUserId: account.user.id,
+          schoolClass: schoolClass,
+          students: roster,
+          studentNames: names,
+          repository: widget.attendanceRepository,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final membership = widget.session.activeMembership;
+    if (!widget.session.isAuthenticated || membership == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('School workspace')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('A verified sign-in and active school membership are required.'),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(membership.schoolName),
+        actions: [
+          IconButton(
+            tooltip: 'Reload cached classes',
+            onPressed: () => setState(_loadClasses),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<SchoolClassRecord>>(
+        future: _classesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Could not load your cached classes: ${snapshot.error}'),
+              ),
+            );
+          }
+          final classes = snapshot.data ?? const <SchoolClassRecord>[];
+          if (classes.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No classes are cached for this school yet. Connect to the approved school service and refresh the roster first.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('Your school classes',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 6),
+              const Text(
+                'Choose a class to take attendance or review saved registers. '
+                'Only records already authorized and cached for this school appear here.',
+              ),
+              const SizedBox(height: 14),
+              ...classes.map((schoolClass) => Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.class_outlined),
+                      ),
+                      title: Text(schoolClass.name),
+                      subtitle: Text(
+                        schoolClass.streamName?.isNotEmpty == true
+                            ? schoolClass.streamName!
+                            : 'Class attendance',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openClass(schoolClass),
+                    ),
+                  )),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ClassAttendanceHub extends StatelessWidget {
+  const _ClassAttendanceHub({
+    required this.schoolId,
+    required this.actorUserId,
+    required this.schoolClass,
+    required this.students,
+    required this.studentNames,
+    required this.repository,
+  });
+
+  final String schoolId;
+  final String actorUserId;
+  final SchoolClassRecord schoolClass;
+  final List<AttendanceStudent> students;
+  final Map<String, String> studentNames;
+  final AttendanceRepository? repository;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(schoolClass.name)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.fact_check_outlined),
+              title: const Text('Take attendance'),
+              subtitle: Text('${students.length} students in the cached class roster'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AttendanceRegisterScreen(
+                    schoolId: schoolId,
+                    actorUserId: actorUserId,
+                    classId: schoolClass.id,
+                    className: schoolClass.name,
+                    students: students,
+                    repository: repository,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.history_outlined),
+              title: const Text('Review saved attendance'),
+              subtitle: const Text('View and correct attendance that has not synced'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AttendanceReviewScreen(
+                    schoolId: schoolId,
+                    actorUserId: actorUserId,
+                    classId: schoolClass.id,
+                    className: schoolClass.name,
+                    attendanceDate: DateTime.now(),
+                    studentNames: studentNames,
+                    repository: repository,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
