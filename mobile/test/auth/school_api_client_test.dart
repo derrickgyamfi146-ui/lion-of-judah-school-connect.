@@ -185,3 +185,35 @@ void main() {
     client.close();
   });
 }
+
+
+test('loads only the guardian children returned by the verified-link endpoint', () async {
+  final client = SchoolApiClient(
+    baseUri: Uri.parse('https://api.school.example'),
+    accessTokenProvider: () async => 'guardian-token',
+    client: MockClient((request) async {
+      expect(
+        request.url.path,
+        '/v1/schools/10000000-0000-4000-8000-000000000001/guardians/children',
+      );
+      expect(request.headers['authorization'], 'Bearer guardian-token');
+      return http.Response(jsonEncode({
+        'items': [
+          {
+            'studentId': '10000000-0000-4000-8000-000000000051',
+            'studentName': 'Verified Child',
+            'admissionNumber': 'LOJ-0002',
+          },
+        ],
+      }), 200);
+    }),
+  );
+
+  final children = await client.fetchGuardianChildren(
+    '10000000-0000-4000-8000-000000000001',
+  );
+  expect(children, hasLength(1));
+  expect(children.single.studentName, 'Verified Child');
+  expect(children.single.admissionNumber, 'LOJ-0002');
+  client.close();
+});
