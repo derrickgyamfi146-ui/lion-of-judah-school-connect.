@@ -480,6 +480,115 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/link-requests:
+    get:
+      tags: [Students]
+      summary: List the authenticated guardian's own child-link requests
+      operationId: listGuardianLinkRequests
+      description: Guardians see only their own requests. School administrators see only pending requests for their school.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Child-link request statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [requestId, admissionNumber, learnerName, status]
+                      properties:
+                        requestId:
+                          type: string
+                          format: uuid
+                        admissionNumber:
+                          type: string
+                        learnerName:
+                          type: string
+                        status:
+                          type: string
+                          enum: [pending, verified, rejected, expired]
+                        createdAt:
+                          type: string
+                          format: date-time
+                        expiresAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Students]
+      summary: Request a link to a child
+      operationId: createGuardianLinkRequest
+      description: Authenticated guardians only. The endpoint does not search or reveal student records. A school administrator must verify the admission number and learner name before the guardian can access child records. Requests expire after 30 days.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [admissionNumber, learnerName]
+              properties:
+                admissionNumber:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                learnerName:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+      responses:
+        '201':
+          description: Request received; no student information is disclosed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/link-requests/{requestId}:
+    patch:
+      tags: [Students]
+      summary: Approve or reject a parent child-link request
+      operationId: decideGuardianLinkRequest
+      description: School administrators only. Approval requires an exact match to an active student in the same school and creates the verified guardian link. Decisions are audited.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [verified, rejected]
+      responses:
+        '200':
+          description: Request decision recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Request expired, already reviewed, or does not exactly match an active learner
   /v1/schools/{schoolId}/guardians/links:
     post:
       tags: [Students]
