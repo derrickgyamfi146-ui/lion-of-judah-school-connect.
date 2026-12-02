@@ -73,6 +73,36 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
     }
   }
 
+  Future<void> _showReceipt(FeePaymentHistoryRecord payment) async {
+    if (!payment.isConfirmed) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Payment receipt'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.verified, size: 36),
+            const SizedBox(height: 8),
+            Text('Receipt number: ${payment.receiptNumber}'),
+            Text('Invoice: ${payment.invoiceNumber}'),
+            Text('Amount: ${_money(payment.amountPaidPesewas)}'),
+            Text('Method: ${payment.paymentMethod.replaceAll('_', ' ')}'),
+            Text('Recorded on this device: ${payment.receivedAtDevice}'),
+            if (payment.referenceNote != null && payment.referenceNote!.isNotEmpty)
+              Text('Reference: ${payment.referenceNote}'),
+            const SizedBox(height: 8),
+            const Text('This receipt number was returned by the school server after accepting the payment.'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _record(CachedFeeInvoice invoice) async {
     final amount = TextEditingController();
     final reference = TextEditingController();
@@ -147,6 +177,7 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
             if (history.isEmpty) return const Text('No payments have been recorded on this device.');
             return Column(children: history.map((payment) => Card(
               child: ListTile(
+                onTap: payment.isConfirmed ? () => _showReceipt(payment) : null,
                 leading: Icon(payment.isConfirmed ? Icons.verified_outlined : Icons.pending_outlined),
                 title: Text(payment.invoiceNumber + ' • ' + _money(payment.amountPaidPesewas)),
                 subtitle: Text(payment.isConfirmed
@@ -157,6 +188,7 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
                       ? 'Needs review — no confirmed receipt'
                       : 'Not accepted — no confirmed receipt'),
                 isThreeLine: true,
+                trailing: payment.isConfirmed ? const Icon(Icons.chevron_right) : null,
               ),
             )).toList()),
           },
