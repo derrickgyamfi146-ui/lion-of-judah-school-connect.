@@ -1284,7 +1284,7 @@ test("student admission conflicts return a safe conflict response", async () => 
       return { rows: [] };
     },
   });
-  const response = await fetch("${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/students", {
+  const response = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/students`, {
     method: "POST",
     headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
     body: JSON.stringify({ admissionNumber: "LOJ-001", displayName: "Synthetic Learner" }),
