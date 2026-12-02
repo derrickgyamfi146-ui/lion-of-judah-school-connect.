@@ -666,6 +666,7 @@ test("guardian results query is scoped to selected child and optional term", asy
   assert.match(capturedSql, /r.student_id = \$2/);
   assert.match(capturedSql, /r.term_id = \$3/);
   assert.deepEqual(capturedValues, [schoolId, studentId, termId]);
+});
 
 test("assigned teacher can enter a draft result for database assignment checks", async () => {
   let insertSql = "";
