@@ -31,7 +31,7 @@ Open-source software can be used without software licence subscriptions. However
 
 ## Development
 The Android app is being developed with Flutter. The repository now contains:
-- Local SQLite storage for school caches, attendance drafts and the sync outbox, with additive migrations.
+- Local SQLite storage for school caches, attendance drafts and the sync outbox, with additive migrations.\n- Device-only timetable, calendar and homework previews that preserve fictional sample edits across app restarts.
 - A PostgreSQL school schema, row-level security policies and synthetic security tests.
 - A Node.js/TypeScript API with JWT verification hooks, account/class/student reads, attendance history and offline attendance submission.
 - An Android attendance sync coordinator that maps local outbox items to the API and preserves pending work on network or response failures.
