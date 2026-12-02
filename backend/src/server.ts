@@ -358,7 +358,7 @@ async function route(
     const score = typeof input.score === "number" ? input.score : Number.NaN;
     const maximumScore = typeof input.maximumScore === "number" ? input.maximumScore : Number.NaN;
     const resultStatus = input.status === undefined ? "draft" : input.status;
-    const operationId = input.operationId === undefined ? randomUUID() : input.operationId;
+    const operationId = input.operationId === undefined ? randomUUID() : typeof input.operationId === "string" ? input.operationId : "";
     if (!isUuid(operationId)
         || ![studentId, classId, subjectId, termId].every(isUuid)
         || !assessmentName || assessmentName.length > 180
