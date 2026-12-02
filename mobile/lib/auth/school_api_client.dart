@@ -240,13 +240,15 @@ class SchoolApiClient {
     required double maximumScore,
     String teacherComment = '',
     bool publish = false,
+    String? operationId,
   }) async {
     _requireSchoolId(schoolId);
     if ([studentId, classId, subjectId, termId].any((value) => value.trim().isEmpty) ||
         assessmentName.trim().isEmpty ||
         !score.isFinite || !maximumScore.isFinite ||
         score < 0 || maximumScore <= 0 || score > maximumScore ||
-        teacherComment.length > 2000) {
+        teacherComment.length > 2000 ||
+        (operationId != null && operationId.trim().isEmpty)) {
       throw ArgumentError('Check the result details and score.');
     }
     final body = await _postJson(
@@ -261,6 +263,7 @@ class SchoolApiClient {
         'maximumScore': maximumScore,
         'teacherComment': teacherComment.trim(),
         'status': publish ? 'published' : 'draft',
+        if (operationId != null) 'operationId': operationId,
       },
     );
     if (body['id'] is! String || body['status'] != (publish ? 'published' : 'draft')) {
