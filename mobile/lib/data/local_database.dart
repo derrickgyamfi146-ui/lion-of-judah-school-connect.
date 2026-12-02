@@ -135,17 +135,6 @@ class LocalDatabase {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
-    if (oldVersion < 4 && newVersion >= 4) {
-      await db.execute('''
-        ALTER TABLE attendance_drafts
-        ADD COLUMN server_record_id TEXT
-      ''');
-      await db.insert(
-        'app_metadata',
-        {'key': 'schema_version', 'value': '4'},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
     if (oldVersion < 3 && newVersion >= 3) {
       await db.execute('''
         CREATE TABLE cached_classes (
@@ -171,6 +160,17 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '3'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    if (oldVersion < 4 && newVersion >= 4) {
+      await db.execute('''
+        ALTER TABLE attendance_drafts
+        ADD COLUMN server_record_id TEXT
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '4'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
