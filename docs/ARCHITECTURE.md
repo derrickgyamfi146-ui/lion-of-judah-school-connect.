@@ -71,3 +71,8 @@ The preview repository seeds examples only when both preview tables are empty, t
 ## Homework preview persistence
 
 SQLite schema version 13 adds `preview_homework_assignments` for fictional homework examples and local preview edits. Assignment completion changes and new preview assignments survive app restarts. This table has no school or user identity, is not an authorized school cache, and is never written to the synchronization outbox. Do not enter real student assignments here. Live homework requires authenticated, school-scoped API responses and server-side role checks.
+
+
+## Communication preview persistence
+
+SQLite schema version 14 adds `preview_communication_items` for fictional bilingual school notices and locally saved message drafts. English and Twi text can be viewed, and a draft can be saved for later review. The preview does not send messages, record voice, contact guardians or represent an official school announcement. Rows have no school/user identity and are never added to the sync outbox. Real communication requires approved accounts, verified guardian links, server-side permissions and a deployed service.
