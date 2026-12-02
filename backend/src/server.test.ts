@@ -131,3 +131,39 @@ test("attendance endpoint rejects client-supplied actor identity", async () => {
   assert.equal(response.status, 400);
   assert.equal(queried, false);
 });
+
+test("attendance history rejects impossible calendar dates", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/attendance?date=2026-02-30`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
+test("attendance history uses the authenticated school membership", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.attendance_records")) {
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "present" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/attendance?date=2026-12-01`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ status: string }> };
+  assert.equal(body.items[0]?.status, "present");
+});
