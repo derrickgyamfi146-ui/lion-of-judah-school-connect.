@@ -12,3 +12,14 @@ test("JWT authentication requires an HTTPS JWKS endpoint", () => {
     /must use HTTPS/,
   );
 });
+
+test("JWT authentication requires an HTTPS issuer", () => {
+  assert.throws(
+    () => createJwtAuthenticator({
+      jwksUrl: "https://identity.example.invalid/.well-known/jwks.json",
+      issuer: "http://identity.example.invalid/",
+      audience: "school-connect",
+    }),
+    /AUTH_ISSUER must use HTTPS/,
+  );
+});
