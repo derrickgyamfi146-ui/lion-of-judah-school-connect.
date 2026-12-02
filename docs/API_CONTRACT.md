@@ -157,3 +157,8 @@ Do not enter real student data or call the product production-ready until:
 - account switching and logout cannot expose another user's cached records;
 - sync idempotency, revocation, conflict handling, backups, and restore are tested;
 - the school approves who may create accounts, verify guardians, publish results, and record fees.
+
+
+## Machine-readable contract
+
+The first OpenAPI 3.1 contract is in `backend/openapi.yaml`. It defines the authenticated account context, authorized class/student reads and idempotent offline attendance submission. Its server URL is deliberately a placeholder; no production endpoint exists. The contract is validated for YAML syntax in GitHub Actions.
