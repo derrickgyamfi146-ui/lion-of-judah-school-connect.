@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../auth/auth_session_controller.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
+import '../fees/fee_management_screen.dart';
+import '../data/fee_repository.dart';
 import '../data/attendance_repository.dart';
 import '../data/school_cache_repository.dart';
 import '../data/authenticated_roster_refresher.dart';
@@ -200,6 +202,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                 'Only records already authorized and cached for this school appear here.',
               ),
               const SizedBox(height: 14),
+              if (membership.role == 'school_admin')
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.account_balance_wallet_outlined)),
+                    title: const Text('School fees'),
+                    subtitle: const Text('View invoices and record payments, including offline'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => FeeManagementScreen(
+                          schoolId: membership.schoolId,
+                          actorUserId: widget.session.account!.user.id,
+                          repository: FeeRepository(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ...classes.map((schoolClass) => Card(
                     child: ListTile(
                       leading: const CircleAvatar(
