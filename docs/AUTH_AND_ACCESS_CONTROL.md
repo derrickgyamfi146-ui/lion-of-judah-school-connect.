@@ -187,3 +187,15 @@ The mobile repository now also includes `SchoolApiClient`:
 The API response shape and OpenAPI `AccountContext` schema now match the mobile account model. General `staff` accounts receive dashboard-only navigation hints by default; the server remains the real authorization boundary.
 
 This is an API client, not a complete sign-in solution. A school-approved identity provider, secure Android token storage, a concrete `AuthRepository`, app navigation wiring and real server deployment are still required.
+
+
+## Current sign-in screen
+
+A reusable Flutter `SignInScreen` now provides:
+- email/username and password fields with required-field validation;
+- password visibility toggle and disabled controls while signing in;
+- safe, user-displayable authentication errors;
+- delegation to the injected `AuthSessionController`, with no local hard-coded credentials or locally assigned roles;
+- a success callback for the app shell to navigate after the authentication adapter accepts the account.
+
+The screen is deliberately not wired to a fake provider. The project still needs the school-approved identity provider, concrete `AuthRepository`, secure Android token storage, and deployed HTTPS API before users can sign in for real. The form itself does not authenticate anyone.
