@@ -235,3 +235,85 @@ test("attendance history binds optional class and cursor parameters safely", asy
   assert.match(capturedSql, /LIMIT \$5/);
   assert.deepEqual(capturedValues, [schoolId, "2026-12-01", classId, cursor, 26]);
 });
+
+test("school administrator can record a manual fee payment with server-derived identity", async () => {
+  const statements: string[] = [];
+  const api = await startApi({
+    query: async (sql) => {
+      statements.push(sql);
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.sync_operation_receipts")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.fee_payments")) return { rows: [{ id: "20000000-0000-4000-8000-000000000101" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments/sync`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: "10000000-0000-4000-8000-000000000101",
+        invoiceId: "10000000-0000-4000-8000-000000000091",
+        amountPaidPesewas: 25000,
+        paymentMethod: "mobile_money_manual",
+        referenceNote: "MoMo ref 123",
+        receivedAtDevice: "2026-12-02T09:00:00.000Z",
+      }),
+    },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { status: string; receiptNumber: string };
+  assert.equal(body.status, "accepted");
+  assert.equal(body.receiptNumber, "RCPT-10000000-0000-4000-8000-000000000101");
+  assert.ok(statements.some((sql) => sql.includes("INSERT INTO public.fee_payments")));
+});
+
+test("guardians cannot record fee payments", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.fee_payments")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments/sync`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: "10000000-0000-4000-8000-000000000101",
+        invoiceId: "10000000-0000-4000-8000-000000000091",
+        amountPaidPesewas: 25000,
+        paymentMethod: "cash",
+        receivedAtDevice: "2026-12-02T09:00:00.000Z",
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("school administrator can view invoice balances", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.fee_invoices")) {
+        return { rows: [{ invoiceNumber: "INV-001", amountDuePesewas: "125000", amountPaidPesewas: "50000", balancePesewas: "75000" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ balancePesewas: string }> };
+  assert.equal(body.items[0]?.balancePesewas, "75000");
+});
