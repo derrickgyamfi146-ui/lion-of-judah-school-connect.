@@ -118,6 +118,31 @@ class AccountContext {
   bool get canEnterSchoolApp =>
       user.accountActive && activeMembership != null;
 
+  /// Selects an active membership already returned by the trusted auth API.
+  /// This is a UI/session selection only; the server still authorizes every
+  /// request against its current membership and record-level policies.
+  AccountContext selectMembership(String membershipId) {
+    SchoolMembership? selected;
+    for (final membership in memberships) {
+      if (membership.id == membershipId) {
+        selected = membership;
+        break;
+      }
+    }
+    if (selected == null || !selected.isActive) {
+      throw ArgumentError.value(
+        membershipId,
+        'membershipId',
+        'Membership is not available or active for this account',
+      );
+    }
+    return AccountContext(
+      user: user,
+      memberships: memberships,
+      activeMembershipId: membershipId,
+    );
+  }
+
   AccountContext copyWith({String? activeMembershipId}) {
     return AccountContext(
       user: user,
