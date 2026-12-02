@@ -6,6 +6,7 @@ This folder contains the first PostgreSQL schema migration and synthetic integri
 
 - `db/migrations/0001_core_school_schema.sql` creates schools, accounts, memberships, academic years, terms, classes, subjects, students, staff profiles, teaching assignments, guardian links and audit events.
 - `db/migrations/0002_row_level_security.sql` adds fail-closed PostgreSQL row-level policies for the trusted API role.
+- `db/migrations/0003_sync_operation_receipts.sql` adds append-only operation receipts so offline sync retries cannot silently create duplicate actions.
 - `openapi.yaml` describes the first provider-neutral HTTPS API contract for account context, class/student reads and attendance sync. School admins manage records; teachers see assigned classes; guardians see only verified linked children. App-role deletes are intentionally not granted.
 - Tenant-scoped composite foreign keys prevent cross-school class/year/student references.
 - Role-scoped foreign keys require teacher assignments to belong to teacher memberships and guardian links to belong to guardian memberships.
@@ -14,7 +15,7 @@ This folder contains the first PostgreSQL schema migration and synthetic integri
 
 ## Automated checks
 
-GitHub Actions starts a temporary PostgreSQL 16 service, applies both migrations, and runs synthetic schema and row-security tests. The tests check cross-school isolation and guardian visibility. No real school or student information is used.
+GitHub Actions starts a temporary PostgreSQL 16 service, applies all three migrations, and runs synthetic schema and row-security tests. The tests cover cross-school isolation, guardian visibility, duplicate operation IDs and denial of student deletion. The tests check cross-school isolation and guardian visibility. No real school or student information is used.
 
 ## Important security boundary
 
