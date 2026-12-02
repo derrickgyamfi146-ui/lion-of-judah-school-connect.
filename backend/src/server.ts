@@ -6,6 +6,7 @@ import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError,
 import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
 import { createPendingGuardianLink, decideGuardianLink, listPendingGuardianLinks, parseGuardianLinkInput } from "./guardian-links.js";
+import { createGuardianLinkRequest, decideGuardianLinkRequest, listGuardianLinkRequests, parseGuardianLinkRequestInput } from "./guardian-link-requests.js";
 
 interface Authenticator {
   authenticate(headers: IncomingMessage["headers"]): Promise<string>;
@@ -140,6 +141,53 @@ async function route(
       }
     });
     return { status: 201, body };
+  }
+
+  const guardianLinkRequestsMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/guardians\\/link-requests$/);
+  if (method === "GET" && guardianLinkRequestsMatch) {
+    const schoolId = guardianLinkRequestsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian" && role !== "school_admin") {
+        throw new ApiError(403, "GUARDIAN_LINK_REQUEST_LIST_DENIED", "Only guardians and school administrators can view link requests.");
+      }
+      return listGuardianLinkRequests(db, schoolId, userId, role === "school_admin");
+    });
+    return { status: 200, body };
+  }
+  if (method === "POST" && guardianLinkRequestsMatch) {
+    const schoolId = guardianLinkRequestsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    let input;
+    try { input = parseGuardianLinkRequestInput(requestBody); }
+    catch (error) { throw new ApiError(400, "INVALID_GUARDIAN_LINK_REQUEST", error instanceof Error ? error.message : "The child link request is invalid."); }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") throw new ApiError(403, "GUARDIAN_LINK_REQUEST_CREATE_DENIED", "Only an active guardian account can request a child link.");
+      await createGuardianLinkRequest(db, schoolId, userId, input);
+      return { message: "Your request has been sent to the school for checking. Child records remain hidden until the school approves it." };
+    });
+    return { status: 201, body };
+  }
+  const guardianLinkRequestDecisionMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/guardians\\/link-requests\\/([^/]+)$/);
+  if (method === "PATCH" && guardianLinkRequestDecisionMatch) {
+    const schoolId = guardianLinkRequestDecisionMatch[1]!;
+    const requestId = guardianLinkRequestDecisionMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(requestId)) throw new ApiError(400, "INVALID_GUARDIAN_LINK_REQUEST_ID", "The school or request ID is invalid.");
+    const decision = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody)
+      ? (requestBody as Record<string, unknown>).decision : undefined;
+    if (decision !== "verified" && decision !== "rejected") {
+      throw new ApiError(400, "INVALID_GUARDIAN_LINK_REQUEST_DECISION", "Decision must be verified or rejected.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_REQUEST_REVIEW_DENIED", "Only school administrators can review child link requests.");
+      const result = await decideGuardianLinkRequest(db, schoolId, userId, requestId, decision);
+      if (!result) throw new ApiError(409, "GUARDIAN_LINK_REQUEST_NOT_VERIFIABLE", "The request may have expired, already been reviewed, or the details do not exactly match an active school record.");
+      return result;
+    });
+    return { status: 200, body };
   }
 
   const guardianDirectoryMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/directory$/);
