@@ -52,14 +52,16 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Parent One'), findsOneWidget);
-    expect(find.textContaining('Student One'), findsOneWidget);
+    expect(find.text('Guardian account'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
     await tester.tap(find.text('Guardian account'));
     await tester.pumpAndSettle();
+    expect(find.text('Parent One'), findsOneWidget);
     await tester.tap(find.text('Parent One').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Student'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Student One'), findsOneWidget);
     await tester.tap(find.textContaining('Student One').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create pending link'));
