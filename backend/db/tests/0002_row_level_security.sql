@@ -227,7 +227,14 @@ INSERT INTO public.student_results(
   '10000000-0000-4000-8000-000000000081',
   '10000000-0000-4000-8000-000000000033',
   'Term 1 examination',72,100,'Keep practising','published',
-  '10000000-0000-4000-8000-000000000011',now());
+  '10000000-0000-4000-8000-000000000011',now()),
+ ('10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000053',
+  '10000000-0000-4000-8000-000000000043',
+  '10000000-0000-4000-8000-000000000081',
+  '10000000-0000-4000-8000-000000000033',
+  'Teacher-owned draft',40,50,'Awaiting review','draft',
+  '10000000-0000-4000-8000-000000000011',NULL);
 
 DO $admin_check$
 BEGIN
@@ -259,8 +266,26 @@ BEGIN
   IF (SELECT count(*) FROM public.class_homework) <> 2 THEN
     RAISE EXCEPTION 'School admin should see all homework in its school';
   END IF;
-  IF (SELECT count(*) FROM public.student_results) <> 2 THEN
-    RAISE EXCEPTION 'School admin should see all school results';
+  IF (SELECT count(*) FROM public.student_results) <> 3 THEN
+    RAISE EXCEPTION 'School admin should see all school results, including drafts';
+  END IF;
+  -- Published results are immutable, even to their original author.
+  UPDATE public.student_results
+     SET score = 99
+   WHERE student_id = '10000000-0000-4000-8000-000000000051'
+     AND result_status = 'published';
+  IF NOT FOUND THEN
+    -- RLS intentionally hides published rows from UPDATE; no row may change.
+    NULL;
+  ELSE
+    RAISE EXCEPTION 'Published results must not be editable';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student_results
+     WHERE student_id = '10000000-0000-4000-8000-000000000051'
+       AND score = 85 AND result_status = 'published'
+  ) THEN
+    RAISE EXCEPTION 'Published result changed after a denied update';
   END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
@@ -421,9 +446,25 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.class_homework WHERE title = 'A2 homework') THEN
     RAISE EXCEPTION 'Teacher should see homework for assigned classes only';
   END IF;
-  IF (SELECT count(*) FROM public.student_results) <> 1
+  IF (SELECT count(*) FROM public.student_results) <> 2
      OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000053') THEN
     RAISE EXCEPTION 'Teacher should see results only for the assigned class and subject';
+  END IF;
+  -- A teacher cannot take ownership of or edit another staff member's draft.
+  BEGIN
+    UPDATE public.student_results
+       SET score = 45
+     WHERE assessment_name = 'Teacher-owned draft';
+    RAISE EXCEPTION 'Teacher must not edit a draft recorded by another user';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student_results
+     WHERE assessment_name = 'Teacher-owned draft'
+       AND score = 40 AND result_status = 'draft'
+       AND recorded_by = '10000000-0000-4000-8000-000000000011'
+  ) THEN
+    RAISE EXCEPTION 'Another staff member changed the original draft';
   END IF;
   IF (SELECT count(*) FROM public.fee_invoices) <> 0 OR (SELECT count(*) FROM public.fee_payments) <> 0 THEN
     RAISE EXCEPTION 'Teacher must not see financial records';
