@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS public.student_results (
     REFERENCES public.subjects(school_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, term_id)
     REFERENCES public.terms(school_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (school_id, recorded_by, 'teacher')
-    REFERENCES public.school_memberships(school_id, user_id, role) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, recorded_by)
+    REFERENCES public.school_memberships(school_id, user_id) ON DELETE RESTRICT,
   CHECK (
     (result_status = 'published' AND published_at IS NOT NULL)
     OR (result_status = 'draft' AND published_at IS NULL)
