@@ -606,3 +606,81 @@ void main() {
   });
 
 }
+
+
+  test('loads the administrator teacher directory and teaching assignments', () async {
+    var calls = 0;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        if (request.url.path.endsWith('/teachers')) {
+          calls++;
+          return http.Response(jsonEncode({
+            'items': [
+              {
+                'id': '10000000-0000-4000-8000-000000000002',
+                'displayName': 'Teacher One',
+                'staffNumber': 'T-001',
+              },
+            ],
+          }), 200);
+        }
+        expect(request.url.path.endsWith('/teaching-assignments'), isTrue);
+        calls++;
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000091',
+              'staffUserId': '10000000-0000-4000-8000-000000000002',
+              'classId': '20000000-0000-4000-8000-000000000041',
+              'className': 'JHS 1',
+              'subjectId': '20000000-0000-4000-8000-000000000061',
+              'subjectName': 'English',
+              'academicYearId': '20000000-0000-4000-8000-000000000001',
+              'academicYearName': '2026/2027',
+              'status': 'active',
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final teachers = await client.fetchSchoolTeachers(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    final assignments = await client.fetchTeachingAssignments(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(teachers.single['displayName'], 'Teacher One');
+    expect(assignments.single['subjectName'], 'English');
+    expect(calls, 2);
+    client.close();
+  });
+
+  test('creates a teaching assignment using the authenticated API session', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/teaching-assignments');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['staffUserId'], '10000000-0000-4000-8000-000000000002');
+        expect(body['classId'], '20000000-0000-4000-8000-000000000041');
+        expect(body['subjectId'], '20000000-0000-4000-8000-000000000061');
+        expect(body['academicYearId'], '20000000-0000-4000-8000-000000000001');
+        return http.Response(jsonEncode({'id': '20000000-0000-4000-8000-000000000091'}), 201);
+      }),
+    );
+    final result = await client.createTeachingAssignment(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      staffUserId: '10000000-0000-4000-8000-000000000002',
+      classId: '20000000-0000-4000-8000-000000000041',
+      subjectId: '20000000-0000-4000-8000-000000000061',
+      academicYearId: '20000000-0000-4000-8000-000000000001',
+    );
+    expect(result['id'], '20000000-0000-4000-8000-000000000091');
+    client.close();
+  });
