@@ -1,0 +1,72 @@
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001 and 0002.
+\set ON_ERROR_STOP on
+BEGIN;
+
+INSERT INTO schools(id,name) VALUES
+ ('10000000-0000-4000-8000-000000000001','RLS Test School A'),
+ ('20000000-0000-4000-8000-000000000002','RLS Test School B');
+INSERT INTO user_accounts(id,identity_subject,display_name) VALUES
+ ('10000000-0000-4000-8000-000000000011','rls-admin-a','RLS Admin A'),
+ ('10000000-0000-4000-8000-000000000012','rls-guardian-a','RLS Guardian A'),
+ ('20000000-0000-4000-8000-000000000021','rls-admin-b','RLS Admin B');
+INSERT INTO school_memberships(school_id,user_id,role) VALUES
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000011','school_admin'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000012','guardian'),
+ ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000021','school_admin');
+INSERT INTO academic_years(id,school_id,name,start_date,end_date) VALUES
+ ('10000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000001','RLS Year A','2026-09-01','2027-07-31'),
+ ('20000000-0000-4000-8000-000000000032','20000000-0000-4000-8000-000000000002','RLS Year B','2026-09-01','2027-07-31');
+INSERT INTO school_classes(id,school_id,academic_year_id,name) VALUES
+ ('10000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000031','RLS Class A'),
+ ('20000000-0000-4000-8000-000000000042','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000032','RLS Class B');
+INSERT INTO students(id,school_id,admission_number,display_name,class_id) VALUES
+ ('10000000-0000-4000-8000-000000000051','10000000-0000-4000-8000-000000000001','RLS-A-1','RLS Student A','10000000-0000-4000-8000-000000000041'),
+ ('20000000-0000-4000-8000-000000000052','20000000-0000-4000-8000-000000000002','RLS-B-1','RLS Student B','20000000-0000-4000-8000-000000000042');
+INSERT INTO guardian_student_links(
+ school_id,guardian_user_id,student_id,verification_status,verified_by,verifier_role,verified_at
+) VALUES (
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000012',
+ '10000000-0000-4000-8000-000000000051',
+ 'verified',
+ '10000000-0000-4000-8000-000000000011',
+ 'school_admin',
+ now()
+);
+
+SET LOCAL ROLE school_app_api;
+SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM public.schools) <> 1 THEN
+    RAISE EXCEPTION 'School A admin can see another school';
+  END IF;
+  IF (SELECT count(*) FROM public.students) <> 1 THEN
+    RAISE EXCEPTION 'School A admin can see another school student';
+  END IF;
+END $$;
+
+SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM public.students) <> 1 THEN
+    RAISE EXCEPTION 'Guardian should see exactly their verified child';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.students
+    WHERE id = '10000000-0000-4000-8000-000000000051'
+  ) THEN
+    RAISE EXCEPTION 'Guardian cannot see verified linked child';
+  END IF;
+END $$;
+
+SELECT set_config('app.user_id','20000000-0000-4000-8000-000000000021',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM public.students) <> 1 THEN
+    RAISE EXCEPTION 'School B admin can see another school student';
+  END IF;
+END $$;
+
+RESET ROLE;
+ROLLBACK;
