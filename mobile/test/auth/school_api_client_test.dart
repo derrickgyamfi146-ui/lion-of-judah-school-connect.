@@ -282,4 +282,48 @@ void main() {
     malformed.close();
   });
 
+
+  test('publishes announcements and homework with the signed-in token', () async {
+    var calls = 0;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'staff-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.headers['authorization'], 'Bearer staff-token');
+        expect(request.headers['content-type'], 'application/json');
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        if (request.url.path.endsWith('/announcements')) {
+          calls++;
+          expect(payload['title'], 'Sports day');
+          expect(payload['body'], 'Sports day is Friday.');
+          expect(payload['classId'], isNull);
+          return http.Response(jsonEncode({'id': 'notice-1', ...payload}), 201);
+        }
+        calls++;
+        expect(request.url.path.endsWith('/homework'), isTrue);
+        expect(payload['classId'], '10000000-0000-4000-8000-000000000041');
+        expect(payload['dueDate'], '2026-12-05');
+        return http.Response(jsonEncode({'id': 'homework-1', ...payload}), 201);
+      }),
+    );
+
+    final announcement = await client.publishAnnouncement(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      title: 'Sports day',
+      body: 'Sports day is Friday.',
+    );
+    final homework = await client.publishHomework(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      classId: '10000000-0000-4000-8000-000000000041',
+      title: 'Mathematics',
+      instructions: 'Complete exercise 2.',
+      dueDate: '2026-12-05',
+    );
+    expect(announcement['id'], 'notice-1');
+    expect(homework['id'], 'homework-1');
+    expect(calls, 2);
+    client.close();
+  });
+
 }
