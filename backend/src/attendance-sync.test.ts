@@ -16,13 +16,13 @@ const operationInput = {
   deviceRecordedAt: "2026-12-01T08:00:00.000Z",
 };
 
-function fakeDatabase(options?: { rejectAttendance?: boolean }): Queryable {
+function fakeDatabase(options?: { rejectAttendance?: boolean; noEnrollment?: boolean }): Queryable {
   const receipts = new Map<string, Record<string, unknown>>();
   let nextId = 0;
   return {
     async query(sql, values = []) {
       if (sql.includes("FROM public.student_class_enrollments")) {
-        return { rows: [{ enrollment: true }] };
+        return { rows: options?.noEnrollment ? [] : [{ enrollment: true }] };
       }
       if (sql.includes("FROM public.sync_operation_receipts")) {
         const row = receipts.get(String(values[0]));
@@ -101,4 +101,16 @@ test("unauthorized attendance is rejected and its result is remembered", async (
   );
   assert.equal(result.results[0]?.status, "rejected");
   assert.equal(result.results[0]?.errorCode, "NOT_AUTHORIZED_FOR_CLASS");
+});
+
+test("attendance outside the student's dated class enrollment is rejected", async () => {
+  const db = fakeDatabase({ noEnrollment: true });
+  const [operation] = parseAttendanceOperations({ operations: [operationInput] });
+  assert.ok(operation);
+  const result = await submitAttendanceOperations(
+    db, "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000011", "school_admin", [operation],
+  );
+  assert.equal(result.results[0]?.status, "rejected");
+  assert.equal(result.results[0]?.errorCode, "STUDENT_OR_CLASS_NOT_FOUND");
 });
