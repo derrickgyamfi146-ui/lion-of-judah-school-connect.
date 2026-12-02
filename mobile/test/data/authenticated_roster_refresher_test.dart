@@ -55,7 +55,7 @@ void main() {
       cache: SchoolCacheRepository(),
     );
 
-    expect(
+    await expectLater(
       refresher.refreshCurrentSchool(),
       throwsA(isA<StateError>()),
     );
