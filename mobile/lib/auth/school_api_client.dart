@@ -191,6 +191,50 @@ class SchoolApiClient {
     }
   }
 
+  /// Enters a draft or publishes a result; the server enforces school and assignment access.
+  Future<Map<String, Object?>> createStudentResult({
+    required String schoolId,
+    required String studentId,
+    required String classId,
+    required String subjectId,
+    required String termId,
+    required String assessmentName,
+    required double score,
+    required double maximumScore,
+    String teacherComment = '',
+    bool publish = false,
+  }) async {
+    _requireSchoolId(schoolId);
+    if ([studentId, classId, subjectId, termId].any((value) => value.trim().isEmpty) ||
+        assessmentName.trim().isEmpty ||
+        !score.isFinite || !maximumScore.isFinite ||
+        score < 0 || maximumScore <= 0 || score > maximumScore ||
+        teacherComment.length > 2000) {
+      throw ArgumentError('Check the result details and score.');
+    }
+    final body = await _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      {
+        'studentId': studentId,
+        'classId': classId,
+        'subjectId': subjectId,
+        'termId': termId,
+        'assessmentName': assessmentName.trim(),
+        'score': score,
+        'maximumScore': maximumScore,
+        'teacherComment': teacherComment.trim(),
+        'status': publish ? 'published' : 'draft',
+      },
+    );
+    if (body['id'] is! String || body['status'] != (publish ? 'published' : 'draft')) {
+      throw const SchoolApiException(
+        'invalid_result_response',
+        'The saved result response could not be understood.',
+      );
+    }
+    return body;
+  }
+
   /// Returns published results visible to the signed-in guardian for one verified child.
   Future<List<Map<String, Object?>>> fetchGuardianResults(
     String schoolId, {
