@@ -475,14 +475,16 @@ test("non-guardian cannot list linked children", async () => {
   assert.equal(response.status, 403);
 });
 
-test("guardian announcement list is school-scoped and relies on database recipient policies", async () => {
+test("guardian announcements include whole-school notices and only verified child-class notices", async () => {
   let listQuery = "";
+  let listValues: unknown[] = [];
   const api = await startApi({
-    query: async (sql) => {
+    query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
       if (sql.includes("public.school_announcements")) {
         listQuery = sql;
+        listValues = values ?? [];
         return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "School notice" }] };
       }
       return { rows: [] };
@@ -495,8 +497,49 @@ test("guardian announcement list is school-scoped and relies on database recipie
   assert.equal(response.status, 200);
   const body = await response.json() as { items: { title: string }[] };
   assert.equal(body.items[0]?.title, "School notice");
-  assert.match(listQuery, /WHERE school_id = \$1/);
+  assert.match(listQuery, /WHERE school_id = \\$1/);
+  assert.match(listQuery, /\\$3 <> 'guardian'/);
+  assert.match(listQuery, /gsl\\.verification_status = 'verified'/);
+  assert.match(listQuery, /st\\.class_id = public\\.school_announcements\\.class_id/);
+  assert.match(listQuery, /class_id IS NULL/);
   assert.match(listQuery, /LIMIT 100/);
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "guardian",
+  ]);
+});
+
+test("guardian homework is restricted to active classes of verified linked children", async () => {
+  let listQuery = "";
+  let listValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.class_homework")) {
+        listQuery = sql;
+        listValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000081", title: "Math homework" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  assert.match(listQuery, /gsl\\.guardian_user_id = \\$2/);
+  assert.match(listQuery, /gsl\\.verification_status = 'verified'/);
+  assert.match(listQuery, /st\\.student_status = 'active'/);
+  assert.match(listQuery, /st\\.class_id = public\\.class_homework\\.class_id/);
+  assert.match(listQuery, /LIMIT 100/);
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "guardian",
+  ]);
 });
 
 test("homework list rejects non-member roles", async () => {
