@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import 'guardian_contact_screen.dart';
 
 /// School-administrator tools for creating and reviewing guardian-child links.
 /// Choices are loaded from the authenticated school's existing records.
@@ -241,6 +242,18 @@ class _GuardianLinkManagementScreenState
       appBar: AppBar(
         title: const Text('Guardian verification'),
         actions: [
+          IconButton(
+            tooltip: 'Parent contact inbox',
+            icon: const Icon(Icons.mark_email_unread_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SchoolContactInboxScreen(
+                  schoolId: widget.schoolId,
+                  api: widget.api,
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Refresh requests',
             onPressed: _busy ? null : () => _refresh(),
