@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+// This test uses MaterialApp; keep compatibility with Flutter SDKs where the
+// material.dart umbrella library is marked deprecated.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
