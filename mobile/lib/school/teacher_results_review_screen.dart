@@ -9,10 +9,12 @@ class TeacherResultsReviewScreen extends StatefulWidget {
   const TeacherResultsReviewScreen({
     super.key,
     required this.schoolId,
+    required this.currentUserId,
     required this.api,
   });
 
   final String schoolId;
+  final String currentUserId;
   final SchoolApiClient api;
 
   @override
@@ -189,6 +191,8 @@ class _TeacherResultsReviewScreenState
                           final score = row['score'].toString();
                           final maximum = row['maximumScore'].toString();
                           final status = row['status'].toString();
+                          final isOwnDraft = row['recordedBy'] == widget.currentUserId;
+                          final canEdit = status == 'draft' && isOwnDraft;
                           return Card(
                             child: ListTile(
                               title: Text(
@@ -204,7 +208,7 @@ class _TeacherResultsReviewScreenState
                                 ),
                               ),
                               isThreeLine: true,
-                              onTap: status == 'draft' ? () => _editDraft(row) : null,
+                              onTap: canEdit ? () => _editDraft(row) : null,
                               trailing: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -217,7 +221,9 @@ class _TeacherResultsReviewScreenState
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    status == 'published' ? 'Published' : 'Draft',
+                                    status == 'published'
+                                        ? 'Published'
+                                        : (isOwnDraft ? 'Your draft' : 'Other staff draft'),
                                     style: Theme.of(context).textTheme.labelSmall,
                                   ),
                                 ],
@@ -230,7 +236,7 @@ class _TeacherResultsReviewScreenState
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Text(
-                  'Tap a draft to edit it or publish it. Published results are locked.',
+                  'You can edit or publish only drafts you created. Other staff drafts and published results are read-only.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12),
                 ),
