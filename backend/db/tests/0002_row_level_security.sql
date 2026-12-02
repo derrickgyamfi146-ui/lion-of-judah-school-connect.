@@ -221,6 +221,35 @@ BEGIN
   IF (SELECT count(*) FROM public.school_classes) <> 1 THEN
     RAISE EXCEPTION 'Teacher must see only assigned classes';
   END IF;
+  INSERT INTO public.attendance_records(
+    school_id,student_id,class_id,attendance_date,status,recorded_by,
+    recorded_by_role,operation_id,device_recorded_at
+  ) VALUES (
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000053',
+    '10000000-0000-4000-8000-000000000043',
+    '2026-12-02','present',
+    '10000000-0000-4000-8000-000000000013','teacher',
+    '10000000-0000-4000-8000-000000000073',now()
+  );
+  BEGIN
+    INSERT INTO public.attendance_records(
+      school_id,student_id,class_id,attendance_date,status,recorded_by,
+      recorded_by_role,operation_id,device_recorded_at
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000051',
+      '10000000-0000-4000-8000-000000000044',
+      '2026-12-03','present',
+      '10000000-0000-4000-8000-000000000013','teacher',
+      '10000000-0000-4000-8000-000000000074',now()
+    );
+    RAISE EXCEPTION 'Teacher must not record attendance outside assigned classes';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
+    RAISE EXCEPTION 'Teacher should only see attendance in assigned classes';
+  END IF;
 END $teacher_scope$;
 
 SELECT set_config('app.user_id','20000000-0000-4000-8000-000000000021',true);
