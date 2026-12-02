@@ -685,6 +685,7 @@ test("assigned teacher can enter a draft result for database assignment checks",
   });
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const payload = {
+    operationId: "40000000-0000-4000-8000-000000000001",
     studentId: "10000000-0000-4000-8000-000000000051",
     classId: "10000000-0000-4000-8000-000000000041",
     subjectId: "10000000-0000-4000-8000-000000000081",
@@ -706,6 +707,8 @@ test("assigned teacher can enter a draft result for database assignment checks",
     payload.termId, payload.assessmentName, payload.score,
     payload.maximumScore, payload.teacherComment, "draft",
   ]);
+  assert.equal(insertValues[11], payload.operationId);
+  assert.match(insertSql, /ON CONFLICT \(school_id, operation_id\) DO NOTHING/);
 });
 
 test("guardian cannot enter student results", async () => {
