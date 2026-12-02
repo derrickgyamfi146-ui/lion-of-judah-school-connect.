@@ -100,6 +100,105 @@ class SchoolApiClient {
   }
 
 
+  Future<List<Map<String, Object?>>> fetchAcademicYears(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years');
+
+  Future<List<Map<String, Object?>>> fetchSchoolTerms(
+    String schoolId, {
+    String? academicYearId,
+  }) {
+    final query = academicYearId == null
+        ? ''
+        : '?academicYearId=${Uri.encodeQueryComponent(academicYearId)}';
+    return _fetchSchoolItems(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/terms$query',
+    );
+  }
+
+  Future<List<Map<String, Object?>>> fetchSchoolSubjects(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/subjects');
+
+  Future<List<Map<String, Object?>>> _fetchSchoolItems(String path) async {
+    final body = await _getJson(path);
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_academic_setup_response',
+        'The academic setup list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return item.map((key, value) => MapEntry(key.toString(), value));
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_academic_setup_response',
+        'The academic setup list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> createAcademicYear({
+    required String schoolId,
+    required String name,
+    required String startDate,
+    required String endDate,
+    String status = 'planned',
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years',
+        {
+          'name': name,
+          'startDate': startDate,
+          'endDate': endDate,
+          'status': status,
+        },
+      );
+
+  Future<Map<String, Object?>> createSchoolTerm({
+    required String schoolId,
+    required String academicYearId,
+    required String name,
+    required String startDate,
+    required String endDate,
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/terms',
+        {
+          'academicYearId': academicYearId,
+          'name': name,
+          'startDate': startDate,
+          'endDate': endDate,
+        },
+      );
+
+  Future<Map<String, Object?>> createSchoolClass({
+    required String schoolId,
+    required String academicYearId,
+    required String name,
+    String streamName = '',
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/classes',
+        {
+          'academicYearId': academicYearId,
+          'name': name,
+          'streamName': streamName,
+        },
+      );
+
+  Future<Map<String, Object?>> createSchoolSubject({
+    required String schoolId,
+    required String name,
+    required String code,
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/subjects',
+        {'name': name, 'code': code},
+      );
+
   Future<List<SchoolClassRecord>> fetchSchoolClasses(String schoolId) async {
     _requireSchoolId(schoolId);
     final body = await _getJson(
