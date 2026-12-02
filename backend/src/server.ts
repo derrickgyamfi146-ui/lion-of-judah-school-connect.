@@ -167,6 +167,61 @@ async function route(
     return { status: 200, body };
   }
 
+  const announcementsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/announcements$/);
+  if (method === "GET" && announcementsMatch) {
+    const schoolId = announcementsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const classId = url.searchParams.get("classId");
+    if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian", "staff"].includes(role)) {
+        throw new ApiError(403, "ANNOUNCEMENT_ACCESS_DENIED", "You do not have permission to view announcements.");
+      }
+      const values: unknown[] = [schoolId];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const result = await db.query(
+        `SELECT id::text AS id, class_id::text AS "classId", title, body,
+                published_at AS "publishedAt"
+           FROM public.school_announcements
+          WHERE school_id = $1${classFilter}
+          ORDER BY published_at DESC, id DESC
+          LIMIT 100`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const homeworkMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/homework$/);
+  if (method === "GET" && homeworkMatch) {
+    const schoolId = homeworkMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const classId = url.searchParams.get("classId");
+    if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+        throw new ApiError(403, "HOMEWORK_ACCESS_DENIED", "You do not have permission to view homework.");
+      }
+      const values: unknown[] = [schoolId];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const result = await db.query(
+        `SELECT id::text AS id, class_id::text AS "classId", title,
+                instructions, due_date::text AS "dueDate",
+                published_at AS "publishedAt"
+           FROM public.class_homework
+          WHERE school_id = $1${classFilter}
+          ORDER BY published_at DESC, id DESC
+          LIMIT 100`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const feeInvoicesMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/invoices$/);
   if (method === "GET" && feeInvoicesMatch) {
     const schoolId = feeInvoicesMatch[1]!;
