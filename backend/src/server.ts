@@ -142,6 +142,22 @@ async function route(
     return { status: 201, body };
   }
 
+  const guardianDirectoryMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/directory$/);
+  if (method === "GET" && guardianDirectoryMatch) {
+    const schoolId = guardianDirectoryMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_DIRECTORY_ACCESS_DENIED", "Only school administrators can load the guardian directory.");
+      const result = await db.query(
+        "SELECT user_id::text AS id, display_name AS \"displayName\" FROM public.list_school_guardians($1) ORDER BY display_name, user_id",
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const guardianLinksMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/links$/);
   if (method === "GET" && guardianLinksMatch) {
     const schoolId = guardianLinksMatch[1]!;
