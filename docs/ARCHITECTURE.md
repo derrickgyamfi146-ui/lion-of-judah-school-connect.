@@ -76,3 +76,8 @@ SQLite schema version 13 adds `preview_homework_assignments` for fictional homew
 ## Communication preview persistence
 
 SQLite schema version 14 adds `preview_communication_items` for fictional bilingual school notices and locally saved message drafts. English and Twi text can be viewed, and a draft can be saved for later review. The preview does not send messages, record voice, contact guardians or represent an official school announcement. Rows have no school/user identity and are never added to the sync outbox. Real communication requires approved accounts, verified guardian links, server-side permissions and a deployed service.
+
+
+## Guardian results report preview
+
+The Results home module opens a sample guardian report-card preview with a term selector, subject marks, grade bands and an overall average. Every displayed student identity and mark is fictional and visibly labelled as demo content. The preview does not read, store, publish or send student results. In the live system, guardians must be linked to a student by an authorized school process and may see only results published by authorized teachers.
