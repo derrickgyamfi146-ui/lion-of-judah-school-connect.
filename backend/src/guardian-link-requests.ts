@@ -11,7 +11,7 @@ export function parseGuardianLinkRequestInput(value: unknown): GuardianLinkReque
   }
   const input = value as Record<string, unknown>;
   const admissionNumber = typeof input.admissionNumber === "string" ? input.admissionNumber.trim() : "";
-  const learnerName = typeof input.learnerName === "string" ? input.learnerName.trim().replace(/\\s+/g, " ") : "";
+  const learnerName = typeof input.learnerName === "string" ? input.learnerName.trim().replace(/\s+/g, " ") : "";
   if (admissionNumber.length < 1 || admissionNumber.length > 64 ||
       learnerName.length < 1 || learnerName.length > 160) {
     throw new Error("Admission number must be 1–64 characters and child's name 1–160 characters.");
