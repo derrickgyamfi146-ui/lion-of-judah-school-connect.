@@ -15,15 +15,18 @@ void main() {
 
   testWidgets('timetable and calendar are available from home', (tester) async {
     await tester.pumpWidget(const LionSchoolApp());
+    final scrollable = find.byType(Scrollable).first;
 
-    await tester.ensureVisible(find.text('Timetable'));
+    await tester.scrollUntilVisible(find.text('Timetable'), 300,
+        scrollable: scrollable);
     await tester.tap(find.text('Timetable'));
     await tester.pumpAndSettle();
     expect(find.text('Classes and lesson periods'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('School calendar'));
+    await tester.scrollUntilVisible(find.text('School calendar'), 300,
+        scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('School calendar'));
     await tester.pumpAndSettle();
     expect(find.text('Term dates and events'), findsOneWidget);
