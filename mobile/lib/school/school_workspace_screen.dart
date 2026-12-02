@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/auth_session_controller.dart';
+import '../auth/account_models.dart';
 import '../auth/school_api_client.dart';
 import '../fees/guardian_fee_screen.dart';
 import 'school_communications_screen.dart';
