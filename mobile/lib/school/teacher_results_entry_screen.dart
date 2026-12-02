@@ -52,6 +52,7 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
       _loading = true;
       _error = null;
       _studentId = null;
+      _subjectId = null;
     });
     try {
       final options = await widget.api.fetchResultEntryOptions(
