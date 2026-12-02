@@ -32,6 +32,87 @@ paths:
                 $ref: '#/components/schemas/AccountContext'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/schools/{schoolId}/academic-years:
+    get:
+      tags: [School]
+      summary: List academic years for an authorized school member
+      operationId: listAcademicYears
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: School-scoped academic years
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AcademicYear'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/terms:
+    get:
+      tags: [School]
+      summary: List terms, optionally for one academic year
+      operationId: listSchoolTerms
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: academicYearId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: School-scoped academic terms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolTerm'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/subjects:
+    get:
+      tags: [School]
+      summary: List active subjects visible to school administrators and teachers
+      operationId: listSchoolSubjects
+      description: Subject catalogue access is staff-only; teacher rows are additionally filtered by database row-level security to active teaching assignments.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Authorized active subjects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SchoolSubject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/classes:
     get:
       tags: [School]
@@ -967,6 +1048,64 @@ components:
               status:
                 type: string
                 enum: [active, suspended, revoked]
+    AcademicYear:
+      type: object
+      required: [id, schoolId, name, startDate, endDate, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [planned, active, completed]
+    SchoolTerm:
+      type: object
+      required: [id, schoolId, academicYearId, name, startDate, endDate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        academicYearId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+    SchoolSubject:
+      type: object
+      required: [id, schoolId, name, code, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        isActive:
+          type: boolean
     SchoolClass:
       type: object
       required: [id, schoolId, name, isActive]
