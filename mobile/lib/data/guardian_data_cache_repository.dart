@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import 'local_database.dart';
 
 /// Account-partitioned cache for data returned by the guardian-only API routes.
