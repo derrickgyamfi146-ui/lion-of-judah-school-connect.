@@ -504,7 +504,8 @@ async function route(
                 r.assessment_name AS "assessmentName",
                 r.score::text AS score, r.maximum_score::text AS "maximumScore",
                 r.teacher_comment AS "teacherComment",
-                r.result_status AS status, r.published_at AS "publishedAt"
+                r.result_status AS status, r.published_at AS "publishedAt",
+                CASE WHEN $1::text = 'guardian' THEN NULL ELSE r.recorded_by::text END AS "recordedBy"
            FROM public.student_results r
            JOIN public.students st
              ON st.school_id = r.school_id AND st.id = r.student_id
@@ -515,7 +516,7 @@ async function route(
           WHERE ${filters.join(" AND ")}
           ORDER BY t.start_date DESC, sub.name, r.assessment_name, r.id
           LIMIT 200`,
-        values,
+        [...values, role],
       );
       return { items: result.rows };
     });
