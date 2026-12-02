@@ -33,7 +33,7 @@ CREATE POLICY sync_receipts_insert_actor
   FOR INSERT TO school_app_api
   WITH CHECK (
     actor_user_id = public.request_user_id()
-    AND public.has_school_role(school_id, ARRAY['school_admin','teacher','staff'])
+    AND public.has_school_role(school_id, ARRAY['school_admin','teacher'])
   );
 
 GRANT SELECT, INSERT ON public.sync_operation_receipts TO school_app_api;
