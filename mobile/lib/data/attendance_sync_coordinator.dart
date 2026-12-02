@@ -224,7 +224,7 @@ Map<String, Object?> attendanceOperationFromOutboxRow(
     final attendanceDate = payload['attendance_date'];
     final status = payload['status'];
     final reason = payload['reason'];
-    final deviceRecordedAt =
+    final deviceRecordedAt = payload['updated_at_device'] ??
         payload['created_at_device'] ?? row['created_at_device'];
 
     if (classId is! String ||
