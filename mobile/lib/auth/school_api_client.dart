@@ -255,6 +255,48 @@ class SchoolApiClient {
     }
   }
 
+  /// Registers a student. The API permits this action only for school administrators.
+  Future<Map<String, Object?>> createSchoolStudent({
+    required String schoolId,
+    required String admissionNumber,
+    required String displayName,
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (admissionNumber.trim().isEmpty ||
+        admissionNumber.trim().length > 40 ||
+        displayName.trim().isEmpty ||
+        displayName.trim().length > 160 ||
+        (classId != null && classId.trim().isEmpty)) {
+      throw ArgumentError('Check the admission number, learner name and optional class.');
+    }
+    final body = await _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/students',
+      {
+        'admissionNumber': admissionNumber.trim(),
+        'displayName': displayName.trim(),
+        'classId': classId,
+      },
+    );
+    for (final key in ['id', 'schoolId', 'admissionNumber', 'displayName', 'studentStatus']) {
+      if (body[key] is! String) {
+        throw const SchoolApiException(
+          'invalid_student_admission_response',
+          'The student admission response could not be understood.',
+        );
+      }
+    }
+    if (body['schoolId'] != schoolId ||
+        body['admissionNumber'] != admissionNumber.trim() ||
+        body['displayName'] != displayName.trim()) {
+      throw const SchoolApiException(
+        'invalid_student_admission_response',
+        'The student admission response did not match the submitted record.',
+      );
+    }
+    return body;
+  }
+
   Future<SchoolStudentPage> fetchStudentsPage({
     required String schoolId,
     String? classId,

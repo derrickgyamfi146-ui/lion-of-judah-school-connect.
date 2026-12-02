@@ -1027,6 +1027,48 @@ async function route(
     return { status: 200, body };
   }
 
+  const studentPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/students$/);
+  if (method === "POST" && studentPostMatch) {
+    const schoolId = studentPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_STUDENT", "Provide a student admission object.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const admissionNumber = typeof input.admissionNumber === "string" ? input.admissionNumber.trim() : "";
+    const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+    const classId = input.classId === undefined || input.classId === null || input.classId === "" ? null : input.classId;
+    if (!admissionNumber || admissionNumber.length > 40
+        || !displayName || displayName.length > 160
+        || (classId !== null && (typeof classId !== "string" || !isUuid(classId)))) {
+      throw new ApiError(400, "INVALID_STUDENT", "Admission number must be 1–40 characters, learner name 1–160 characters, and classId must be a valid class ID or omitted.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "STUDENT_ADMISSION_DENIED", "Only school administrators can register students.");
+      }
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.students (school_id, admission_number, display_name, class_id)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     admission_number AS "admissionNumber", display_name AS "displayName",
+                     class_id::text AS "classId", student_status AS "studentStatus"`,
+          [schoolId, admissionNumber, displayName, classId],
+        );
+        if (!inserted.rows[0]) throw new Error("Student admission did not return a record.");
+        return inserted.rows[0];
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) {
+          throw new ApiError(409, "STUDENT_ADMISSION_CONFLICT", "The admission number is already used or the selected class is not available in this school.");
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body: body as Record<string, unknown> };
+  }
+
   const studentMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/students$/);
   if (method === "GET" && studentMatch) {
     const schoolId = studentMatch[1]!;
@@ -1138,6 +1180,7 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
+      || (request.method === "POST" && /^\/v1\/schools\/[^/]+\/students$/.test(url.pathname))
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);

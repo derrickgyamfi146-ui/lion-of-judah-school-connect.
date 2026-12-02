@@ -682,4 +682,55 @@ void main() {
     client.close();
   });
 
+  test('registers a student using the authenticated school administrator session', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/students');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(payload['admissionNumber'], 'LOJ-2027-001');
+        expect(payload['displayName'], 'Synthetic Learner');
+        expect(payload['classId'], '10000000-0000-4000-8000-000000000041');
+        return http.Response(jsonEncode({
+          'id': '20000000-0000-4000-8000-000000000051',
+          'schoolId': '10000000-0000-4000-8000-000000000001',
+          'admissionNumber': 'LOJ-2027-001',
+          'displayName': 'Synthetic Learner',
+          'classId': '10000000-0000-4000-8000-000000000041',
+          'studentStatus': 'active',
+        }), 201);
+      }),
+    );
+    final student = await client.createSchoolStudent(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      admissionNumber: ' LOJ-2027-001 ',
+      displayName: ' Synthetic Learner ',
+      classId: '10000000-0000-4000-8000-000000000041',
+    );
+    expect(student['studentStatus'], 'active');
+    client.close();
+  });
+
+  test('rejects malformed student admission responses', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((_) async => http.Response(jsonEncode({'id': 'only-id'}), 201)),
+    );
+    await expectLater(
+      client.createSchoolStudent(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        admissionNumber: 'LOJ-001',
+        displayName: 'Synthetic Learner',
+      ),
+      throwsA(isA<SchoolApiException>()),
+    );
+    client.close();
+  });
+
+
 }

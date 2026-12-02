@@ -11,6 +11,7 @@ The Node.js 22 + TypeScript service is in `src/`.
 - `GET /v1/me`: authenticated account and active school memberships.
 - `GET /v1/schools/{schoolId}/classes`: classes visible to the authenticated school member.
 - `GET /v1/schools/{schoolId}/students`: authorized, paginated student records; supports `classId`, `cursor` and `limit`.
+- `POST /v1/schools/{schoolId}/students`: registers a student for school administrators only; the server enforces school scope and rejects duplicate admission numbers.
 - `GET /v1/schools/{schoolId}/attendance?date=YYYY-MM-DD`: reads attendance for one date with cursor pagination (up to 200 records per page); row-level security limits teachers to assigned classes and guardians to verified children.
 - `GET /v1/schools/{schoolId}/fees/invoices`: lists invoices and calculates amount paid and outstanding balance for school administrators and verified guardians; guardians see only issued invoices for linked children.
 - `POST /v1/schools/{schoolId}/fees/invoices`: lets school administrators issue a GHS invoice for a student, academic year and term belonging to that school; creator and school identity are derived from the authenticated request.
