@@ -41,6 +41,7 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0006_fee_payment_balance_guard.sql` locks each invoice during payment insertion and rejects payments that exceed its remaining balance, including concurrent attempts.
 - `db/migrations/0007_fee_invoice_update_guard.sql` prevents reducing an invoice below payments already received, reassigning a paid invoice to another student/school, or moving a paid invoice out of issued status.
 - `db/migrations/0011_guardian_directory.sql` exposes only active guardian IDs and display names to school administrators through a school-scoped SECURITY DEFINER function; direct user-account RLS remains self-only.
+- `db/migrations/0012_guardian_link_requests.sql` stores private parent child-link requests, enforces school/guardian scope and 30-day expiry, and audits administrator decisions.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
@@ -55,7 +56,8 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - No production hosting, database, backups or restore procedure.
 - Attendance sync is implemented, but it still needs a production identity provider, deployment, monitoring and real-device offline-to-online integration tests.
 - Fee invoice and payment database tables, role policies, balance calculation, invoice creation API, manual payment API and idempotent receipt identifiers are implemented. The Android fee screens/local offline payment queue, receipt PDF/print layout, reconciliation and reversal/refund workflow are not implemented yet.
-- No results, homework, messaging or staff-management API endpoints yet.
+- Results API endpoints support staff draft entry/update and publication; guardians can read only published results for a selected, verified linked child. Result entry is restricted by school, class, subject and teacher assignment.
+- Homework, in-app messaging and staff-management workflows are not yet complete. The current staff directory and teaching-assignment endpoints are foundational administration features, not a full HR module.
 - No production rate limiting, monitoring, incident response or independent security review.
 
 Do not load real school/student data until the school approves hosting and identity arrangements, the trusted API is deployed with secrets configured, and a security review and backup/restore test are completed. No paid service is activated by this repository.
