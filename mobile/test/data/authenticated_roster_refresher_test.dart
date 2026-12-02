@@ -57,7 +57,7 @@ void main() {
     );
 
     expect(
-      refresher.refreshCurrentSchool,
+      refresher.refreshCurrentSchool(),
       throwsA(isA<StateError>()),
     );
     api.close();
