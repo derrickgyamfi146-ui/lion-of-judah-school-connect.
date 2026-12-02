@@ -63,6 +63,15 @@ BEGIN
 END $duplicate$;
 
 SET LOCAL ROLE school_app_api;
+DO $identity_lookup$
+BEGIN
+  IF public.resolve_identity_subject('rls-admin-a') <> '10000000-0000-4000-8000-000000000011'::uuid THEN
+    RAISE EXCEPTION 'Verified identity subject did not resolve to its internal account';
+  END IF;
+  IF public.resolve_identity_subject('unknown-subject') IS NOT NULL THEN
+    RAISE EXCEPTION 'Unknown identity subject must not resolve to an account';
+  END IF;
+END $identity_lookup$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
 DO $$
 BEGIN
