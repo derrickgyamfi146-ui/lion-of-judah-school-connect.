@@ -98,3 +98,36 @@ test("invalid school identifiers are rejected before database access", async () 
   assert.equal(response.status, 400);
   assert.equal(queried, false);
 });
+
+test("attendance endpoint rejects client-supplied actor identity", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/attendance/sync`,
+    {
+      method: "POST",
+      headers: {
+        authorization: "Bearer valid-test-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        operations: [{
+          operationId: "10000000-0000-4000-8000-000000000071",
+          classId: "10000000-0000-4000-8000-000000000041",
+          studentId: "10000000-0000-4000-8000-000000000051",
+          attendanceDate: "2026-12-01",
+          status: "present",
+          actorUserId: "spoofed-user",
+          deviceRecordedAt: "2026-12-01T08:00:00.000Z",
+        }],
+      }),
+    },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
