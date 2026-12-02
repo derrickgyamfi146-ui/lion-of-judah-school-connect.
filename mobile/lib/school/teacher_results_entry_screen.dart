@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../data/student_result_draft_repository.dart';
 
 /// Online result-entry form. All selectable records come from the authorized
 /// school API; the server and database re-check class/subject assignments.
@@ -10,10 +11,14 @@ class TeacherResultsEntryScreen extends StatefulWidget {
     super.key,
     required this.schoolId,
     required this.api,
-  });
+    required this.actorUserId,
+    StudentResultDraftRepository? drafts,
+  }) : drafts = drafts ?? StudentResultDraftRepository();
 
   final String schoolId;
+  final String actorUserId;
   final SchoolApiClient api;
+  final StudentResultDraftRepository drafts;
 
   @override
   State<TeacherResultsEntryScreen> createState() => _TeacherResultsEntryScreenState();
@@ -31,12 +36,14 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
   String? _termId;
   bool _loading = true;
   bool _saving = false;
+  int _pendingDrafts = 0;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _loadOptions();
+    _refreshPendingCount();
   }
 
   @override
@@ -84,6 +91,41 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
     return stream.isEmpty ? name : '$name — $stream';
   }
 
+  Future<void> _refreshPendingCount() async {
+    final count = await widget.drafts.pendingCount(
+      schoolId: widget.schoolId,
+      actorUserId: widget.actorUserId,
+    );
+    if (mounted) setState(() => _pendingDrafts = count);
+  }
+
+  Future<void> _syncDrafts() async {
+    setState(() => _saving = true);
+    try {
+      final report = await StudentResultSyncCoordinator(
+        repository: widget.drafts,
+        api: widget.api,
+      ).syncPending(
+        schoolId: widget.schoolId,
+        actorUserId: widget.actorUserId,
+      );
+      if (!mounted) return;
+      await _refreshPendingCount();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(
+          '${report.synced} synced, ${report.conflicts} need attention, ${report.remaining} still waiting.',
+        )),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not sync yet. Your saved drafts remain on this phone.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _save({required bool publish}) async {
     final score = double.tryParse(_score.text.trim());
     final maximum = double.tryParse(_maximum.text.trim());
@@ -99,8 +141,9 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
     }
     setState(() => _saving = true);
     try {
-      await widget.api.createStudentResult(
+      await widget.drafts.save(
         schoolId: widget.schoolId,
+        actorUserId: widget.actorUserId,
         studentId: _studentId!,
         classId: _classId!,
         subjectId: _subjectId!,
@@ -109,25 +152,23 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
         score: score,
         maximumScore: maximum,
         teacherComment: _comment.text,
-        publish: publish,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(publish ? 'Result published.' : 'Draft result saved.')),
+        publishWhenSynced: publish,
       );
       _score.clear();
       _comment.clear();
-    } on SchoolApiException catch (error) {
+      await _refreshPendingCount();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.statusCode == 403
-            ? 'You are not assigned to this class and subject.'
-            : 'The result could not be saved. Check the selected records and connection.')),
-      );
+      if (publish) {
+        await _syncDrafts();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Draft saved on this phone. Sync it when you have internet.')),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The result could not be saved. Check the details and connection.')),
+        const SnackBar(content: Text('The draft could not be saved. Please try again.')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -144,6 +185,11 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
       appBar: AppBar(
         title: const Text('Enter student results'),
         actions: [
+          IconButton(
+            tooltip: 'Sync saved drafts ($_pendingDrafts)',
+            onPressed: _saving || _pendingDrafts == 0 ? null : _syncDrafts,
+            icon: const Icon(Icons.cloud_upload_outlined),
+          ),
           IconButton(
             tooltip: 'Refresh choices',
             onPressed: _loading ? null : () => _loadOptions(classId: _classId),
@@ -234,18 +280,18 @@ class _TeacherResultsEntryScreenState extends State<TeacherResultsEntryScreen> {
                       decoration: const InputDecoration(labelText: 'Teacher comment (optional)', border: OutlineInputBorder()),
                     ),
                     const SizedBox(height: 12),
-                    const Text('You need an internet connection to save or publish marks. Drafts are not stored on this phone yet.'),
+                    Text('Saved drafts waiting to sync: $_pendingDrafts. Drafts stay on this phone until the server accepts them.'),
                     const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: _saving ? null : () => _save(publish: false),
                       icon: const Icon(Icons.save_outlined),
-                      label: const Text('Save draft'),
+                      label: const Text('Save draft on this phone'),
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: _saving ? null : () => _save(publish: true),
                       icon: const Icon(Icons.publish_outlined),
-                      label: const Text('Publish result'),
+                      label: const Text('Publish result (sync now)'),
                     ),
                     if (_saving) const Padding(
                       padding: EdgeInsets.only(top: 12),
