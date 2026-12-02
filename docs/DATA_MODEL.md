@@ -6,7 +6,8 @@ All school-owned entities include school_id and audit timestamps.
 - schools: name, branding, locale, settings.
 - users: authentication identity and account status.
 - school_memberships: user, school, role, status.
-- students: admission number, name, class status and limited profile fields.
+- students: admission number, name, current class status and limited profile fields.
+- student_class_enrollments: dated class placement history with start/end dates, retained when a student is promoted or transferred.
 - guardians: guardian profile and contact preferences.
 - student_guardians: verified relationship and permissions.
 - staff: staff profile and employment status.
@@ -22,7 +23,8 @@ All school-owned entities include school_id and audit timestamps.
 
 ## Integrity
 - Student admission number unique within a school.
-- One attendance record per student/session.
+- One attendance record per student/day; each record retains the class attended on that date.
+- Offline attendance is validated against the student's dated class enrollment, not only the student's current class.
 - Parent-child links verified by authorized school staff.
 - Teachers may have multiple teaching assignments.
 - Fee entries have unique references and audit history.
