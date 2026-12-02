@@ -422,7 +422,7 @@ async function route(
         throw error;
       }
     });
-    return { status: 200, body: body as Record<string, unknown> };
+    return { status: 201, body: body as Record<string, unknown> };
   }
 
   const studentResultsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results$/);
