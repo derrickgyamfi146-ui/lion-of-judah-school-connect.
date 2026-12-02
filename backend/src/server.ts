@@ -5,6 +5,7 @@ import { AuthenticationError } from "./auth.js";
 import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
 import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
+import { createPendingGuardianLink, decideGuardianLink, parseGuardianLinkInput } from "./guardian-links.js";
 
 interface Authenticator {
   authenticate(headers: IncomingMessage["headers"]): Promise<string>;
@@ -141,6 +142,38 @@ async function route(
     return { status: 201, body };
   }
 
+  const guardianLinksMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/links$/);
+  if (method === "POST" && guardianLinksMatch) {
+    const schoolId = guardianLinksMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    let input;
+    try { input = parseGuardianLinkInput(requestBody); }
+    catch (error) { throw new ApiError(400, "INVALID_GUARDIAN_LINK", error instanceof Error ? error.message : "The guardian link request is invalid."); }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_CREATE_DENIED", "Only school administrators can create guardian link requests.");
+      try { return await createPendingGuardianLink(db, schoolId, userId, input); }
+      catch (error) { if (isDatabaseConstraintError(error)) throw new ApiError(409, "GUARDIAN_LINK_CONFLICT", "Check that the guardian and student belong to this school and that this link does not already exist."); throw error; }
+    });
+    return { status: 201, body };
+  }
+
+  const guardianLinkDecisionMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/links\/([^/]+)$/);
+  if (method === "PATCH" && guardianLinkDecisionMatch) {
+    const schoolId = guardianLinkDecisionMatch[1]!;
+    const linkId = guardianLinkDecisionMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(linkId)) throw new ApiError(400, "INVALID_GUARDIAN_LINK_ID", "The school or guardian link ID is invalid.");
+    const decision = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody) ? (requestBody as Record<string, unknown>).decision : undefined;
+    if (decision !== "verified" && decision !== "rejected") throw new ApiError(400, "INVALID_GUARDIAN_LINK_DECISION", "Decision must be verified or rejected.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "GUARDIAN_LINK_VERIFY_DENIED", "Only school administrators can verify or reject guardian links.");
+      const result = await decideGuardianLink(db, schoolId, userId, linkId, decision);
+      if (!result) throw new ApiError(404, "GUARDIAN_LINK_NOT_FOUND", "The guardian link was not found in this school.");
+      return result;
+    });
+    return { status: 200, body };
+  }
   const guardianChildrenMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/children$/);
   if (method === "GET" && guardianChildrenMatch) {
     const schoolId = guardianChildrenMatch[1]!;
@@ -1138,6 +1171,8 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/guardians\/links$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/guardians\/links\/[^/]+$/.test(url.pathname)
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
