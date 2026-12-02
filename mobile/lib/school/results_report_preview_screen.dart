@@ -163,7 +163,7 @@ class _ResultsReportPreviewScreenState
                         children: [
                           Expanded(child: Text(mark.subject,
                               style: const TextStyle(fontWeight: FontWeight.w600))),
-                          Text('${mark.score}/${mark.maximum}  •  ${_grade(mark.score)}',
+                          Text('${mark.score}/${mark.maximum}  •  ${_grade(mark.score.toDouble())}',
                               style: const TextStyle(fontWeight: FontWeight.bold)),
                         ],
                       ),
