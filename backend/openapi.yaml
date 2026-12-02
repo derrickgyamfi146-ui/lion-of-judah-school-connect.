@@ -517,6 +517,10 @@ paths:
               type: object
               required: [studentId, classId, subjectId, termId, assessmentName, score, maximumScore]
               properties:
+                operationId:
+                  type: string
+                  format: uuid
+                  description: Stable client-generated ID; reuse the same value for every retry.
                 studentId:
                   type: string
                   format: uuid
@@ -554,6 +558,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The operation ID was previously used for different result details.
     get:
       tags: [Results]
       summary: List results visible to the authenticated school member
