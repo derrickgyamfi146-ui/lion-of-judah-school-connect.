@@ -8,6 +8,7 @@ import '../fees/guardian_fee_screen.dart';
 import 'school_communications_screen.dart';
 import 'teacher_results_entry_screen.dart';
 import 'teacher_results_review_screen.dart';
+import 'academic_setup_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../fees/fee_management_screen.dart';
@@ -289,6 +290,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                         builder: (_) => TeacherResultsEntryScreen(
                           schoolId: membership.schoolId,
                           actorUserId: widget.session.account!.user.id,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.school_outlined)),
+                    title: const Text('Academic setup'),
+                    subtitle: const Text('Manage academic years, terms, classes and subjects'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => AcademicSetupScreen(
+                          schoolId: membership.schoolId,
                           api: widget.guardianApi!,
                         ),
                       ),
