@@ -177,7 +177,7 @@ class LocalDatabase {
     if (oldVersion < 5 && newVersion >= 5) {
       await db.execute('DROP INDEX IF EXISTS idx_attendance_unique_student_day');
       await db.execute('''
-        CREATE UNIQUE INDEX idx_attendance_unique_student_date
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_unique_student_date
         ON attendance_drafts(school_id, student_id, attendance_date)
       ''');
       await db.insert(
