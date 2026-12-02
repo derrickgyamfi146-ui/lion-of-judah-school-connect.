@@ -44,6 +44,7 @@ class _AttendanceReviewScreenState extends State<AttendanceReviewScreen> {
   void _reload() {
     _records = _repository.attendanceForDate(
       schoolId: widget.schoolId,
+      actorUserId: widget.actorUserId,
       classId: widget.classId,
       attendanceDate: widget.attendanceDate,
     );
