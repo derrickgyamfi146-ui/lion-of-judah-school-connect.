@@ -32,7 +32,7 @@ Cache only what each role needs. Avoid unnecessary sensitive student data on sha
 
 ## School class and student cache
 
-SQLite schema version 3 adds:
+SQLite schema version 5 adds:
 - `cached_classes`: school-scoped class name, level, stream, academic year, active flag and update time.
 - `cached_students`: school-scoped admission number, display name, class assignment, active status and update time.
 - School cache replacement is transactional and scoped to one `school_id`; another school's cached records are not deleted.
@@ -40,3 +40,15 @@ SQLite schema version 3 adds:
 - Attendance roster queries include active students only.
 
 The cache repository is not an authorization provider. It may be called only with a response already filtered by a trusted server after authentication and permission checks. Never populate it from user-entered school IDs or untrusted client-side role flags. The server must enforce tenant and record-level access independently.
+
+
+## Attendance sync implementation status
+
+The repository now includes:
+- PostgreSQL daily attendance records with school/class/student integrity and row-level policies.
+- A trusted API route for attendance history and batched attendance submission.
+- Idempotency receipts and per-operation accepted, rejected or conflict outcomes.
+- An Android `AttendanceSyncCoordinator` that reads pending attendance operations from SQLite, obtains a bearer token through an injected provider, posts a bounded batch over HTTPS and updates local sync states only after a complete, valid server response.
+- A local `server_record_id` field added through an additive SQLite migration; existing drafts and outbox rows are preserved.
+
+The coordinator is not yet connected to a real identity provider, configured API URL, connectivity/foreground trigger or deployed server. Do not use real student data until those pieces and security review are complete.
