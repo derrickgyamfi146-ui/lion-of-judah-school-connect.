@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../data/school_cache_repository.dart';
 
 /// Administrator-only interface for assigning active teachers to a class,
 /// subject and academic year. Authorization is enforced by the school API.
