@@ -450,7 +450,7 @@ async function route(
     return { status: 200, body };
   }
 
-  const resultEntryOptionsMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/results\\/options$/);
+  const resultEntryOptionsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results\/options$/);
   if (method === "GET" && resultEntryOptionsMatch) {
     const schoolId = resultEntryOptionsMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
