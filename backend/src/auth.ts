@@ -33,8 +33,12 @@ export function createJwtAuthenticator(config: {
         const { payload } = await jwtVerify(token, jwks, {
           issuer: config.issuer,
           audience: config.audience,
+          algorithms: ["RS256", "ES256"],
+          requiredClaims: ["exp", "iat", "sub"],
         });
-        if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+        if (typeof payload.sub !== "string" ||
+            payload.sub.trim().length === 0 ||
+            payload.sub.length > 255) {
           throw new AuthenticationError("The token has no valid subject.");
         }
         return payload.sub;
