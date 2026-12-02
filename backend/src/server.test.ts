@@ -10,6 +10,7 @@ const servers: Server[] = [];
 async function startApi(options?: {
   authenticated?: boolean;
   query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+  rateLimitMaxRequests?: number;
 }) {
   const database: UserDatabase = {
     async withUser<T>(
@@ -32,6 +33,7 @@ async function startApi(options?: {
       },
     },
     database,
+    rateLimitMaxRequests: options?.rateLimitMaxRequests,
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -68,6 +70,29 @@ test("API responses include defensive security headers", async () => {
     "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   );
   assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("authenticated API requests are rate limited per verified account", async () => {
+  const api = await startApi({
+    rateLimitMaxRequests: 2,
+    query: async () => ({
+      rows: [{
+        account_context: {
+          user: { id: "10000000-0000-4000-8000-000000000001", display_name: "Synthetic Test Account", account_active: true },
+          memberships: [],
+        },
+      }],
+    }),
+  });
+  const headers = { authorization: "Bearer valid-test-token" };
+  const first = await fetch(`${api.url}/v1/me`, { headers });
+  const second = await fetch(`${api.url}/v1/me`, { headers });
+  const third = await fetch(`${api.url}/v1/me`, { headers });
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(third.status, 429);
+  assert.equal((await third.json() as { code: string }).code, "RATE_LIMITED");
+  assert.ok(Number(third.headers.get("retry-after")) >= 1);
 });
 
 test("private endpoints reject missing or invalid bearer tokens", async () => {
