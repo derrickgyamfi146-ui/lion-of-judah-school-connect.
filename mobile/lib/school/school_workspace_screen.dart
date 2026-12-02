@@ -6,6 +6,7 @@ import '../auth/account_models.dart';
 import '../auth/school_api_client.dart';
 import '../fees/guardian_fee_screen.dart';
 import 'school_communications_screen.dart';
+import 'teacher_results_entry_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../fees/fee_management_screen.dart';
@@ -250,6 +251,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           api: widget.guardianApi!,
                           canPublish: true,
                           isSchoolAdmin: membership.role == SchoolRole.schoolAdmin,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.guardianApi != null &&
+                  [SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.fact_check_outlined)),
+                    title: const Text('Enter student results'),
+                    subtitle: const Text('Select learners, subjects and terms; save drafts or publish marks'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => TeacherResultsEntryScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
                         ),
                       ),
                     ),
