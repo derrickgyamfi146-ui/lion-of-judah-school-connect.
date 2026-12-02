@@ -10,7 +10,11 @@ export function createJwtAuthenticator(config: {
   issuer: string;
   audience: string;
 }): Authenticator {
-  const jwks = createRemoteJWKSet(new URL(config.jwksUrl));
+  const jwksUrl = new URL(config.jwksUrl);
+  if (jwksUrl.protocol !== "https:") {
+    throw new Error("AUTH_JWKS_URL must use HTTPS.");
+  }
+  const jwks = createRemoteJWKSet(jwksUrl);
 
   return {
     async authenticate(headers) {
