@@ -42,6 +42,12 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function isDateOnly(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 async function assertSchoolMembership(
   db: Queryable,
   userId: string,
@@ -104,8 +110,7 @@ async function route(
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const date = url.searchParams.get("date");
     const classId = url.searchParams.get("classId");
-    if (!date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)
-      || new Date(`${date}T00:00:00.000Z`).toISOString?.().slice(0, 10) !== date) {
+    if (!date || !isDateOnly(date)) {
       throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
     }
     if (classId && !isUuid(classId)) {
