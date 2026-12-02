@@ -40,6 +40,7 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0005_fee_records.sql` adds GHS-denominated invoices and append-only manual payment records. School admins manage financial entries; verified guardians can read only their linked children's invoices and payments; teachers cannot see fee records. Amounts are integer pesewas.
 - `db/migrations/0006_fee_payment_balance_guard.sql` locks each invoice during payment insertion and rejects payments that exceed its remaining balance, including concurrent attempts.
 - `db/migrations/0007_fee_invoice_update_guard.sql` prevents reducing an invoice below payments already received, reassigning a paid invoice to another student/school, or moving a paid invoice out of issued status.
+- `db/migrations/0011_guardian_directory.sql` exposes only active guardian IDs and display names to school administrators through a school-scoped SECURITY DEFINER function; direct user-account RLS remains self-only.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
@@ -78,5 +79,7 @@ The invoice list returns integer pesewa values as decimal strings to avoid JavaS
 
 
 ## Guardian relationship verification
+
+`GET /v1/schools/{schoolId}/guardians/directory` supplies the administrator with active guardian accounts from that school only. It returns IDs and display names, not email addresses or unrelated account details. The database function checks the caller's active school-admin role and does not widen direct account-table access.
 
 Only school administrators can create pending guardian-to-student links and verify or reject them. A pending link grants no access. Verification records the authenticated administrator and server timestamp, and creation/decisions are audited. The guardian and student must already exist as members/records in the same school. No automatic matching by name is used.
