@@ -9,6 +9,7 @@ import '../data/fee_repository.dart';
 import '../data/attendance_repository.dart';
 import '../data/school_cache_repository.dart';
 import '../data/authenticated_roster_refresher.dart';
+import '../data/authenticated_fee_invoice_refresher.dart';
 
 /// Authenticated, cache-backed school workspace.
 ///
@@ -22,6 +23,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     this.attendanceRepository,
     this.onSignOut,
     this.rosterRefresher,
+    this.feeInvoiceRefresher,
   });
 
   final AuthSessionController session;
@@ -29,6 +31,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
   final AttendanceRepository? attendanceRepository;
   final Future<void> Function()? onSignOut;
   final AuthenticatedRosterRefresher? rosterRefresher;
+  final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
 
   @override
   State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
@@ -215,6 +218,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           schoolId: membership.schoolId,
                           actorUserId: widget.session.account!.user.id,
                           repository: FeeRepository(),
+                          invoiceRefresher: widget.feeInvoiceRefresher,
                         ),
                       ),
                     ),
