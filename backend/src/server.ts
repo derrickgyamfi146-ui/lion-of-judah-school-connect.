@@ -46,11 +46,6 @@ function isDatabaseConstraintError(error: unknown): boolean {
   return typeof code === "string" && code.startsWith("23");
 }
 
-function isIsoDate(value: string): boolean {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -722,7 +717,7 @@ async function route(
     const startDate = typeof input.startDate === "string" ? input.startDate : "";
     const endDate = typeof input.endDate === "string" ? input.endDate : "";
     const status = input.status === undefined ? "planned" : input.status;
-    if (!name || name.length > 100 || !isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate || !["planned", "active", "completed"].includes(String(status))) {
+    if (!name || name.length > 100 || !isDateOnly(startDate) || !isDateOnly(endDate) || endDate < startDate || !["planned", "active", "completed"].includes(String(status))) {
       throw new ApiError(400, "INVALID_ACADEMIC_YEAR", "Provide a name, valid start and end dates, and a valid status.");
     }
     const result = await database.withUser(identitySubject, async (db, userId) => {
@@ -755,7 +750,7 @@ async function route(
     const name = typeof input.name === "string" ? input.name.trim() : "";
     const startDate = typeof input.startDate === "string" ? input.startDate : "";
     const endDate = typeof input.endDate === "string" ? input.endDate : "";
-    if (typeof academicYearId !== "string" || !isUuid(academicYearId) || !name || name.length > 100 || !isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate) {
+    if (typeof academicYearId !== "string" || !isUuid(academicYearId) || !name || name.length > 100 || !isDateOnly(startDate) || !isDateOnly(endDate) || endDate < startDate) {
       throw new ApiError(400, "INVALID_TERM", "Provide a valid academicYearId, name and date range.");
     }
     const result = await database.withUser(identitySubject, async (db, userId) => {
