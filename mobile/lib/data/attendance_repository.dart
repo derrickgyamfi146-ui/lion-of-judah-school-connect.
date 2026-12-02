@@ -374,6 +374,7 @@ class AttendanceDraftRecord {
     required this.attendanceDate,
     required this.syncState,
     this.reason,
+    this.serverRecordId,
   });
 
   final String id;
@@ -382,6 +383,7 @@ class AttendanceDraftRecord {
   final String attendanceDate;
   final String syncState;
   final String? reason;
+  final String? serverRecordId;
 
   bool get canEditLocally => syncState == 'pending';
 
@@ -398,6 +400,7 @@ class AttendanceDraftRecord {
       attendanceDate: map['attendance_date'] as String,
       syncState: map['sync_state'] as String,
       reason: map['reason'] as String?,
+      serverRecordId: map['server_record_id'] as String?,
     );
   }
 }
