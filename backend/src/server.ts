@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { AuthenticatedRequestRateLimiter } from "./request-rate-limiter.js";
 import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
@@ -1344,9 +1345,16 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function createApiServer(dependencies: ApiDependencies): Server {
+export function createApiServer(dependencies: ApiDependencies & {
+  rateLimitMaxRequests?: number;
+  rateLimitWindowMs?: number;
+}): Server {
+  const rateLimiter = new AuthenticatedRequestRateLimiter(
+    dependencies.rateLimitMaxRequests ?? 600,
+    dependencies.rateLimitWindowMs ?? 60_000,
+  );
   return createServer((request, response) => {
-    void handleRequest(request, response, dependencies);
+    void handleRequest(request, response, dependencies, rateLimiter);
   });
 }
 
@@ -1354,6 +1362,7 @@ async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
   dependencies: ApiDependencies,
+  rateLimiter: AuthenticatedRequestRateLimiter,
 ): Promise<void> {
   const requestId = randomUUID();
   try {
@@ -1368,6 +1377,15 @@ async function handleRequest(
       return;
     }
     const identitySubject = await dependencies.authenticator.authenticate(request.headers);
+    const rateLimit = rateLimiter.consume(identitySubject);
+    if (!rateLimit.allowed) {
+      response.setHeader("retry-after", String(rateLimit.retryAfterSeconds));
+      send(response, 429, {
+        code: "RATE_LIMITED",
+        message: "Too many requests. Wait briefly and try again.",
+      }, requestId);
+      return;
+    }
     const needsJsonBody = (request.method === "POST" || request.method === "PATCH") && (
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
