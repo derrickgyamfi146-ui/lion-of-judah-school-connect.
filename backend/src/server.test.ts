@@ -766,5 +766,3 @@ test("student result entry rejects scores above maximum before database access",
   assert.equal(response.status, 400);
   assert.equal(queried, false);
 });
-
-});
