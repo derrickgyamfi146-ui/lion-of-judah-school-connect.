@@ -15,10 +15,14 @@ class FeeManagementScreen extends StatefulWidget {
 
 class _FeeManagementScreenState extends State<FeeManagementScreen> {
   late Future<List<CachedFeeInvoice>> invoices;
+  late Future<List<FeePaymentHistoryRecord>> payments;
   bool _refreshing = false;
   @override
   void initState() { super.initState(); _load(); }
-  void _load() { invoices = widget.repository.invoicesForSchool(widget.schoolId); }
+  void _load() {
+    invoices = widget.repository.invoicesForSchool(widget.schoolId);
+    payments = widget.repository.paymentHistoryForSchool(widget.schoolId);
+  }
   String _money(int p) => 'GH₵ ' + (p / 100).toStringAsFixed(2);
 
   Future<void> _refreshInvoices() async {
@@ -107,6 +111,36 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       return ListView(padding: const EdgeInsets.all(16), children: [
         const Text('Invoice balances', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
         const Text('Saved offline payments remain pending until the server confirms them.'),
+        const SizedBox(height: 24),
+        const Text('Payment history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+        FutureBuilder<List<FeePaymentHistoryRecord>>(
+          future: payments,
+          builder: (context, paymentSnapshot) {
+            if (paymentSnapshot.connectionState == ConnectionState.waiting) {
+              return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+            }
+            if (paymentSnapshot.hasError) {
+              return const Text('Could not load payment history from this device.');
+            }
+            final history = paymentSnapshot.data ?? const <FeePaymentHistoryRecord>[];
+            if (history.isEmpty) return const Text('No payments have been recorded on this device.');
+            return Column(children: history.map((payment) => Card(
+              child: ListTile(
+                leading: Icon(payment.isConfirmed ? Icons.verified_outlined : Icons.pending_outlined),
+                title: Text(payment.invoiceNumber + ' • ' + _money(payment.amountPaidPesewas)),
+                subtitle: Text(payment.isConfirmed
+                  ? 'Confirmed receipt: ' + payment.receiptNumber!
+                  : payment.syncState == 'pending'
+                    ? 'Pending synchronization — not a confirmed receipt'
+                    : payment.syncState == 'conflict'
+                      ? 'Needs review — no confirmed receipt'
+                      : 'Not accepted — no confirmed receipt'),
+                isThreeLine: true,
+              ),
+            )).toList()),
+          },
+        ),
+        const SizedBox(height: 12),
         ...rows.map((invoice) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(invoice.invoiceNumber, style: const TextStyle(fontWeight: FontWeight.w600)),
           Text(invoice.description),
