@@ -98,6 +98,39 @@ async function route(
     return { status: 200, body };
   }
 
+  const attendanceListMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance$/);
+  if (method === "GET" && attendanceListMatch) {
+    const schoolId = attendanceListMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const date = url.searchParams.get("date");
+    const classId = url.searchParams.get("classId");
+    if (!date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)
+      || new Date(`${date}T00:00:00.000Z`).toISOString?.().slice(0, 10) !== date) {
+      throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
+    }
+    if (classId && !isUuid(classId)) {
+      throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+        throw new ApiError(403, "ATTENDANCE_ACCESS_DENIED", "You do not have permission to view attendance.");
+      }
+      const result = await db.query(
+        `SELECT id::text AS id, student_id::text AS "studentId",
+                class_id::text AS "classId", attendance_date::text AS "attendanceDate",
+                status, reason, server_created_at AS "serverCreatedAt"
+           FROM public.attendance_records
+          WHERE school_id = $1 AND attendance_date = $2
+            AND ($3::uuid IS NULL OR class_id = $3)
+          ORDER BY class_id, student_id`,
+        [schoolId, date, classId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const attendanceMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance\/sync$/);
   if (method === "POST" && attendanceMatch) {
     const schoolId = attendanceMatch[1]!;
