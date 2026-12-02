@@ -110,28 +110,52 @@ async function route(
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const date = url.searchParams.get("date");
     const classId = url.searchParams.get("classId");
+    const cursor = url.searchParams.get("cursor");
+    const requestedLimit = Number(url.searchParams.get("limit") ?? "100");
     if (!date || !isDateOnly(date)) {
       throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
     }
     if (classId && !isUuid(classId)) {
       throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
     }
+    if (cursor && !isUuid(cursor)) {
+      throw new ApiError(400, "INVALID_CURSOR", "The page cursor is invalid.");
+    }
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 200) {
+      throw new ApiError(400, "INVALID_LIMIT", "The page limit must be between 1 and 200.");
+    }
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const role = await assertSchoolMembership(db, userId, schoolId);
       if (!["school_admin", "teacher", "guardian"].includes(role)) {
         throw new ApiError(403, "ATTENDANCE_ACCESS_DENIED", "You do not have permission to view attendance.");
       }
+      const values: unknown[] = [schoolId, date];
+      const filters = ["school_id = $1", "attendance_date = $2"];
+      if (classId) {
+        values.push(classId);
+        filters.push(`class_id = ${values.length}`);
+      }
+      if (cursor) {
+        values.push(cursor);
+        filters.push(`id > ${values.length}::uuid`);
+      }
+      values.push(requestedLimit + 1);
       const result = await db.query(
         `SELECT id::text AS id, student_id::text AS "studentId",
                 class_id::text AS "classId", attendance_date::text AS "attendanceDate",
                 status, reason, server_created_at AS "serverCreatedAt"
            FROM public.attendance_records
-          WHERE school_id = $1 AND attendance_date = $2
-            AND ($3::uuid IS NULL OR class_id = $3)
-          ORDER BY class_id, student_id`,
-        [schoolId, date, classId],
+          WHERE ${filters.join(" AND ")}
+          ORDER BY id
+          LIMIT ${values.length}`,
+        values,
       );
-      return { items: result.rows };
+      const hasMore = result.rows.length > requestedLimit;
+      const items = result.rows.slice(0, requestedLimit);
+      return {
+        items,
+        nextCursor: hasMore ? String(items[items.length - 1]?.id) : null,
+      };
     });
     return { status: 200, body };
   }
