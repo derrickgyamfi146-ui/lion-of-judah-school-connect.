@@ -110,6 +110,18 @@ class StudentResultDraftRepository {
     required String actorUserId,
   }) async => (await pending(schoolId: schoolId, actorUserId: actorUserId)).length;
 
+  Future<int> conflictCount({
+    required String schoolId,
+    required String actorUserId,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      "SELECT COUNT(*) AS total FROM student_result_drafts WHERE school_id = ? AND actor_user_id = ? AND sync_state = 'conflict'",
+      [schoolId, actorUserId],
+    );
+    return (rows.first['total'] as int?) ?? 0;
+  }
+
   Future<void> markSynced({
     required String schoolId,
     required String actorUserId,
