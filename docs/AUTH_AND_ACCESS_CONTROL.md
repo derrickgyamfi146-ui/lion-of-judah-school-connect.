@@ -173,3 +173,17 @@ The mobile foundation now includes an in-memory `AuthSessionController` that:
 - clears in-memory session state even if remote sign-out reports an error.
 
 This controller does not implement a network provider, token storage, secure Android storage, server-side authorization, or cache deletion. Those remain release blockers. Credentials and tokens must stay inside a future concrete provider and Android secure storage, never ordinary SQLite or logs. Server-side permission checks remain mandatory for every request and queued sync operation.
+
+
+## Current trusted API client implementation
+
+The mobile repository now also includes `SchoolApiClient`:
+- Calls `GET /v1/me` using a caller-supplied bearer token and parses the server's account/membership response into the app's domain model.
+- Recognizes the backend's `guardian` role as the app's parent/guardian role.
+- Fetches authorized class lists and paginated student pages over HTTPS.
+- Rejects non-HTTPS API base URLs, empty tokens and malformed account/roster responses.
+- Does not persist or log access tokens.
+
+The API response shape and OpenAPI `AccountContext` schema now match the mobile account model. General `staff` accounts receive dashboard-only navigation hints by default; the server remains the real authorization boundary.
+
+This is an API client, not a complete sign-in solution. A school-approved identity provider, secure Android token storage, a concrete `AuthRepository`, app navigation wiring and real server deployment are still required.
