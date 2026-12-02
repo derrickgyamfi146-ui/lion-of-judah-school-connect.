@@ -174,7 +174,7 @@ CREATE POLICY terms_admin_update ON public.terms
 CREATE POLICY classes_read_scope ON public.school_classes
   FOR SELECT TO school_app_api
   USING (
-    public.has_school_role(school_id, ARRAY['school_admin','staff'])
+    public.has_school_role(school_id, ARRAY['school_admin'])
     OR public.is_assigned_teacher(school_id, id)
     OR EXISTS (
       SELECT 1 FROM public.students st
@@ -194,7 +194,7 @@ CREATE POLICY classes_admin_update ON public.school_classes
 CREATE POLICY subjects_read_scope ON public.subjects
   FOR SELECT TO school_app_api
   USING (
-    public.has_school_role(school_id, ARRAY['school_admin','staff'])
+    public.has_school_role(school_id, ARRAY['school_admin'])
     OR EXISTS (
       SELECT 1 FROM public.teaching_assignments ta
       WHERE ta.school_id = subjects.school_id
@@ -214,7 +214,7 @@ CREATE POLICY subjects_admin_update ON public.subjects
 CREATE POLICY students_read_scope ON public.students
   FOR SELECT TO school_app_api
   USING (
-    public.has_school_role(school_id, ARRAY['school_admin','staff'])
+    public.has_school_role(school_id, ARRAY['school_admin'])
     OR public.is_assigned_teacher(school_id, class_id)
     OR public.is_verified_guardian(school_id, id)
   );
@@ -253,7 +253,7 @@ CREATE POLICY assignments_admin_update ON public.teaching_assignments
 CREATE POLICY guardian_links_read_related ON public.guardian_student_links
   FOR SELECT TO school_app_api
   USING (guardian_user_id = public.request_user_id()
-    OR public.has_school_role(school_id, ARRAY['school_admin','staff']));
+    OR public.has_school_role(school_id, ARRAY['school_admin']));
 CREATE POLICY guardian_links_admin_insert ON public.guardian_student_links
   FOR INSERT TO school_app_api
   WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
