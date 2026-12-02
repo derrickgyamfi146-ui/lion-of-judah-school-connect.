@@ -190,6 +190,63 @@ async function route(
     return { status: 200, body };
   }
 
+  const guardianContactMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/contact-requests$/);
+  if (method === "GET" && guardianContactMatch) {
+    const schoolId = guardianContactMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian" && role !== "school_admin") {
+        throw new ApiError(403, "CONTACT_REQUEST_LIST_DENIED", "Only guardians and school administrators can view contact requests.");
+      }
+      return listGuardianContactRequests(db, schoolId, userId, role === "school_admin");
+    });
+    return { status: 200, body };
+  }
+  if (method === "POST" && guardianContactMatch) {
+    const schoolId = guardianContactMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    let input;
+    try { input = parseGuardianContactInput(requestBody); }
+    catch (error) { throw new ApiError(400, "INVALID_GUARDIAN_CONTACT", error instanceof Error ? error.message : "The contact request is invalid."); }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") throw new ApiError(403, "CONTACT_REQUEST_CREATE_DENIED", "Only guardians can send a parent contact request.");
+      try {
+        return await createGuardianContactRequest(db, schoolId, userId, input);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("not verified")) {
+          throw new ApiError(403, "CONTACT_CHILD_NOT_VERIFIED", error.message);
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body };
+  }
+  const guardianContactReplyMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/contact-requests\/([^/]+)$/);
+  if (method === "PATCH" && guardianContactReplyMatch) {
+    const schoolId = guardianContactReplyMatch[1]!;
+    const requestId = guardianContactReplyMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(requestId)) throw new ApiError(400, "INVALID_CONTACT_REQUEST_ID", "The school or request ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_CONTACT_REPLY", "Provide a school reply.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const staffReply = typeof input.staffReply === "string" ? input.staffReply.trim() : "";
+    const status = input.status === "closed" ? "closed" : input.status === "responded" ? "responded" : null;
+    if (!staffReply || staffReply.length > 4000 || !status) {
+      throw new ApiError(400, "INVALID_CONTACT_REPLY", "Reply must be 1–4000 characters and status must be responded or closed.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "CONTACT_REQUEST_REPLY_DENIED", "Only school administrators can reply to parent contact requests.");
+      const result = await replyToGuardianContactRequest(db, schoolId, requestId, userId, staffReply, status);
+      if (!result) throw new ApiError(404, "CONTACT_REQUEST_NOT_FOUND", "The contact request was not found in this school.");
+      return result;
+    });
+    return { status: 200, body };
+  }
+
   const guardianDirectoryMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/directory$/);
   if (method === "GET" && guardianDirectoryMatch) {
     const schoolId = guardianDirectoryMatch[1]!;
@@ -1278,6 +1335,8 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/guardians\/links\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/link-requests\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/contact-requests$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/contact-requests\/[^/]+$/.test(url.pathname)
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
