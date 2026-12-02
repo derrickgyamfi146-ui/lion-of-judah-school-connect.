@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 
 import '../auth/auth_session_controller.dart';
+import '../auth/school_api_client.dart';
+import '../fees/guardian_fee_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../fees/fee_management_screen.dart';
@@ -26,6 +28,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     this.rosterRefresher,
     this.feeInvoiceRefresher,
     this.feePaymentSyncCoordinator,
+    this.guardianApi,
   });
 
   final AuthSessionController session;
@@ -35,6 +38,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
   final AuthenticatedRosterRefresher? rosterRefresher;
   final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
   final FeePaymentSyncCoordinator? feePaymentSyncCoordinator;
+  final SchoolApiClient? guardianApi;
 
   @override
   State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
@@ -144,6 +148,22 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
           ),
         ),
       );
+    }
+
+    if (membership.role.name == 'parentGuardian') {
+      final api = widget.guardianApi;
+      if (api == null) {
+        return Scaffold(
+          appBar: AppBar(title: Text(membership.schoolName)),
+          body: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('The approved school service is not connected yet. Your verified child links and fee invoices will appear here once it is configured.'),
+            ),
+          ),
+        );
+      }
+      return GuardianFeeScreen(schoolId: membership.schoolId, api: api);
     }
 
     return Scaffold(
