@@ -605,9 +605,6 @@ void main() {
     client.close();
   });
 
-}
-
-
   test('loads the administrator teacher directory and teaching assignments', () async {
     var calls = 0;
     final client = SchoolApiClient(
@@ -684,3 +681,5 @@ void main() {
     expect(result['id'], '20000000-0000-4000-8000-000000000091');
     client.close();
   });
+
+}
