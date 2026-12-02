@@ -3,7 +3,6 @@ import 'package:lion_of_judah_school_connect/auth/account_models.dart';
 import 'package:lion_of_judah_school_connect/auth/auth_session_controller.dart';
 import 'package:lion_of_judah_school_connect/auth/auth_repository.dart';
 import 'package:lion_of_judah_school_connect/auth/school_api_client.dart';
-import 'package:lion_of_judah_school_connect/data/roster_sync_coordinator.dart';
 import 'package:lion_of_judah_school_connect/data/school_cache_repository.dart';
 import 'package:lion_of_judah_school_connect/data/authenticated_roster_refresher.dart';
 
