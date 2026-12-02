@@ -588,6 +588,36 @@ class SchoolApiClient {
     );
   }
 
+  /// Returns active guardian accounts available for linking in this school.
+  Future<List<Map<String, Object?>>> fetchGuardianDirectory(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/directory',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_directory_response',
+        'The guardian directory could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        if (row['id'] is! String || row['displayName'] is! String) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_directory_response',
+        'The guardian directory contained an invalid record.',
+      );
+    }
+  }
+
   /// Returns pending guardian-link requests for school-administrator review.
   Future<List<Map<String, Object?>>> fetchPendingGuardianLinks(String schoolId) async {
     _requireSchoolId(schoolId);
