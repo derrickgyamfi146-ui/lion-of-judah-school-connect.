@@ -141,3 +141,18 @@ Device clocks can be wrong. Device timestamps are diagnostic only. Server timest
 ## 13. Release gate
 
 The sync layer is not complete until these tests pass against an actual backend and at least two Android devices. Until then, label offline records as local drafts and use fictional data only.
+
+
+## 12. First implemented attendance sync slice
+
+The first end-to-end attendance transport is now represented in the repository:
+
+- The Android app stores each attendance draft and outbox operation together in SQLite.
+- `AttendanceSyncCoordinator` reads only pending attendance-create operations for the active school and account.
+- It maps local snake_case payloads to the API's camelCase schema and does not send the local actor ID as identity.
+- It obtains a bearer token through an injected `AccessTokenProvider`; no identity provider is hard-coded.
+- The API derives the actor and role from the verified JWT and database membership.
+- Accepted and already-applied operations become locally synced and retain the server record ID. Rejected/conflicted items keep their status and error code. Network or malformed-response failures leave pending items intact.
+- Local database migrations are additive; server record IDs are added without deleting drafts or outbox entries.
+
+The coordinator is not yet wired to a real token provider, production API URL, foreground/connectivity trigger or deployed server. Those must be configured and tested before real school data is used.
