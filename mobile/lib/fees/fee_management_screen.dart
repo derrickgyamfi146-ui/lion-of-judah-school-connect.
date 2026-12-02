@@ -125,10 +125,10 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
       if (snapshot.hasError) return const Center(child: Text('Could not load saved fee invoices.'));
       final rows = snapshot.data ?? const <CachedFeeInvoice>[];
-      if (rows.isEmpty) return const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('No invoices are saved on this device yet. Refresh invoices from the approved school service first.', textAlign: TextAlign.center)));
       return ListView(padding: const EdgeInsets.all(16), children: [
         const Text('Invoice balances', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
         const Text('Saved offline payments remain pending until the server confirms them.'),
+        if (rows.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No invoices are saved on this device yet. Refresh invoices from the approved school service first.')),
         const SizedBox(height: 24),
         const Text('Payment history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
         FutureBuilder<List<FeePaymentHistoryRecord>>(
