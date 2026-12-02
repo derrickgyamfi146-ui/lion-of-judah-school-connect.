@@ -42,7 +42,8 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0006_fee_payment_balance_guard.sql` locks each invoice during payment insertion and rejects payments that exceed its remaining balance, including concurrent attempts.
 - `db/migrations/0007_fee_invoice_update_guard.sql` prevents reducing an invoice below payments already received, reassigning a paid invoice to another student/school, or moving a paid invoice out of issued status.
 - `db/migrations/0011_guardian_directory.sql` exposes only active guardian IDs and display names to school administrators through a school-scoped SECURITY DEFINER function; direct user-account RLS remains self-only.
-- `db/migrations/0012_guardian_link_requests.sql` stores private parent child-link requests, enforces school/guardian scope and 30-day expiry, and audits administrator decisions.\n- `db/migrations/0013_guardian_contact_requests.sql` stores private parent-to-school contact requests and administrator replies with school/guardian RLS; it does not send SMS or use a paid messaging provider.
+- `db/migrations/0012_guardian_link_requests.sql` stores private parent child-link requests, enforces school/guardian scope and 30-day expiry, and audits administrator decisions.
+- `db/migrations/0013_guardian_contact_requests.sql` stores private parent-to-school contact requests and administrator replies with school/guardian RLS; it does not send SMS or use a paid messaging provider.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
