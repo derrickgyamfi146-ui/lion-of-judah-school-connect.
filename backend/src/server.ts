@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
@@ -45,9 +46,9 @@ async function assertSchoolMembership(
   db: Queryable,
   userId: string,
   schoolId: string,
-): Promise<void> {
+): Promise<string> {
   const membership = await db.query(
-    "SELECT 1 FROM public.school_memberships WHERE school_id = $1 AND user_id = $2 AND status = 'active'",
+    "SELECT role FROM public.school_memberships WHERE school_id = $1 AND user_id = $2 AND status = 'active'",
     [schoolId, userId],
   );
   const school = await db.query(
@@ -57,6 +58,7 @@ async function assertSchoolMembership(
   if (membership.rows.length === 0 || school.rows.length === 0) {
     throw new ApiError(403, "SCHOOL_ACCESS_DENIED", "You do not have active access to this school.");
   }
+  return String(membership.rows[0]?.role ?? "");
 }
 
 async function route(
@@ -64,6 +66,7 @@ async function route(
   url: URL,
   identitySubject: string,
   database: UserDatabase,
+  requestBody?: unknown,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   if (method === "GET" && url.pathname === "/v1/me") {
     const body = await database.withUser(identitySubject, async (db, userId) => {
@@ -165,6 +168,29 @@ async function route(
   throw new ApiError(404, "NOT_FOUND", "The requested endpoint does not exist.");
 }
 
+
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const contentType = request.headers["content-type"];
+  if (typeof contentType !== "string" || !contentType.toLowerCase().includes("application/json")) {
+    throw new ApiError(415, "JSON_REQUIRED", "Send the request body as JSON.");
+  }
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buffer.length;
+    if (totalBytes > 262144) {
+      throw new ApiError(413, "BODY_TOO_LARGE", "The request body is too large.");
+    }
+    chunks.push(buffer);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  } catch {
+    throw new ApiError(400, "INVALID_JSON", "The request body is not valid JSON.");
+  }
+}
+
 export function createApiServer(dependencies: ApiDependencies): Server {
   return createServer((request, response) => {
     void handleRequest(request, response, dependencies);
@@ -189,9 +215,16 @@ async function handleRequest(
       return;
     }
     const identitySubject = await dependencies.authenticator.authenticate(request.headers);
-    const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database);
+    const isAttendanceSync = request.method === "POST"
+      && /^\\/v1\\/schools\\/[^/]+\\/attendance\\/sync$/.test(url.pathname);
+    const requestBody = isAttendanceSync ? await readJsonBody(request) : undefined;
+    const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
     send(response, result.status, result.body, requestId);
   } catch (error) {
+    if (error instanceof AttendanceInputError) {
+      send(response, 400, { code: "INVALID_ATTENDANCE_REQUEST", message: error.message }, requestId);
+      return;
+    }
     if (error instanceof AuthenticationError) {
       send(response, 401, { code: "UNAUTHORIZED", message: error.message }, requestId);
       return;
