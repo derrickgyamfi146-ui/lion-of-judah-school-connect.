@@ -1244,3 +1244,83 @@ test("teachers and guardians cannot load the administrator teacher directory", a
   assert.equal(response.status, 403);
   assert.equal(directoryQuery, false);
 });
+
+
+test("authenticated guardian can submit a private child-link request without student lookup", async () => {
+  let requestInsert = false;
+  let requestValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.guardian_link_requests")) {
+        requestInsert = true;
+        requestValues = values ?? [];
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ admissionNumber: "LOJ-001", learnerName: "Ama Mensah" }),
+    },
+  );
+  assert.equal(response.status, 201);
+  const body = await response.json() as Record<string, unknown>;
+  assert.match(String(body.message), /Child records remain hidden/);
+  assert.equal("studentId" in body, false);
+  assert.equal(requestInsert, true);
+  assert.deepEqual(requestValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "LOJ-001",
+    "Ama Mensah",
+  ]);
+});
+
+test("non-guardian cannot submit a child-link request", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.guardian_link_requests")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ admissionNumber: "LOJ-001", learnerName: "Ama Mensah" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("only school administrators can approve parent child-link requests", async () => {
+  let attemptedDecision = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("WITH decided AS")) attemptedDecision = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests/20000000-0000-4000-8000-000000000001`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ decision: "verified" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedDecision, false);
+});
