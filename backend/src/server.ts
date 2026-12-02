@@ -425,6 +425,52 @@ async function route(
     return { status: 201, body: body as Record<string, unknown> };
   }
 
+  const studentResultUpdateMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results\/([^/]+)$/);
+  if (method === "PATCH" && studentResultUpdateMatch) {
+    const schoolId = studentResultUpdateMatch[1]!;
+    const resultId = studentResultUpdateMatch[2]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (!isUuid(resultId)) throw new ApiError(400, "INVALID_RESULT_ID", "The result ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_RESULT", "Provide the updated result fields.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const assessmentName = typeof input.assessmentName === "string" ? input.assessmentName.trim() : "";
+    const teacherComment = typeof input.teacherComment === "string" ? input.teacherComment.trim() : "";
+    const score = typeof input.score === "number" ? input.score : Number.NaN;
+    const maximumScore = typeof input.maximumScore === "number" ? input.maximumScore : Number.NaN;
+    const resultStatus = input.status;
+    if (!assessmentName || assessmentName.length > 180 || teacherComment.length > 2000
+        || !Number.isFinite(score) || !Number.isFinite(maximumScore)
+        || score < 0 || maximumScore <= 0 || score > maximumScore
+        || !["draft", "published"].includes(String(resultStatus))) {
+      throw new ApiError(400, "INVALID_RESULT", "Check the assessment name, score, maximum score, comment and status.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "RESULT_UPDATE_DENIED", "Only school administrators and assigned teachers can update draft results.");
+      }
+      const updated = await db.query(
+        \`UPDATE public.student_results
+            SET assessment_name = $3, score = $4, maximum_score = $5,
+                teacher_comment = $6, result_status = $7,
+                published_at = CASE WHEN $7 = 'published' THEN COALESCE(published_at, now()) ELSE NULL END
+          WHERE school_id = $1 AND id = $2 AND result_status = 'draft'
+          RETURNING id::text AS id, assessment_name AS "assessmentName",
+                    score::text AS score, maximum_score::text AS "maximumScore",
+                    teacher_comment AS "teacherComment", result_status AS status,
+                    published_at AS "publishedAt"\`,
+        [schoolId, resultId, assessmentName, score, maximumScore, teacherComment, resultStatus],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "DRAFT_RESULT_NOT_FOUND", "This draft is unavailable, may already be published, or you do not have permission to change it.");
+      }
+      return updated.rows[0];
+    });
+    return { status: 200, body: body as Record<string, unknown> };
+  }
+
   const studentResultsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results$/);
   if (method === "GET" && studentResultsMatch) {
     const schoolId = studentResultsMatch[1]!;
@@ -763,13 +809,14 @@ async function handleRequest(
       return;
     }
     const identitySubject = await dependencies.authenticator.authenticate(request.headers);
-    const needsJsonBody = request.method === "POST" && (
+    const needsJsonBody = (request.method === "POST" || request.method === "PATCH") && (
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/results$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
