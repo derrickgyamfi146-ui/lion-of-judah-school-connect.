@@ -534,6 +534,8 @@ async function handleRequest(
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
