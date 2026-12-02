@@ -640,6 +640,22 @@ class SchoolApiClient {
     }
   }
 
+  Future<Map<String, Object?>> decideGuardianLinkRequest({
+    required String schoolId,
+    required String requestId,
+    required String decision,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (requestId.trim().isEmpty ||
+        (decision != 'verified' && decision != 'rejected')) {
+      throw ArgumentError('Choose a valid child-link request decision.');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/link-requests/${Uri.encodeComponent(requestId)}',
+      {'decision': decision},
+    );
+  }
+
   /// Returns active guardian accounts available for linking in this school.
   Future<List<Map<String, Object?>>> fetchGuardianDirectory(String schoolId) async {
     _requireSchoolId(schoolId);
