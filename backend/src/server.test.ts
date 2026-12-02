@@ -1000,6 +1000,7 @@ test("academic structure creation is school-admin only and uses validated school
     query: async (sql, values) => {
       captured.push(values === undefined ? { sql } : { sql, values });
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
       if (sql.includes("INSERT INTO public.academic_years")) return { rows: [{ id: "20000000-0000-4000-8000-000000000001", name: "2026/2027" }] };
       if (sql.includes("INSERT INTO public.terms")) return { rows: [{ id: "20000000-0000-4000-8000-000000000002", name: "Term 1" }] };
       if (sql.includes("INSERT INTO public.school_classes")) return { rows: [{ id: "20000000-0000-4000-8000-000000000003", name: "JHS 1" }] };
