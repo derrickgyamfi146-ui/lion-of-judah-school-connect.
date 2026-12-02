@@ -165,7 +165,11 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
           ),
         );
       }
-      return GuardianFeeScreen(schoolId: membership.schoolId, api: api);
+      return GuardianFeeScreen(
+        schoolId: membership.schoolId,
+        userId: widget.session.account!.user.id,
+        api: api,
+      );
     }
 
     return Scaffold(
@@ -242,6 +246,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                       MaterialPageRoute(
                         builder: (_) => SchoolCommunicationsScreen(
                           schoolId: membership.schoolId,
+                          userId: widget.session.account!.user.id,
                           api: widget.guardianApi!,
                           canPublish: true,
                           isSchoolAdmin: membership.role == SchoolRole.schoolAdmin,
