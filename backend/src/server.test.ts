@@ -663,7 +663,7 @@ test("guardian results query is scoped to selected child and optional term", asy
   assert.equal(response.status, 200);
   const body = await response.json() as { items: Array<{ status: string }> };
   assert.equal(body.items[0]?.status, "published");
-  assert.match(capturedSql, /r.student_id = \\$2/);
-  assert.match(capturedSql, /r.term_id = \\$3/);
+  assert.match(capturedSql, /r.student_id = \$2/);
+  assert.match(capturedSql, /r.term_id = \$3/);
   assert.deepEqual(capturedValues, [schoolId, studentId, termId]);
 });
