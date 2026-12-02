@@ -561,6 +561,33 @@ class SchoolApiClient {
     }
   }
 
+  Future<Map<String, Object?>> createGuardianLink({
+    required String schoolId,
+    required String guardianUserId,
+    required String studentId,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/links',
+      {'guardianUserId': guardianUserId, 'studentId': studentId},
+    );
+  }
+
+  Future<Map<String, Object?>> decideGuardianLink({
+    required String schoolId,
+    required String linkId,
+    required String decision,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (decision != 'verified' && decision != 'rejected') {
+      throw ArgumentError.value(decision, 'decision');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/links/${Uri.encodeComponent(linkId)}',
+      {'decision': decision},
+    );
+  }
+
   /// Returns pending guardian-link requests for school-administrator review.
   Future<List<Map<String, Object?>>> fetchPendingGuardianLinks(String schoolId) async {
     _requireSchoolId(schoolId);
