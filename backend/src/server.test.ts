@@ -877,3 +877,43 @@ test("guardians cannot load teacher result-entry choices", async () => {
   assert.equal(loadedChoices, false);
 });
 
+test("guardians cannot use staff roster endpoints", async () => {
+  let rosterRead = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.school_classes") || sql.includes("public.students")) rosterRead = true;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  for (const resource of ["classes", "students"]) {
+    const response = await fetch(
+      `${api.url}/v1/schools/${schoolId}/${resource}`,
+      { headers: { authorization: "Bearer valid-test-token" } },
+    );
+    assert.equal(response.status, 403, `${resource} should be staff-only`);
+  }
+  assert.equal(rosterRead, false);
+});
+
+test("staff roster endpoints accept an authorized school administrator", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.school_classes")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041" }] };
+      if (sql.includes("FROM public.students")) return { rows: [{ id: "20000000-0000-4000-8000-000000000051" }] };
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  for (const resource of ["classes", "students"]) {
+    const response = await fetch(
+      `${api.url}/v1/schools/${schoolId}/${resource}`,
+      { headers: { authorization: "Bearer valid-test-token" } },
+    );
+    assert.equal(response.status, 200, `${resource} should load for a school administrator`);
+  }
+});
