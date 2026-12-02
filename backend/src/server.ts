@@ -194,6 +194,37 @@ async function route(
     return { status: 200, body };
   }
 
+  const announcementPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/announcements$/);
+  if (method === "POST" && announcementPostMatch) {
+    const schoolId = announcementPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_ANNOUNCEMENT", "Provide an announcement object.");
+    const input = requestBody as Record<string, unknown>;
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const bodyText = typeof input.body === "string" ? input.body.trim() : "";
+    const classId = input.classId === undefined || input.classId === null ? null : input.classId;
+    if (!title || title.length > 180 || !bodyText || bodyText.length > 8000 || (classId !== null && (typeof classId !== "string" || !isUuid(classId)))) {
+      throw new ApiError(400, "INVALID_ANNOUNCEMENT", "Title must be 1–180 characters, body 1–8000 characters, and classId must be a valid class ID or null.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && !(role === "teacher" && classId !== null)) throw new ApiError(403, "ANNOUNCEMENT_CREATE_DENIED", "Only administrators can publish school-wide notices; teachers may publish to assigned classes.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.school_announcements (school_id, class_id, title, body, created_by)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id::text AS id, class_id::text AS "classId", title, body, published_at AS "publishedAt"`,
+          [schoolId, classId, title, bodyText, userId],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(400, "INVALID_ANNOUNCEMENT_CLASS", "The selected class does not belong to this school or you are not assigned to it.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
   const homeworkMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/homework$/);
   if (method === "GET" && homeworkMatch) {
     const schoolId = homeworkMatch[1]!;
@@ -220,6 +251,39 @@ async function route(
       return { items: result.rows };
     });
     return { status: 200, body };
+  }
+
+  const homeworkPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/homework$/);
+  if (method === "POST" && homeworkPostMatch) {
+    const schoolId = homeworkPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_HOMEWORK", "Provide a homework object.");
+    const input = requestBody as Record<string, unknown>;
+    const classId = input.classId;
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const instructions = typeof input.instructions === "string" ? input.instructions.trim() : "";
+    const dueDate = input.dueDate === undefined || input.dueDate === null ? null : input.dueDate;
+    if (typeof classId !== "string" || !isUuid(classId) || !title || title.length > 180 || !instructions || instructions.length > 8000 || (dueDate !== null && (typeof dueDate !== "string" || !isDateOnly(dueDate)))) {
+      throw new ApiError(400, "INVALID_HOMEWORK", "Provide a valid class ID, a 1–180 character title, 1–8000 character instructions, and an optional valid due date.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") throw new ApiError(403, "HOMEWORK_CREATE_DENIED", "Only school administrators and teachers can publish homework.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.class_homework (school_id, class_id, title, instructions, due_date, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING id::text AS id, class_id::text AS "classId", title, instructions,
+                     due_date::text AS "dueDate", published_at AS "publishedAt"`,
+          [schoolId, classId, title, instructions, dueDate, userId],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(400, "INVALID_HOMEWORK_CLASS", "The selected class does not belong to this school or you are not assigned to it.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
   }
 
   const feeInvoicesMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/invoices$/);
