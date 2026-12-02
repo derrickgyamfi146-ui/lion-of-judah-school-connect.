@@ -6,13 +6,28 @@ import 'package:lion_of_judah_school_connect/data/school_cache_repository.dart';
 import 'package:lion_of_judah_school_connect/school/authenticated_school_app.dart';
 
 void main() {
-  testWidgets('starts at sign in and does not invent a demo account',
+  testWidgets('restores a valid saved session into the school workspace',
+      (tester) async {
+    final repository = _FakeAuthRepository()..restoreResult = _account();
+    await tester.pumpWidget(AuthenticatedSchoolApp(
+      session: AuthSessionController(repository),
+      cache: SchoolCacheRepository(),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lion of Judah'), findsOneWidget);
+    expect(repository.refreshCalls, 1);
+  });
+
+  testWidgets('starts at sign in when no saved session can be restored',
       (tester) async {
     final repository = _FakeAuthRepository();
     await tester.pumpWidget(AuthenticatedSchoolApp(
       session: AuthSessionController(repository),
       cache: SchoolCacheRepository(),
     ));
+
+    await tester.pumpAndSettle();
 
     expect(find.text('Use the account details provided by your school.'),
         findsOneWidget);
@@ -23,6 +38,8 @@ void main() {
 
 class _FakeAuthRepository implements AuthRepository {
   int signInCalls = 0;
+  int refreshCalls = 0;
+  AccountContext? restoreResult;
 
   @override
   Future<AccountContext> signIn({
@@ -37,9 +54,35 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AccountContext> refreshAccountContext() async =>
-      throw UnimplementedError();
+  Future<AccountContext> refreshAccountContext() async {
+    refreshCalls++;
+    final result = restoreResult;
+    if (result == null) {
+      throw const AuthFailure(
+        AuthFailureCode.networkUnavailable,
+        'No saved session is available in this test.',
+      );
+    }
+    return result;
+  }
 
   @override
   Future<void> signOut() async {}
 }
+AccountContext _account() => const AccountContext(
+      user: SignedInUser(
+        id: 'test-user',
+        displayName: 'Test User',
+        accountActive: true,
+      ),
+      memberships: [
+        SchoolMembership(
+          id: 'test-membership',
+          schoolId: 'test-school',
+          schoolName: 'Lion of Judah',
+          role: SchoolRole.schoolAdmin,
+          status: MembershipStatus.active,
+        ),
+      ],
+      activeMembershipId: 'test-membership',
+    );
