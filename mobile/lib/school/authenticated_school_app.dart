@@ -1,7 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-import '../attendance/attendance_repository.dart';
+import '../data/attendance_repository.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/sign_in_screen.dart';
 import '../data/authenticated_roster_refresher.dart';
