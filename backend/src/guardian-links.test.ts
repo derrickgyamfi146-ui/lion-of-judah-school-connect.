@@ -46,3 +46,5 @@ test("missing guardian link is not treated as verified", async () => {
   const db = { query: async () => ({ rows: [] }) };
   assert.equal(await decideGuardianLink(db, schoolId, adminId, linkId, "verified"), null);
 });
+
+// The verification workflow intentionally uses synthetic UUIDs only.
