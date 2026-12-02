@@ -116,3 +116,17 @@ Run these tests against a disposable database before any real data is loaded:
 - No database is deployed and no paid service is activated by adding this document.
 - A production system requires an available host, network access, monitoring, backups and restore testing. Free quotas can change or pause; no unlimited free uptime is promised.
 - If the school cannot approve ongoing hosting and maintenance, keep the app in a synthetic-data development stage and do not promise live parent/teacher synchronization.
+
+## 8. Implemented PostgreSQL baseline (development only)
+
+The repository now contains:
+- `backend/db/migrations/0001_core_school_schema.sql`: initial tenant and academic structure.
+- `backend/db/migrations/0002_row_level_security.sql`: RLS policies for the trusted API database role.
+- `backend/db/tests/0001_core_schema_smoke.sql`: synthetic foreign-key, uniqueness and guardian-verification checks.
+- `backend/db/tests/0002_row_level_security.sql`: synthetic cross-school isolation and verified-guardian visibility checks.
+
+The RLS migration creates a non-login `school_app_api` role. The production API connection role must explicitly `SET LOCAL ROLE school_app_api` within each transaction, set `app.user_id` from the authenticated session (never from a request field), and must not own the tables or have superuser/`BYPASSRLS` privileges. The mobile app must have no database connection or database secret.
+
+The application role has no DELETE permission on school records. Use status changes, archival and audited corrections instead of deleting school history. The baseline currently gives school administrators insert/update access, assigned teachers read access to assigned-class students, and guardians read access only to verified linked children. Some modules and finer field-level rules still need to be added as those modules are implemented.
+
+**Important limitations:** custom PostgreSQL settings are not a way to authenticate untrusted database clients. This design is safe only behind a trusted API that validates identity before setting the context. A compromised API credential or an API endpoint that lets clients choose the user ID would defeat the boundary. The schema and RLS tests are not a substitute for an independent security review, production API tests, backup/restore testing or school approval. No live database or hosting service is deployed.
