@@ -118,16 +118,19 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
     try {
       await _localDataLifecycle.clearCachedData();
     } catch (_) {
+      // Fail closed: do not end the session while another account's private
+      // school snapshots may still be present on this shared device.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Downloaded data could not be cleared. Sign-out will continue, '
-              'but close this app before another person uses this device.',
+              'Downloaded school data could not be cleared. You are still '
+              'signed in. Please try again before handing this device to someone else.',
             ),
           ),
         );
       }
+      return;
     }
 
     try {
