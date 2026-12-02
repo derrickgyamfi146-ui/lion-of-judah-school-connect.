@@ -2,11 +2,23 @@
 import 'package:flutter/material.dart';
 
 import '../auth/auth_session_controller.dart';
+import '../auth/account_models.dart';
+import '../auth/school_api_client.dart';
+import '../fees/guardian_fee_screen.dart';
+import 'school_communications_screen.dart';
+import 'teacher_results_entry_screen.dart';
+import 'teacher_results_review_screen.dart';
+import 'academic_setup_screen.dart';
+import 'teacher_assignment_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
+import '../fees/fee_management_screen.dart';
+import '../data/fee_repository.dart';
 import '../data/attendance_repository.dart';
 import '../data/school_cache_repository.dart';
 import '../data/authenticated_roster_refresher.dart';
+import '../data/authenticated_fee_invoice_refresher.dart';
+import '../data/fee_payment_sync_coordinator.dart';
 
 /// Authenticated, cache-backed school workspace.
 ///
@@ -20,6 +32,9 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     this.attendanceRepository,
     this.onSignOut,
     this.rosterRefresher,
+    this.feeInvoiceRefresher,
+    this.feePaymentSyncCoordinator,
+    this.guardianApi,
   });
 
   final AuthSessionController session;
@@ -27,6 +42,9 @@ class SchoolWorkspaceScreen extends StatefulWidget {
   final AttendanceRepository? attendanceRepository;
   final Future<void> Function()? onSignOut;
   final AuthenticatedRosterRefresher? rosterRefresher;
+  final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
+  final FeePaymentSyncCoordinator? feePaymentSyncCoordinator;
+  final SchoolApiClient? guardianApi;
 
   @override
   State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
@@ -138,6 +156,26 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
       );
     }
 
+    if (membership.role.name == 'parentGuardian') {
+      final api = widget.guardianApi;
+      if (api == null) {
+        return Scaffold(
+          appBar: AppBar(title: Text(membership.schoolName)),
+          body: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('The approved school service is not connected yet. Your verified child links and fee invoices will appear here once it is configured.'),
+            ),
+          ),
+        );
+      }
+      return GuardianFeeScreen(
+        schoolId: membership.schoolId,
+        userId: widget.session.account!.user.id,
+        api: api,
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(membership.schoolName),
@@ -200,6 +238,121 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                 'Only records already authorized and cached for this school appear here.',
               ),
               const SizedBox(height: 14),
+              if (widget.guardianApi != null &&
+                  [SchoolRole.schoolAdmin, SchoolRole.teacher, SchoolRole.staff].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.campaign_outlined)),
+                    title: const Text('Announcements and homework'),
+                    subtitle: const Text('Read school notices and class assignments'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SchoolCommunicationsScreen(
+                          schoolId: membership.schoolId,
+                          userId: widget.session.account!.user.id,
+                          api: widget.guardianApi!,
+                          canPublish: true,
+                          isSchoolAdmin: membership.role == SchoolRole.schoolAdmin,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.guardianApi != null &&
+                  [SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.fact_check_outlined)),
+                    title: const Text('Review student results'),
+                    subtitle: const Text('View saved drafts and published marks for your authorized classes'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => TeacherResultsReviewScreen(
+                          schoolId: membership.schoolId,
+                          currentUserId: widget.session.account!.user.id,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.guardianApi != null &&
+                  [SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.fact_check_outlined)),
+                    title: const Text('Enter student results'),
+                    subtitle: const Text('Select learners, subjects and terms; save drafts or publish marks'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => TeacherResultsEntryScreen(
+                          schoolId: membership.schoolId,
+                          actorUserId: widget.session.account!.user.id,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.school_outlined)),
+                    title: const Text('Academic setup'),
+                    subtitle: const Text('Manage academic years, terms, classes and subjects'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => AcademicSetupScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.assignment_ind_outlined)),
+                    title: const Text('Teacher assignments'),
+                    subtitle: const Text('Assign teachers to classes, subjects and academic years'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => TeacherAssignmentScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.account_balance_wallet_outlined)),
+                    title: const Text('School fees'),
+                    subtitle: const Text('View invoices and record payments, including offline'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => FeeManagementScreen(
+                          schoolId: membership.schoolId,
+                          actorUserId: widget.session.account!.user.id,
+                          repository: FeeRepository(),
+                          invoiceRefresher: widget.feeInvoiceRefresher,
+                          paymentSyncCoordinator: widget.feePaymentSyncCoordinator,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ...classes.map((schoolClass) => Card(
                     child: ListTile(
                       leading: const CircleAvatar(

@@ -33,3 +33,10 @@ This is only a secure storage component. It does not authenticate a user, issue 
 6. clear tokens on logout and when refresh proves the session invalid.
 
 The app must not ship with fake credentials or a placeholder token. Real student data remains prohibited until the provider, backend deployment, authorization tests and school approval are complete.
+
+
+## Latest integration status (2 December 2026)
+
+A provider-neutral `SecureAuthRepository` now connects the token store to an injected `IdentityProviderSessionClient` and the school API. On sign-in it persists provider-issued tokens and then fetches the server-authorized account context. On refresh it rotates and stores the token pair before revalidating account context. On sign-out it clears local tokens even if remote sign-out fails. App-startup restoration now uses this repository path and validates the account with the server.
+
+Automated CI currently passes Flutter analysis/tests, Android debug build, backend API checks, and PostgreSQL schema/security tests. However, no real identity provider has been selected or configured, and no production API is deployed. This adapter is not live authentication. Provider selection, native sign-in flow review, backend issuer/JWKS/audience configuration, real-device backup/restore tests, and school approval remain release blockers. In particular, do not use OAuth's deprecated password grant; if the selected provider requires browser-based Authorization Code with PKCE, redesign the current identifier/password form to use the provider's supported native-app flow. See [Identity Provider Integration and Release Gate](IDENTITY_PROVIDER_INTEGRATION.md).

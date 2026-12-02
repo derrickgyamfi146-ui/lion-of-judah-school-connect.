@@ -34,6 +34,7 @@ class AuthFailureCode {
   AuthFailureCode._();
 
   static const invalidCredentials = 'invalid_credentials';
+  static const sessionExpired = 'session_expired';
   static const accountDisabled = 'account_disabled';
   static const membershipUnavailable = 'membership_unavailable';
   static const networkUnavailable = 'network_unavailable';

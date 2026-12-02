@@ -212,11 +212,13 @@ class AttendanceRepository {
   /// Loads saved attendance for a class/date in a stable display order.
   Future<List<AttendanceDraftRecord>> attendanceForDate({
     required String schoolId,
+    required String actorUserId,
     required String classId,
     required DateTime attendanceDate,
   }) async {
     final rows = await draftsForDate(
       schoolId: schoolId,
+      actorUserId: actorUserId,
       classId: classId,
       attendanceDate: attendanceDate,
     );
@@ -292,17 +294,26 @@ class AttendanceRepository {
 
   Future<List<Map<String, Object?>>> draftsForDate({
     required String schoolId,
+    required String actorUserId,
     required String classId,
     required DateTime attendanceDate,
   }) async {
     _requireText(schoolId, 'schoolId');
+    _requireText(actorUserId, 'actorUserId');
     _requireText(classId, 'classId');
     final db = await _localDatabase.database;
-    return db.query(
-      'attendance_drafts',
-      where: 'school_id = ? AND class_id = ? AND attendance_date = ?',
-      whereArgs: [schoolId, classId, _dateOnly(attendanceDate)],
-      orderBy: 'created_at ASC',
+    return db.rawQuery(
+      '''SELECT a.*
+         FROM attendance_drafts a
+         INNER JOIN sync_outbox o
+           ON o.operation_id = a.operation_id
+          AND o.school_id = a.school_id
+        WHERE a.school_id = ?
+          AND o.actor_user_id = ?
+          AND a.class_id = ?
+          AND a.attendance_date = ?
+        ORDER BY a.created_at ASC''',
+      [schoolId, actorUserId, classId, _dateOnly(attendanceDate)],
     );
   }
 

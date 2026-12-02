@@ -1,0 +1,427 @@
+// ignore_for_file: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../auth/school_api_client.dart';
+import '../data/guardian_data_cache_repository.dart';
+import '../school/school_communications_screen.dart';
+
+/// Guardian-only, read-only fee view. Cached records are partitioned by account.
+class GuardianFeeScreen extends StatefulWidget {
+  const GuardianFeeScreen({
+    super.key,
+    required this.schoolId,
+    required this.userId,
+    required this.api,
+  });
+
+  final String schoolId;
+  final String userId;
+  final SchoolApiClient api;
+
+  @override
+  State<GuardianFeeScreen> createState() => _GuardianFeeScreenState();
+}
+
+class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
+  final GuardianDataCacheRepository _cache = GuardianDataCacheRepository();
+  List<GuardianLinkedChild> _children = const [];
+  List<Map<String, Object?>> _invoices = const [];
+  List<Map<String, Object?>> _attendance = const [];
+  List<Map<String, Object?>> _results = const [];
+  String? _selectedStudentId;
+  bool _loadingChildren = true;
+  bool _loadingInvoices = false;
+  bool _offlineChildren = false;
+  bool _offlineInvoices = false;
+  bool _offlineAttendance = false;
+  bool _offlineResults = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final cached = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'children',
+      );
+      if (!mounted) return;
+      final cachedAttendance = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'attendance',
+      );
+      if (mounted && cachedAttendance.isNotEmpty) {
+        setState(() {
+          _attendance = cachedAttendance;
+          _offlineAttendance = true;
+        });
+      }
+      if (cached.isNotEmpty) {
+        setState(() {
+          _children = _parseChildren(cached);
+          _offlineChildren = true;
+          _loadingChildren = false;
+        });
+        if (_children.isNotEmpty) {
+          await _selectChild(_selectedStudentId ?? _children.first.studentId,
+              refreshOnline: false);
+        }
+      }
+    } catch (_) {
+      // A damaged cache is treated as empty; the authenticated API is retried.
+    }
+
+    try {
+      final fresh = await widget.api.fetchGuardianChildren(widget.schoolId);
+      final rows = fresh.map((child) => <String, Object?>{
+        'studentId': child.studentId,
+        'studentName': child.studentName,
+        'admissionNumber': child.admissionNumber,
+      }).toList(growable: false);
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'children',
+        items: rows,
+      );
+      if (!mounted) return;
+      final previous = _selectedStudentId;
+      setState(() {
+        _children = fresh;
+        _offlineChildren = false;
+        _loadingChildren = false;
+        if (!fresh.any((child) => child.studentId == previous)) {
+          _selectedStudentId = fresh.isEmpty ? null : fresh.first.studentId;
+          _invoices = const [];
+        }
+      });
+      final verifiedIds = fresh.map((child) => child.studentId).toSet();
+      final filteredAttendance = _attendance
+          .where((row) => verifiedIds.contains(row['studentId']))
+          .toList(growable: false);
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'attendance',
+        items: filteredAttendance,
+      );
+      final cachedResults = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'results',
+      );
+      final filteredResults = cachedResults
+          .where((row) => verifiedIds.contains(row['studentId']) && row['status'] == 'published')
+          .toList(growable: false);
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'results',
+        items: filteredResults,
+      );
+      if (mounted) {
+        setState(() {
+          _attendance = filteredAttendance;
+          _results = filteredResults
+              .where((row) => row['studentId'] == _selectedStudentId)
+              .map((row) => Map<String, Object?>.from(row)..remove('studentId'))
+              .toList(growable: false);
+          _offlineResults = _results.isNotEmpty;
+        });
+      }
+      if (_selectedStudentId != null) {
+        await _selectChild(_selectedStudentId!, refreshOnline: true);
+      }
+      try {
+        final attendance = await widget.api.fetchGuardianAttendance(widget.schoolId);
+        await _cache.save(
+          userId: widget.userId,
+          schoolId: widget.schoolId,
+          resource: 'attendance',
+          items: attendance,
+        );
+        if (mounted) {
+          setState(() {
+            _attendance = attendance;
+            _offlineAttendance = false;
+          });
+        }
+      } catch (_) {
+        // Keep the last verified, account-scoped attendance snapshot.
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingChildren = false);
+      if (_children.isNotEmpty && _selectedStudentId != null) {
+        // Previously verified child links are displayed as last-known data.
+        return;
+      }
+    }
+  }
+
+  List<GuardianLinkedChild> _parseChildren(List<Map<String, Object?>> rows) {
+    try {
+      return rows.map((row) => GuardianLinkedChild(
+        studentId: row['studentId'] as String,
+        studentName: row['studentName'] as String,
+        admissionNumber: row['admissionNumber'] as String,
+      )).toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _selectChild(String studentId, {bool refreshOnline = true}) async {
+    if (!_children.any((child) => child.studentId == studentId)) return;
+    setState(() {
+      _selectedStudentId = studentId;
+      _loadingInvoices = true;
+      _offlineInvoices = false;
+    });
+
+    final cached = await _cache.load(
+      userId: widget.userId,
+      schoolId: widget.schoolId,
+      resource: 'invoices',
+    );
+    if (!mounted || _selectedStudentId != studentId) return;
+    try {
+      final childRows = cached.where((row) => row['studentId'] == studentId)
+          .map((row) => Map<String, Object?>.from(row)
+            ..remove('studentId'))
+          .toList(growable: false);
+      setState(() {
+        _invoices = childRows;
+        _offlineInvoices = childRows.isNotEmpty;
+        _loadingInvoices = false;
+      });
+    } catch (_) {
+      // Invalid cached data is ignored.
+    }
+
+    final cachedResults = await _cache.load(
+      userId: widget.userId,
+      schoolId: widget.schoolId,
+      resource: 'results',
+    );
+    if (!mounted || _selectedStudentId != studentId) return;
+    final childResults = cachedResults
+        .where((row) => row['studentId'] == studentId && row['status'] == 'published')
+        .map((row) => Map<String, Object?>.from(row)..remove('studentId'))
+        .toList(growable: false);
+    setState(() {
+      _results = childResults;
+      _offlineResults = childResults.isNotEmpty;
+    });
+
+    if (!refreshOnline) return;
+    try {
+      final fresh = await widget.api.fetchFeeInvoices(
+        widget.schoolId,
+        studentId: studentId,
+      );
+      final verifiedIds = _children.map((child) => child.studentId).toSet();
+      final combined = cached.where((row) =>
+          row['studentId'] != studentId && verifiedIds.contains(row['studentId'])).toList()
+        ..addAll(fresh.map((invoice) => <String, Object?>{
+          ...invoice,
+          'studentId': studentId,
+        }));
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'invoices',
+        items: combined,
+      );
+      if (!mounted || _selectedStudentId != studentId) return;
+      setState(() {
+        _invoices = fresh;
+        _offlineInvoices = false;
+        _loadingInvoices = false;
+      });
+    } catch (_) {
+      if (mounted && _selectedStudentId == studentId) {
+        setState(() => _loadingInvoices = false);
+      }
+    }
+
+    try {
+      final freshResults = await widget.api.fetchGuardianResults(
+        widget.schoolId,
+        studentId: studentId,
+      );
+      final verifiedIds = _children.map((child) => child.studentId).toSet();
+      final allCached = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'results',
+      );
+      final combinedResults = allCached.where((row) =>
+          row['studentId'] != studentId &&
+          verifiedIds.contains(row['studentId']) &&
+          row['status'] == 'published').toList()
+        ..addAll(freshResults.map((result) => <String, Object?>{
+          ...result,
+          'studentId': studentId,
+        }));
+      await _cache.save(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'results',
+        items: combinedResults,
+      );
+      if (mounted && _selectedStudentId == studentId) {
+        setState(() {
+          _results = freshResults;
+          _offlineResults = false;
+        });
+      }
+    } catch (_) {
+      // Keep the last account-scoped published result snapshot while offline.
+    }
+  }
+
+  int _amount(Object? value) {
+    if (value is int) return value;
+    if (value is String) return int.tryParse(value) ?? 0;
+    if (value is num && value.isFinite) return value.toInt();
+    return 0;
+  }
+
+  String _money(Object? value) =>
+      'GH₵ ${(_amount(value) / 100).toStringAsFixed(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My children’s school fees'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            tooltip: 'Announcements and homework',
+            icon: const Icon(Icons.campaign_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SchoolCommunicationsScreen(
+                  schoolId: widget.schoolId,
+                  userId: widget.userId,
+                  api: widget.api,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: _loadingChildren && _children.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : _children.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No verified children are linked to this account yet. Connect to the internet or ask the school office to verify the parent-child link.'),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (_offlineChildren || _offlineInvoices || _offlineAttendance || _offlineResults)
+                      const Card(
+                        child: ListTile(
+                          leading: Icon(Icons.cloud_off_outlined),
+                          title: Text('Showing saved information'),
+                          subtitle: Text('This may be out of date. Connect to refresh verified links and balances.'),
+                        ),
+                      ),
+                    const Text('Choose your child', style: TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedStudentId ?? _children.first.studentId,
+                      decoration: const InputDecoration(border: OutlineInputBorder()),
+                      items: _children.map((child) => DropdownMenuItem(
+                        value: child.studentId,
+                        child: Text('${child.studentName} • ${child.admissionNumber}'),
+                      )).toList(),
+                      onChanged: (value) {
+                        if (value != null) _selectChild(value);
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    const Text('Fee invoices', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    if (_loadingInvoices && _invoices.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_invoices.isEmpty)
+                      const Text('There are no issued fee invoices available for this child.')
+                    else
+                      ..._invoices.map((invoice) => Card(
+                        child: ListTile(
+                          title: Text(invoice['invoiceNumber'] as String? ?? 'Fee invoice'),
+                          subtitle: Text(
+                            '${invoice['description'] as String? ?? ''}\n'
+                            'Due: ${_money(invoice['amountDuePesewas'])}  •  '
+                            'Paid: ${_money(invoice['amountPaidPesewas'])}\n'
+                            'Balance: ${_money(invoice['balancePesewas'])}',
+                          ),
+                          isThreeLine: true,
+                        ),
+                      )),
+                    const SizedBox(height: 20),
+                    const Text('Published results', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    if (_results.isEmpty)
+                      const Text('No published results are available for this child yet.')
+                    else
+                      ..._results.map((result) {
+                        final score = double.tryParse(result['score'] as String? ?? '') ?? 0;
+                        final maximum = double.tryParse(result['maximumScore'] as String? ?? '') ?? 0;
+                        final percentage = maximum > 0 ? (score / maximum * 100) : 0;
+                        return Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.assessment_outlined),
+                            title: Text(result['subjectName'] as String? ?? 'Subject'),
+                            subtitle: Text(
+                              '${result['assessmentName'] as String? ?? 'Assessment'} • '
+                              '${result['termName'] as String? ?? 'Term'}\n'
+                              'Score: ${score.toStringAsFixed(2)} / ${maximum.toStringAsFixed(2)} '
+                              '(${percentage.toStringAsFixed(1)}%)'
+                              '${(result['teacherComment'] as String?)?.isNotEmpty == true ? '\n${result['teacherComment']}' : ''}',
+                            ),
+                            isThreeLine: (result['teacherComment'] as String?)?.isNotEmpty == true,
+                          ),
+                        );
+                      }),
+                    const SizedBox(height: 20),
+                    const Text('Attendance history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    if (_attendance.where((row) => row['studentId'] == _selectedStudentId).isEmpty)
+                      const Text('No attendance records are available for this child yet.')
+                    else
+                      ..._attendance.where((row) => row['studentId'] == _selectedStudentId).map((row) => Card(
+                        child: ListTile(
+                          leading: Icon(
+                            row['status'] == 'present' ? Icons.check_circle_outline :
+                            row['status'] == 'late' ? Icons.schedule :
+                            row['status'] == 'excused' ? Icons.info_outline :
+                            Icons.cancel_outlined,
+                          ),
+                          title: Text((row['status'] as String).toUpperCase()),
+                          subtitle: Text('${row['attendanceDate'] as String}${(row['reason'] as String?)?.isNotEmpty == true ? ' • ${row['reason']}' : ''}'),
+                        ),
+                      )),
+                    const SizedBox(height: 12),
+                    const Text('This is a read-only view. Contact the school office for payment and receipt confirmation.'),
+                  ],
+                ),
+    );
+  }
+}

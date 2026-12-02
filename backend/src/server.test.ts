@@ -178,6 +178,50 @@ test("attendance history uses the authenticated school membership", async () => 
   assert.equal(body.items[0]?.status, "present");
 });
 
+test("guardian can request recent attendance for one linked child without a date", async () => {
+  let capturedSql = "";
+  let capturedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.attendance_records")) {
+        capturedSql = sql;
+        capturedValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", studentId: "20000000-0000-4000-8000-000000000051", status: "present" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const studentId = "20000000-0000-4000-8000-000000000051";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/attendance?studentId=${studentId}`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ status: string }> };
+  assert.equal(body.items[0]?.status, "present");
+  assert.match(capturedSql, /student_id = \$2/);
+  assert.match(capturedSql, /ORDER BY attendance_date DESC, id DESC/);
+  assert.deepEqual(capturedValues, [schoolId, studentId, 201]);
+});
+
+test("non-guardian cannot request unfiltered recent attendance history", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      throw new Error("Attendance query must not run without a date for staff.");
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/attendance`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 400);
+});
+
 test("attendance history returns a bounded page and next cursor", async () => {
   const api = await startApi({
     query: async (sql) => {
@@ -234,4 +278,922 @@ test("attendance history binds optional class and cursor parameters safely", asy
   assert.match(capturedSql, /id > \$4::uuid/);
   assert.match(capturedSql, /LIMIT \$5/);
   assert.deepEqual(capturedValues, [schoolId, "2026-12-01", classId, cursor, 26]);
+});
+
+test("school administrator can record a manual fee payment with server-derived identity", async () => {
+  const statements: string[] = [];
+  const api = await startApi({
+    query: async (sql) => {
+      statements.push(sql);
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.sync_operation_receipts")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.fee_payments")) return { rows: [{ id: "20000000-0000-4000-8000-000000000101" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments/sync`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: "10000000-0000-4000-8000-000000000101",
+        invoiceId: "10000000-0000-4000-8000-000000000091",
+        amountPaidPesewas: 25000,
+        paymentMethod: "mobile_money_manual",
+        referenceNote: "MoMo ref 123",
+        receivedAtDevice: "2026-12-02T09:00:00.000Z",
+      }),
+    },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { status: string; receiptNumber: string };
+  assert.equal(body.status, "accepted");
+  assert.equal(body.receiptNumber, "RCPT-10000000-0000-4000-8000-000000000101");
+  assert.ok(statements.some((sql) => sql.includes("INSERT INTO public.fee_payments")));
+});
+
+test("guardians cannot record fee payments", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.fee_payments")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments/sync`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: "10000000-0000-4000-8000-000000000101",
+        invoiceId: "10000000-0000-4000-8000-000000000091",
+        amountPaidPesewas: 25000,
+        paymentMethod: "cash",
+        receivedAtDevice: "2026-12-02T09:00:00.000Z",
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("school administrator can view invoice balances", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.fee_invoices")) {
+        return { rows: [{ invoiceNumber: "INV-001", amountDuePesewas: "125000", amountPaidPesewas: "50000", balancePesewas: "75000" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ balancePesewas: string }> };
+  assert.equal(body.items[0]?.balancePesewas, "75000");
+});
+
+test("school administrator can issue an invoice with server-derived school and creator", async () => {
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.fee_invoices")) {
+        insertValues = values ?? [];
+        return { rows: [{ invoiceId: String(insertValues[0]), invoiceNumber: String(insertValues[5]), status: "issued" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        academicYearId: "10000000-0000-4000-8000-000000000021",
+        termId: "10000000-0000-4000-8000-000000000031",
+        description: "Term 1 tuition",
+        amountDuePesewas: 125000,
+        dueDate: "2027-01-15",
+      }),
+    },
+  );
+  assert.equal(response.status, 201);
+  const body = await response.json() as { invoiceNumber: string; status: string };
+  assert.equal(body.status, "issued");
+  assert.match(body.invoiceNumber, /^INV-/);
+  assert.equal(insertValues[1], "10000000-0000-4000-8000-000000000001");
+  assert.equal(insertValues[9], "10000000-0000-4000-8000-000000000001");
+});
+
+test("guardians cannot issue fee invoices", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.fee_invoices")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        academicYearId: "10000000-0000-4000-8000-000000000021",
+        termId: "10000000-0000-4000-8000-000000000031",
+        description: "Term 1 tuition",
+        amountDuePesewas: 125000,
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+
+test("guardian linked-children endpoint returns only verified links for the signed-in guardian", async () => {
+  let childQuery = "";
+  let childValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.guardian_student_links")) {
+        childQuery = sql;
+        childValues = values ?? [];
+        return { rows: [{
+          studentId: "20000000-0000-4000-8000-000000000051",
+          studentName: "Test Learner",
+          admissionNumber: "LOJ-001",
+        }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/guardians/children`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ studentId: string; studentName: string }> };
+  assert.equal(body.items.length, 1);
+  assert.equal(body.items[0]?.studentId, "20000000-0000-4000-8000-000000000051");
+  assert.match(childQuery, /gsl\.guardian_user_id = \$2/);
+  assert.match(childQuery, /gsl\.verification_status = 'verified'/);
+  assert.deepEqual(childValues, [schoolId, "10000000-0000-4000-8000-000000000001"]);
+});
+
+test("non-guardian cannot list linked children", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/children`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+});
+
+test("guardian announcement list is school-scoped and relies on database recipient policies", async () => {
+  let listQuery = "";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.school_announcements")) {
+        listQuery = sql;
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "School notice" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/announcements`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: { title: string }[] };
+  assert.equal(body.items[0]?.title, "School notice");
+  assert.match(listQuery, /WHERE school_id = \$1/);
+  assert.match(listQuery, /LIMIT 100/);
+});
+
+test("homework list rejects non-member roles", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "student" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      throw new Error("Homework query must not run for a student role.");
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+});
+
+
+test("teacher can publish an announcement only to a class and server derives creator", async () => {
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.school_announcements")) {
+        insertValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "Class update" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + (new URL(api.url).port) + "/v1/schools/10000000-0000-4000-8000-000000000001/announcements",
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        classId: "10000000-0000-4000-8000-000000000041",
+        title: "Class update",
+        body: "Bring your exercise books.",
+        createdBy: "spoofed-user",
+      }),
+    },
+  );
+  assert.equal(response.status, 201);
+  assert.equal(insertValues[4], "10000000-0000-4000-8000-000000000001");
+});
+
+test("teacher cannot publish a school-wide announcement", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.school_announcements")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/announcements`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ title: "All school", body: "Important notice" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("guardian cannot publish homework", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.class_homework")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        classId: "10000000-0000-4000-8000-000000000041",
+        title: "Math",
+        instructions: "Complete page 10.",
+        dueDate: "2026-12-08",
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("homework publishing rejects impossible due dates before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        classId: "10000000-0000-4000-8000-000000000041",
+        title: "Math",
+        instructions: "Complete page 10.",
+        dueDate: "2026-02-30",
+      }),
+    },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
+
+test("guardian must select a child before requesting published results", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      throw new Error("Results query must not run without a selected child.");
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + (new URL(api.url).port) +
+      "/v1/schools/10000000-0000-4000-8000-000000000001/results",
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 400);
+  const body = await response.json() as { code: string };
+  assert.equal(body.code, "STUDENT_ID_REQUIRED");
+});
+
+test("guardian results query is scoped to selected child and optional term", async () => {
+  let capturedSql = "";
+  let capturedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.student_results")) {
+        capturedSql = sql;
+        capturedValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "published" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const studentId = "20000000-0000-4000-8000-000000000051";
+  const termId = "30000000-0000-4000-8000-000000000041";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/results?studentId=${studentId}&termId=${termId}`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ status: string }> };
+  assert.equal(body.items[0]?.status, "published");
+  assert.match(capturedSql, /r.student_id = \$2/);
+  assert.match(capturedSql, /r.term_id = \$3/);
+  assert.match(capturedSql, /CASE WHEN \d+::text = 'guardian' THEN NULL ELSE r\.recorded_by::text END AS "recordedBy"/);
+  assert.deepEqual(capturedValues, [schoolId, studentId, termId, "guardian"]);
+});
+
+test("assigned teacher can enter a draft result for database assignment checks", async () => {
+  let insertSql = "";
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.student_results")) {
+        insertSql = sql;
+        insertValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "draft" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const payload = {
+    operationId: "40000000-0000-4000-8000-000000000001",
+    studentId: "10000000-0000-4000-8000-000000000051",
+    classId: "10000000-0000-4000-8000-000000000041",
+    subjectId: "10000000-0000-4000-8000-000000000081",
+    termId: "30000000-0000-4000-8000-000000000033",
+    assessmentName: "Mid-term test",
+    score: 18,
+    maximumScore: 20,
+    teacherComment: "Good work",
+  };
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/results`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(response.status, 201);
+  assert.match(insertSql, /INSERT INTO public.student_results/);
+  assert.deepEqual(insertValues.slice(0, 10), [
+    schoolId, payload.studentId, payload.classId, payload.subjectId,
+    payload.termId, payload.assessmentName, payload.score,
+    payload.maximumScore, payload.teacherComment, "draft",
+  ]);
+  assert.equal(insertValues[11], payload.operationId);
+  assert.match(insertSql, /ON CONFLICT \(school_id, operation_id\) DO NOTHING/);
+});
+
+test("assigned staff can update only an existing draft and may publish it", async () => {
+  let updateSql = "";
+  let updateValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("UPDATE public.student_results")) {
+        updateSql = sql;
+        updateValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", status: "published" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const resultId = "20000000-0000-4000-8000-000000000071";
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/results/${resultId}`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ assessmentName: "Mid-term", score: 19, maximumScore: 20, teacherComment: "Excellent", status: "published" }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(updateSql, /result_status = 'draft'/);
+  assert.match(updateSql, /published_at = CASE WHEN \$7 = 'published'/);
+  assert.deepEqual(updateValues, [schoolId, resultId, "Mid-term", 19, 20, "Excellent", "published"]);
+});
+
+test("invalid draft result update is rejected before database write", async () => {
+  let updated = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("UPDATE public.student_results")) updated = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/20000000-0000-4000-8000-000000000071`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ assessmentName: "Bad score", score: 21, maximumScore: 20, status: "published" }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(updated, false);
+});
+
+test("guardian cannot enter student results", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.student_results")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + (new URL(api.url).port) +
+      "/v1/schools/10000000-0000-4000-8000-000000000001/results",
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        classId: "10000000-0000-4000-8000-000000000041",
+        subjectId: "10000000-0000-4000-8000-000000000081",
+        termId: "30000000-0000-4000-8000-000000000033",
+        assessmentName: "Test",
+        score: 10,
+        maximumScore: 10,
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedInsert, false);
+});
+
+test("student result entry rejects scores above maximum before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        classId: "10000000-0000-4000-8000-000000000041",
+        subjectId: "10000000-0000-4000-8000-000000000081",
+        termId: "30000000-0000-4000-8000-000000000033",
+        assessmentName: "Test",
+        score: 11,
+        maximumScore: 10,
+      }),
+    },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
+test("teacher result-entry choices are restricted to assigned classes and class-specific subjects", async () => {
+  const queries: string[] = [];
+  let subjectQuery = "";
+  let subjectValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      queries.push(sql);
+      if (sql.includes("FROM public.subjects sub")) {
+        subjectQuery = sql;
+        subjectValues = values ?? [];
+      }
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.school_classes sc")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041", name: "Primary 4" }] };
+      if (sql.includes("FROM public.students st")) return { rows: [{ id: "20000000-0000-4000-8000-000000000051", classId: "20000000-0000-4000-8000-000000000041" }] };
+      if (sql.includes("FROM public.subjects sub")) return { rows: [{ id: "20000000-0000-4000-8000-000000000061", name: "Mathematics" }] };
+      if (sql.includes("FROM public.terms t")) return { rows: [{ id: "20000000-0000-4000-8000-000000000071", name: "Term 1" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/options?classId=20000000-0000-4000-8000-000000000041`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { classes: unknown[]; students: unknown[]; subjects: unknown[]; terms: unknown[] };
+  assert.equal(body.classes.length, 1);
+  assert.equal(body.students.length, 1);
+  assert.equal(body.subjects.length, 1);
+  assert.equal(body.terms.length, 1);
+  assert.ok(queries.some((sql) => sql.includes("ta.staff_user_id = $3") && sql.includes("ta.assignment_status = 'active'")));
+  assert.match(subjectQuery, /ta\.class_id = \$4/);
+  assert.match(subjectQuery, /ta\.academic_year_id = sc\.academic_year_id/);
+  assert.deepEqual(subjectValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "teacher",
+    "10000000-0000-4000-8000-000000000001",
+    "20000000-0000-4000-8000-000000000041",
+  ]);
+});
+
+test("guardians cannot load teacher result-entry choices", async () => {
+  let loadedChoices = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      loadedChoices = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/options`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(loadedChoices, false);
+});
+
+test("guardians cannot use staff roster endpoints", async () => {
+  let rosterRead = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.school_classes") || sql.includes("public.students")) rosterRead = true;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  for (const resource of ["classes", "students"]) {
+    const response = await fetch(
+      `${api.url}/v1/schools/${schoolId}/${resource}`,
+      { headers: { authorization: "Bearer valid-test-token" } },
+    );
+    assert.equal(response.status, 403, `${resource} should be staff-only`);
+  }
+  assert.equal(rosterRead, false);
+});
+
+test("staff roster endpoints accept an authorized school administrator", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.school_classes")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041" }] };
+      if (sql.includes("FROM public.students")) return { rows: [{ id: "20000000-0000-4000-8000-000000000051" }] };
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  for (const resource of ["classes", "students"]) {
+    const response = await fetch(
+      `${api.url}/v1/schools/${schoolId}/${resource}`,
+      { headers: { authorization: "Bearer valid-test-token" } },
+    );
+    assert.equal(response.status, 200, `${resource} should load for a school administrator`);
+  }
+});
+
+test("academic setup read endpoints scope records to the requested school", async () => {
+  const captured: Array<{ sql: string; values?: unknown[] }> = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      captured.push(values === undefined ? { sql } : { sql, values });
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.academic_years")) return { rows: [{ id: "20000000-0000-4000-8000-000000000001", name: "2026/2027" }] };
+      if (sql.includes("FROM public.terms")) return { rows: [{ id: "20000000-0000-4000-8000-000000000002", name: "Term 1" }] };
+      if (sql.includes("FROM public.subjects")) return { rows: [{ id: "20000000-0000-4000-8000-000000000003", name: "English" }] };
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token" };
+  const years = await fetch(`${api.url}/v1/schools/${schoolId}/academic-years`, { headers });
+  assert.equal(years.status, 200);
+  assert.equal((await years.json() as { items: unknown[] }).items.length, 1);
+
+  const yearId = "20000000-0000-4000-8000-000000000001";
+  const terms = await fetch(`${api.url}/v1/schools/${schoolId}/terms?academicYearId=${yearId}`, { headers });
+  assert.equal(terms.status, 200);
+  assert.equal((await terms.json() as { items: unknown[] }).items.length, 1);
+
+  const subjects = await fetch(`${api.url}/v1/schools/${schoolId}/subjects`, { headers });
+  assert.equal(subjects.status, 200);
+  assert.equal((await subjects.json() as { items: unknown[] }).items.length, 1);
+
+  for (const call of captured.filter((entry) => /FROM public\.(academic_years|terms|subjects)/.test(entry.sql))) {
+    assert.match(call.sql, /WHERE school_id = \$1/);
+    assert.equal(call.values?.[0], schoolId);
+  }
+  const termCall = captured.find((entry) => entry.sql.includes("FROM public.terms"));
+  assert.deepEqual(termCall?.values, [schoolId, yearId]);
+});
+
+test("guardians may read academic years and terms but not the staff subject catalogue", async () => {
+  let subjectCatalogueRead = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.subjects")) subjectCatalogueRead = true;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token" };
+  for (const resource of ["academic-years", "terms"]) {
+    const response = await fetch(`${api.url}/v1/schools/${schoolId}/${resource}`, { headers });
+    assert.equal(response.status, 200);
+  }
+  const subjects = await fetch(`${api.url}/v1/schools/${schoolId}/subjects`, { headers });
+  assert.equal(subjects.status, 403);
+  assert.equal(subjectCatalogueRead, false);
+});
+
+test("academic setup endpoints reject malformed school and year identifiers before reads", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const headers = { authorization: "Bearer valid-test-token" };
+  const invalidSchool = await fetch(`${api.url}/v1/schools/nope/academic-years`, { headers });
+  assert.equal(invalidSchool.status, 400);
+  const invalidYear = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/terms?academicYearId=nope`,
+    { headers },
+  );
+  assert.equal(invalidYear.status, 400);
+  assert.equal(queried, false);
+});
+
+test("academic structure creation is school-admin only and uses validated school-scoped inserts", async () => {
+  const captured: Array<{ sql: string; values?: unknown[] }> = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      captured.push(values === undefined ? { sql } : { sql, values });
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.academic_years")) return { rows: [{ id: "20000000-0000-4000-8000-000000000001", name: "2026/2027" }] };
+      if (sql.includes("INSERT INTO public.terms")) return { rows: [{ id: "20000000-0000-4000-8000-000000000002", name: "Term 1" }] };
+      if (sql.includes("INSERT INTO public.school_classes")) return { rows: [{ id: "20000000-0000-4000-8000-000000000003", name: "JHS 1" }] };
+      if (sql.includes("INSERT INTO public.subjects")) return { rows: [{ id: "20000000-0000-4000-8000-000000000004", name: "English" }] };
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const requests: Array<[string, Record<string, unknown>]> = [
+    [`/v1/schools/${schoolId}/academic-years`, { name: "2026/2027", startDate: "2026-09-01", endDate: "2027-07-31" }],
+    [`/v1/schools/${schoolId}/terms`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "Term 1", startDate: "2026-09-01", endDate: "2026-12-15" }],
+    [`/v1/schools/${schoolId}/classes`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "JHS 1", streamName: "A" }],
+    [`/v1/schools/${schoolId}/subjects`, { name: "English", code: "eng" }],
+  ];
+  for (const [path, payload] of requests) {
+    const response = await fetch(`${api.url}${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
+    const responseText = await response.text();
+    assert.equal(response.status, 201, `${path}: ${responseText}`);
+  }
+  const writes = captured.filter((entry) => /INSERT INTO public\.(academic_years|terms|school_classes|subjects)/.test(entry.sql));
+  assert.equal(writes.length, 4);
+  for (const write of writes) assert.equal(write.values?.[0], schoolId);
+  assert.deepEqual(writes[3]?.values, [schoolId, "English", "ENG"]);
+});
+
+test("guardians cannot create academic years, terms, classes or subjects", async () => {
+  let writes = 0;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (/INSERT INTO public\.(academic_years|terms|school_classes|subjects)/.test(sql)) writes += 1;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const requests: Array<[string, Record<string, unknown>]> = [
+    [`/v1/schools/${schoolId}/academic-years`, { name: "2026/2027", startDate: "2026-09-01", endDate: "2027-07-31" }],
+    [`/v1/schools/${schoolId}/terms`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "Term 1", startDate: "2026-09-01", endDate: "2026-12-15" }],
+    [`/v1/schools/${schoolId}/classes`, { academicYearId: "20000000-0000-4000-8000-000000000001", name: "JHS 1" }],
+    [`/v1/schools/${schoolId}/subjects`, { name: "English", code: "ENG" }],
+  ];
+  for (const [path, payload] of requests) {
+    const response = await fetch(`${api.url}${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
+    assert.equal(response.status, 403, path);
+  }
+  assert.equal(writes, 0);
+});
+
+test("academic structure creation rejects malformed dates and identifiers before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [] };
+    },
+  });
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const invalidYear = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-years`, {
+    method: "POST", headers, body: JSON.stringify({ name: "2026/2027", startDate: "2026-02-30", endDate: "2027-07-31" }),
+  });
+  assert.equal(invalidYear.status, 400);
+  const invalidSubject = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/subjects`, {
+    method: "POST", headers, body: JSON.stringify({ name: "English", code: "BAD CODE" }),
+  });
+  assert.equal(invalidSubject.status, 400);
+  const invalidSchool = await fetch(`${api.url}/v1/schools/nope/classes`, {
+    method: "POST", headers, body: JSON.stringify({ academicYearId: "20000000-0000-4000-8000-000000000001", name: "JHS 1" }),
+  });
+  assert.equal(invalidSchool.status, 400);
+  assert.equal(queried, false);
+});
+
+
+test("only school administrators can create teaching assignments", async () => {
+  let inserted = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("INSERT INTO public.teaching_assignments")) {
+        inserted = true;
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000091" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      staffUserId: "10000000-0000-4000-8000-000000000002",
+      classId: "20000000-0000-4000-8000-000000000041",
+      subjectId: "20000000-0000-4000-8000-000000000061",
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+    }),
+  });
+  assert.equal(response.status, 201);
+  assert.equal(inserted, true);
+});
+
+test("guardians cannot create or list teaching assignments", async () => {
+  let assignmentQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("public.teaching_assignments")) assignmentQuery = true;
+      return { rows: [] };
+    },
+  });
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const created = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      staffUserId: "10000000-0000-4000-8000-000000000002",
+      classId: "20000000-0000-4000-8000-000000000041",
+      subjectId: "20000000-0000-4000-8000-000000000061",
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+    }),
+  });
+  const listed = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, { headers });
+  assert.equal(created.status, 403);
+  assert.equal(listed.status, 403);
+  assert.equal(assignmentQuery, false);
+});
+
+test("teachers can list only their own teaching assignments", async () => {
+  let capturedSql = "";
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.teaching_assignments ta")) {
+        capturedSql = sql;
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  assert.match(capturedSql, /ta\.staff_user_id = \$3/);
+});
+
+
+test("teacher directory is limited to school administrators and active teachers", async () => {
+  let directoryQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("FROM public.school_memberships sm")) {
+        directoryQuery = true;
+        assert.match(sql, /sm\.role = 'teacher'/);
+        assert.match(sql, /sp\.employment_status = 'active'/);
+        return { rows: [{ id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" }] };
+      }
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teachers`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(directoryQuery, true);
+  assert.deepEqual((await response.json() as { items: unknown[] }).items, [
+    { id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" },
+  ]);
+});
+
+test("teachers and guardians cannot load the administrator teacher directory", async () => {
+  let directoryQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.school_memberships sm")) directoryQuery = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teachers`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(directoryQuery, false);
 });

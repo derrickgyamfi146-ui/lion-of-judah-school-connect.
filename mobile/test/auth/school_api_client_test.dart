@@ -184,4 +184,502 @@ void main() {
     expect(page.hasMore, isTrue);
     client.close();
   });
+
+  test('loads only the guardian children returned by the verified-link endpoint', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(
+          request.url.path,
+          '/v1/schools/10000000-0000-4000-8000-000000000001/guardians/children',
+        );
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'studentId': '10000000-0000-4000-8000-000000000051',
+              'studentName': 'Verified Child',
+              'admissionNumber': 'LOJ-0002',
+            },
+          ],
+        }), 200);
+      }),
+    );
+  
+    final children = await client.fetchGuardianChildren(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(children, hasLength(1));
+    expect(children.single.studentName, 'Verified Child');
+    expect(children.single.admissionNumber, 'LOJ-0002');
+    client.close();
+  });
+
+  test('loads announcements with the authenticated school session', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/announcements');
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'classId': null,
+              'title': 'School notice',
+              'body': 'Term opens Monday.',
+              'publishedAt': '2026-12-01T08:00:00Z',
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final items = await client.fetchAnnouncements(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(items.single['title'], 'School notice');
+    client.close();
+  });
+
+  test('loads class homework and rejects malformed records', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async => http.Response(jsonEncode({
+        'items': [
+          {
+            'id': '20000000-0000-4000-8000-000000000081',
+            'classId': '10000000-0000-4000-8000-000000000041',
+            'title': 'Mathematics',
+            'instructions': 'Complete exercise 2.',
+            'dueDate': '2026-12-05',
+            'publishedAt': '2026-12-01T08:00:00Z',
+          },
+        ],
+      }), 200)),
+    );
+    final items = await client.fetchHomework(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(items.single['instructions'], 'Complete exercise 2.');
+    client.close();
+
+    final malformed = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((_) async => http.Response(
+        jsonEncode({'items': [{'id': 'missing-fields'}]}),
+        200,
+      )),
+    );
+    await expectLater(
+      malformed.fetchHomework('10000000-0000-4000-8000-000000000001'),
+      throwsA(isA<SchoolApiException>()),
+    );
+    malformed.close();
+  });
+
+
+  test('publishes announcements and homework with the signed-in token', () async {
+    var calls = 0;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'staff-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.headers['authorization'], 'Bearer staff-token');
+        expect(request.headers['content-type'], 'application/json');
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        if (request.url.path.endsWith('/announcements')) {
+          calls++;
+          expect(payload['title'], 'Sports day');
+          expect(payload['body'], 'Sports day is Friday.');
+          expect(payload['classId'], isNull);
+          return http.Response(jsonEncode({'id': 'notice-1', ...payload}), 201);
+        }
+        calls++;
+        expect(request.url.path.endsWith('/homework'), isTrue);
+        expect(payload['classId'], '10000000-0000-4000-8000-000000000041');
+        expect(payload['dueDate'], '2026-12-05');
+        return http.Response(jsonEncode({'id': 'homework-1', ...payload}), 201);
+      }),
+    );
+
+    final announcement = await client.publishAnnouncement(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      title: 'Sports day',
+      body: 'Sports day is Friday.',
+    );
+    final homework = await client.publishHomework(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      classId: '10000000-0000-4000-8000-000000000041',
+      title: 'Mathematics',
+      instructions: 'Complete exercise 2.',
+      dueDate: '2026-12-05',
+    );
+    expect(announcement['id'], 'notice-1');
+    expect(homework['id'], 'homework-1');
+    expect(calls, 2);
+    client.close();
+  });
+
+  test('loads guardian attendance history with optional child filter', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/attendance');
+        expect(request.url.queryParameters['studentId'],
+            '10000000-0000-4000-8000-000000000051');
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'studentId': '10000000-0000-4000-8000-000000000051',
+              'classId': '10000000-0000-4000-8000-000000000041',
+              'attendanceDate': '2026-12-01',
+              'status': 'present',
+              'reason': null,
+            },
+          ],
+          'nextCursor': null,
+        }), 200);
+      }),
+    );
+    final records = await client.fetchGuardianAttendance(
+      '10000000-0000-4000-8000-000000000001',
+      studentId: '10000000-0000-4000-8000-000000000051',
+    );
+    expect(records.single['status'], 'present');
+    expect(records.single['attendanceDate'], '2026-12-01');
+    client.close();
+  });
+
+
+
+  test('loads only published results for the selected verified child', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/results');
+        expect(request.url.queryParameters['studentId'],
+            '10000000-0000-4000-8000-000000000051');
+        expect(request.url.queryParameters['termId'],
+            '30000000-0000-4000-8000-000000000033');
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'studentId': '10000000-0000-4000-8000-000000000051',
+              'subjectName': 'Mathematics',
+              'termName': 'Term 1',
+              'assessmentName': 'Examination',
+              'score': '85.00',
+              'maximumScore': '100.00',
+              'teacherComment': 'Good progress',
+              'status': 'published',
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final results = await client.fetchGuardianResults(
+      '10000000-0000-4000-8000-000000000001',
+      studentId: '10000000-0000-4000-8000-000000000051',
+      termId: '30000000-0000-4000-8000-000000000033',
+    );
+    expect(results.single['subjectName'], 'Mathematics');
+    expect(results.single['status'], 'published');
+    client.close();
+  });
+
+  test('loads authorized class, student, subject and term choices', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/results/options');
+        expect(request.url.queryParameters['classId'],
+            '10000000-0000-4000-8000-000000000041');
+        expect(request.headers['authorization'], 'Bearer teacher-token');
+        return http.Response(jsonEncode({
+          'classes': [{'id': '10000000-0000-4000-8000-000000000041', 'name': 'Primary 4'}],
+          'students': [{'id': '10000000-0000-4000-8000-000000000051', 'displayName': 'Ama'}],
+          'subjects': [{'id': '10000000-0000-4000-8000-000000000061', 'name': 'Mathematics'}],
+          'terms': [{'id': '30000000-0000-4000-8000-000000000071', 'name': 'Term 1'}],
+        }), 200);
+      }),
+    );
+    final options = await client.fetchResultEntryOptions(
+      '10000000-0000-4000-8000-000000000001',
+      classId: '10000000-0000-4000-8000-000000000041',
+    );
+    expect(options['classes']!.single['name'], 'Primary 4');
+    expect(options['students']!.single['displayName'], 'Ama');
+    expect(options['subjects']!.single['name'], 'Mathematics');
+    expect(options['terms']!.single['name'], 'Term 1');
+    client.close();
+  });
+
+  test('sends a stable operation ID when syncing an offline result draft', () async {
+    const operationId = '40000000-0000-4000-8000-000000000001';
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/results');
+        expect(request.headers['authorization'], 'Bearer teacher-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['operationId'], operationId);
+        expect(body['status'], 'draft');
+        return http.Response(jsonEncode({
+          'id': '50000000-0000-4000-8000-000000000001',
+          'operationId': operationId,
+          'status': 'draft',
+        }), 201);
+      }),
+    );
+    final result = await client.createStudentResult(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      studentId: '10000000-0000-4000-8000-000000000051',
+      classId: '10000000-0000-4000-8000-000000000041',
+      subjectId: '10000000-0000-4000-8000-000000000081',
+      termId: '30000000-0000-4000-8000-000000000033',
+      assessmentName: 'Mid-term test',
+      score: 18,
+      maximumScore: 20,
+      operationId: operationId,
+    );
+    expect(result['operationId'], operationId);
+    client.close();
+  });
+
+
+  test('updates and publishes an existing result draft with bearer authentication', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/results/20000000-0000-4000-8000-000000000071');
+        expect(request.headers['authorization'], 'Bearer teacher-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['status'], 'published');
+        expect(body['score'], 19);
+        return http.Response(jsonEncode({
+          'id': '20000000-0000-4000-8000-000000000071',
+          'status': 'published',
+        }), 200);
+      }),
+    );
+    final result = await client.updateStudentResult(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      resultId: '20000000-0000-4000-8000-000000000071',
+      assessmentName: 'Mid-term',
+      score: 19,
+      maximumScore: 20,
+      teacherComment: 'Excellent',
+      publish: true,
+    );
+    expect(result['status'], 'published');
+    client.close();
+  });
+
+  test('loads school results for staff and validates draft and published status', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'staff-token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/results');
+        expect(request.headers['authorization'], 'Bearer staff-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'studentId': '20000000-0000-4000-8000-000000000051',
+              'studentName': 'Test Learner',
+              'subjectName': 'Mathematics',
+              'termName': 'Term 1',
+              'assessmentName': 'Mid-term',
+              'score': '18.00',
+              'maximumScore': '20.00',
+              'status': 'draft',
+              'recordedBy': '10000000-0000-4000-8000-000000000011',
+            },
+          ],
+        }), 200);
+      }),
+    );
+
+    final rows = await client.fetchSchoolResults(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single['studentName'], 'Test Learner');
+    expect(rows.single['status'], 'draft');
+    expect(rows.single['recordedBy'], '10000000-0000-4000-8000-000000000011');
+    client.close();
+  });
+
+
+  test('creates school academic years, terms, classes and subjects using bearer auth', () async {
+    final paths = <String>[];
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        expect(request.method, 'POST');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(payload, isNotEmpty);
+        return http.Response(jsonEncode({'id': '20000000-0000-4000-8000-000000000001'}), 201);
+      }),
+    );
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    const yearId = '20000000-0000-4000-8000-000000000002';
+    await client.createAcademicYear(
+      schoolId: schoolId,
+      name: '2026/2027',
+      startDate: '2026-09-01',
+      endDate: '2027-07-31',
+    );
+    await client.createSchoolTerm(
+      schoolId: schoolId,
+      academicYearId: yearId,
+      name: 'Term 1',
+      startDate: '2026-09-01',
+      endDate: '2026-12-15',
+    );
+    await client.createSchoolClass(
+      schoolId: schoolId,
+      academicYearId: yearId,
+      name: 'JHS 1',
+      streamName: 'A',
+    );
+    await client.createSchoolSubject(
+      schoolId: schoolId,
+      name: 'English',
+      code: 'ENG',
+    );
+    expect(paths, [
+      '/v1/schools/$schoolId/academic-years',
+      '/v1/schools/$schoolId/terms',
+      '/v1/schools/$schoolId/classes',
+      '/v1/schools/$schoolId/subjects',
+    ]);
+    client.close();
+  });
+
+  test('loads academic years, terms filtered by year and active subjects', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/academic-years')) {
+          return http.Response(jsonEncode({'items': [{'id': 'year-1', 'name': '2026/2027'}]}), 200);
+        }
+        if (request.url.path.endsWith('/terms')) {
+          expect(request.url.queryParameters['academicYearId'], 'year-1');
+          return http.Response(jsonEncode({'items': [{'id': 'term-1', 'name': 'Term 1'}]}), 200);
+        }
+        expect(request.url.path.endsWith('/subjects'), isTrue);
+        return http.Response(jsonEncode({'items': [{'id': 'subject-1', 'name': 'English'}]}), 200);
+      }),
+    );
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    expect((await client.fetchAcademicYears(schoolId)).single['name'], '2026/2027');
+    expect((await client.fetchSchoolTerms(schoolId, academicYearId: 'year-1')).single['name'], 'Term 1');
+    expect((await client.fetchSchoolSubjects(schoolId)).single['name'], 'English');
+    client.close();
+  });
+
+  test('loads the administrator teacher directory and teaching assignments', () async {
+    var calls = 0;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        if (request.url.path.endsWith('/teachers')) {
+          calls++;
+          return http.Response(jsonEncode({
+            'items': [
+              {
+                'id': '10000000-0000-4000-8000-000000000002',
+                'displayName': 'Teacher One',
+                'staffNumber': 'T-001',
+              },
+            ],
+          }), 200);
+        }
+        expect(request.url.path.endsWith('/teaching-assignments'), isTrue);
+        calls++;
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000091',
+              'staffUserId': '10000000-0000-4000-8000-000000000002',
+              'classId': '20000000-0000-4000-8000-000000000041',
+              'className': 'JHS 1',
+              'subjectId': '20000000-0000-4000-8000-000000000061',
+              'subjectName': 'English',
+              'academicYearId': '20000000-0000-4000-8000-000000000001',
+              'academicYearName': '2026/2027',
+              'status': 'active',
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final teachers = await client.fetchSchoolTeachers(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    final assignments = await client.fetchTeachingAssignments(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(teachers.single['displayName'], 'Teacher One');
+    expect(assignments.single['subjectName'], 'English');
+    expect(calls, 2);
+    client.close();
+  });
+
+  test('creates a teaching assignment using the authenticated API session', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/teaching-assignments');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['staffUserId'], '10000000-0000-4000-8000-000000000002');
+        expect(body['classId'], '20000000-0000-4000-8000-000000000041');
+        expect(body['subjectId'], '20000000-0000-4000-8000-000000000061');
+        expect(body['academicYearId'], '20000000-0000-4000-8000-000000000001');
+        return http.Response(jsonEncode({'id': '20000000-0000-4000-8000-000000000091'}), 201);
+      }),
+    );
+    final result = await client.createTeachingAssignment(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      staffUserId: '10000000-0000-4000-8000-000000000002',
+      classId: '20000000-0000-4000-8000-000000000041',
+      subjectId: '20000000-0000-4000-8000-000000000061',
+      academicYearId: '20000000-0000-4000-8000-000000000001',
+    );
+    expect(result['id'], '20000000-0000-4000-8000-000000000091');
+    client.close();
+  });
+
 }

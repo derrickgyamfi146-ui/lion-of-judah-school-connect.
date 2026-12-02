@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
+import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
+import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
 
 interface Authenticator {
@@ -37,6 +39,13 @@ function send(
   });
   response.end(JSON.stringify({ ...body, requestId }));
 }
+
+function isDatabaseConstraintError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && code.startsWith("23");
+}
+
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -111,19 +120,519 @@ async function route(
     return { status: 200, body };
   }
 
+  if (method === "POST" && /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)) {
+    const schoolId = url.pathname.split("/")[3]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const input = parseFeeInvoiceInput(requestBody);
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "FEE_INVOICE_CREATE_DENIED", "Only school administrators can issue fee invoices.");
+      }
+      try {
+        return await createFeeInvoice(db, schoolId, userId, input);
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) {
+          throw new ApiError(400, "INVALID_FEE_INVOICE_REFERENCE", "Check that the student, academic year and term belong to this school and that the term belongs to the selected academic year.");
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body };
+  }
+
+  const guardianChildrenMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/children$/);
+  if (method === "GET" && guardianChildrenMatch) {
+    const schoolId = guardianChildrenMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "guardian") {
+        throw new ApiError(403, "GUARDIAN_CHILD_ACCESS_DENIED", "Only a guardian can view linked children.");
+      }
+      const result = await db.query(
+        `SELECT st.id::text AS "studentId",
+                st.display_name AS "studentName",
+                st.admission_number AS "admissionNumber"
+           FROM public.guardian_student_links gsl
+           JOIN public.students st
+             ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+          WHERE gsl.school_id = $1
+            AND gsl.guardian_user_id = $2
+            AND gsl.verification_status = 'verified'
+          ORDER BY st.display_name, st.id`,
+        [schoolId, userId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const announcementsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/announcements$/);
+  if (method === "GET" && announcementsMatch) {
+    const schoolId = announcementsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const classId = url.searchParams.get("classId");
+    if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian", "staff"].includes(role)) {
+        throw new ApiError(403, "ANNOUNCEMENT_ACCESS_DENIED", "You do not have permission to view announcements.");
+      }
+      const values: unknown[] = [schoolId];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const result = await db.query(
+        `SELECT id::text AS id, class_id::text AS "classId", title, body,
+                published_at AS "publishedAt"
+           FROM public.school_announcements
+          WHERE school_id = $1${classFilter}
+          ORDER BY published_at DESC, id DESC
+          LIMIT 100`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const announcementPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/announcements$/);
+  if (method === "POST" && announcementPostMatch) {
+    const schoolId = announcementPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_ANNOUNCEMENT", "Provide an announcement object.");
+    const input = requestBody as Record<string, unknown>;
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const bodyText = typeof input.body === "string" ? input.body.trim() : "";
+    const classId = input.classId === undefined || input.classId === null ? null : input.classId;
+    if (!title || title.length > 180 || !bodyText || bodyText.length > 8000 || (classId !== null && (typeof classId !== "string" || !isUuid(classId)))) {
+      throw new ApiError(400, "INVALID_ANNOUNCEMENT", "Title must be 1–180 characters, body 1–8000 characters, and classId must be a valid class ID or null.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && !(role === "teacher" && classId !== null)) throw new ApiError(403, "ANNOUNCEMENT_CREATE_DENIED", "Only administrators can publish school-wide notices; teachers may publish to assigned classes.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.school_announcements (school_id, class_id, title, body, created_by)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id::text AS id, class_id::text AS "classId", title, body, published_at AS "publishedAt"`,
+          [schoolId, classId, title, bodyText, userId],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(400, "INVALID_ANNOUNCEMENT_CLASS", "The selected class does not belong to this school or you are not assigned to it.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const homeworkMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/homework$/);
+  if (method === "GET" && homeworkMatch) {
+    const schoolId = homeworkMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const classId = url.searchParams.get("classId");
+    if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+        throw new ApiError(403, "HOMEWORK_ACCESS_DENIED", "You do not have permission to view homework.");
+      }
+      const values: unknown[] = [schoolId];
+      const classFilter = classId ? (values.push(classId), " AND class_id = $2") : "";
+      const result = await db.query(
+        `SELECT id::text AS id, class_id::text AS "classId", title,
+                instructions, due_date::text AS "dueDate",
+                published_at AS "publishedAt"
+           FROM public.class_homework
+          WHERE school_id = $1${classFilter}
+          ORDER BY published_at DESC, id DESC
+          LIMIT 100`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const homeworkPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/homework$/);
+  if (method === "POST" && homeworkPostMatch) {
+    const schoolId = homeworkPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_HOMEWORK", "Provide a homework object.");
+    const input = requestBody as Record<string, unknown>;
+    const classId = input.classId;
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const instructions = typeof input.instructions === "string" ? input.instructions.trim() : "";
+    const dueDate = input.dueDate === undefined || input.dueDate === null ? null : input.dueDate;
+    if (typeof classId !== "string" || !isUuid(classId) || !title || title.length > 180 || !instructions || instructions.length > 8000 || (dueDate !== null && (typeof dueDate !== "string" || !isDateOnly(dueDate)))) {
+      throw new ApiError(400, "INVALID_HOMEWORK", "Provide a valid class ID, a 1–180 character title, 1–8000 character instructions, and an optional valid due date.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") throw new ApiError(403, "HOMEWORK_CREATE_DENIED", "Only school administrators and teachers can publish homework.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.class_homework (school_id, class_id, title, instructions, due_date, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING id::text AS id, class_id::text AS "classId", title, instructions,
+                     due_date::text AS "dueDate", published_at AS "publishedAt"`,
+          [schoolId, classId, title, instructions, dueDate, userId],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(400, "INVALID_HOMEWORK_CLASS", "The selected class does not belong to this school or you are not assigned to it.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const feeInvoicesMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/invoices$/);
+  if (method === "GET" && feeInvoicesMatch) {
+    const schoolId = feeInvoicesMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const studentId = url.searchParams.get("studentId");
+    if (studentId && !isUuid(studentId)) throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "guardian") {
+        throw new ApiError(403, "FEE_ACCESS_DENIED", "Only school administrators and verified guardians can view fee invoices.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["fi.school_id = $1"];
+      if (studentId) {
+        values.push(studentId);
+        filters.push("fi.student_id = $" + values.length);
+      }
+      if (role === "guardian") filters.push("fi.invoice_status = 'issued'");
+      const result = await db.query(
+        `SELECT fi.id::text AS "invoiceId", fi.invoice_number AS "invoiceNumber",
+                fi.student_id::text AS "studentId", st.display_name AS "studentName",
+                fi.academic_year_id::text AS "academicYearId", fi.term_id::text AS "termId",
+                fi.description, fi.amount_due_pesewas::text AS "amountDuePesewas",
+                COALESCE(sum(fp.amount_paid_pesewas), 0)::text AS "amountPaidPesewas",
+                (fi.amount_due_pesewas - COALESCE(sum(fp.amount_paid_pesewas), 0))::text AS "balancePesewas",
+                fi.currency, fi.due_date::text AS "dueDate", fi.invoice_status AS status
+           FROM public.fee_invoices fi
+           JOIN public.students st ON st.school_id = fi.school_id AND st.id = fi.student_id
+           LEFT JOIN public.fee_payments fp
+             ON fp.school_id = fi.school_id AND fp.invoice_id = fi.id
+          WHERE ${filters.join(" AND ")}
+          GROUP BY fi.id, st.display_name
+          ORDER BY fi.created_at DESC, fi.id DESC`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const feePaymentMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/payments\/sync$/);
+  if (method === "POST" && feePaymentMatch) {
+    const schoolId = feePaymentMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const operation = parseFeePaymentOperation(requestBody);
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "FEE_PAYMENT_ACCESS_DENIED", "Only school administrators can record fee payments.");
+      }
+      return recordFeePayment(db, schoolId, userId, operation);
+    });
+    return { status: 200, body };
+  }
+
+  const studentResultsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results$/);
+  if (method === "POST" && studentResultsPostMatch) {
+    const schoolId = studentResultsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_RESULT", "Provide a student result object.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const studentId = typeof input.studentId === "string" ? input.studentId : "";
+    const classId = typeof input.classId === "string" ? input.classId : "";
+    const subjectId = typeof input.subjectId === "string" ? input.subjectId : "";
+    const termId = typeof input.termId === "string" ? input.termId : "";
+    const assessmentName = typeof input.assessmentName === "string" ? input.assessmentName.trim() : "";
+    const teacherComment = typeof input.teacherComment === "string" ? input.teacherComment.trim() : "";
+    const score = typeof input.score === "number" ? input.score : Number.NaN;
+    const maximumScore = typeof input.maximumScore === "number" ? input.maximumScore : Number.NaN;
+    const resultStatus = input.status === undefined ? "draft" : input.status;
+    const operationId = input.operationId === undefined ? randomUUID() : typeof input.operationId === "string" ? input.operationId : "";
+    if (!isUuid(operationId)
+        || ![studentId, classId, subjectId, termId].every(isUuid)
+        || !assessmentName || assessmentName.length > 180
+        || teacherComment.length > 2000
+        || !Number.isFinite(score) || !Number.isFinite(maximumScore)
+        || score < 0 || maximumScore <= 0 || score > maximumScore
+        || !["draft", "published"].includes(String(resultStatus))) {
+      throw new ApiError(400, "INVALID_RESULT", "Check the student, class, subject, term, assessment, score and publication status.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "RESULT_CREATE_DENIED", "Only school administrators and assigned teachers can enter results.");
+      }
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.student_results
+             (school_id, student_id, class_id, subject_id, term_id,
+              assessment_name, score, maximum_score, teacher_comment,
+              result_status, recorded_by, published_at, operation_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+                   CASE WHEN $10 = 'published' THEN now() ELSE NULL END,$12)
+           ON CONFLICT (school_id, operation_id) DO NOTHING
+           RETURNING id::text AS id, student_id::text AS "studentId",
+                     class_id::text AS "classId", subject_id::text AS "subjectId",
+                     term_id::text AS "termId", assessment_name AS "assessmentName",
+                     score::text AS score, maximum_score::text AS "maximumScore",
+                     teacher_comment AS "teacherComment", result_status AS status,
+                     published_at AS "publishedAt", operation_id::text AS "operationId"`,
+          [schoolId, studentId, classId, subjectId, termId, assessmentName,
+            score, maximumScore, teacherComment, resultStatus, userId, operationId],
+        );
+        if (inserted.rows[0]) return inserted.rows[0];
+        const existing = await db.query(
+          `SELECT id::text AS id, student_id::text AS "studentId",
+                  class_id::text AS "classId", subject_id::text AS "subjectId",
+                  term_id::text AS "termId", assessment_name AS "assessmentName",
+                  score::text AS score, maximum_score::text AS "maximumScore",
+                  teacher_comment AS "teacherComment", result_status AS status,
+                  published_at AS "publishedAt", operation_id::text AS "operationId",
+                  recorded_by::text AS "recordedBy"
+             FROM public.student_results
+            WHERE school_id = $1 AND operation_id = $2
+            LIMIT 1`,
+          [schoolId, operationId],
+        );
+        const prior = existing.rows[0];
+        if (!prior || prior.recordedBy !== userId
+            || prior.studentId !== studentId || prior.classId !== classId
+            || prior.subjectId !== subjectId || prior.termId !== termId
+            || prior.assessmentName !== assessmentName
+            || Number(prior.score) !== score || Number(prior.maximumScore) !== maximumScore
+            || prior.teacherComment !== teacherComment || prior.status !== resultStatus) {
+          throw new ApiError(409, "RESULT_OPERATION_CONFLICT", "This saved result operation ID was already used for different result details.");
+        }
+        return prior;
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) {
+          throw new ApiError(400, "INVALID_RESULT_REFERENCE", "The student, class, subject or term is not valid for this school, or you are not assigned to this class and subject.");
+        }
+        throw error;
+      }
+    });
+    return { status: 201, body: body as Record<string, unknown> };
+  }
+
+  const studentResultUpdateMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results\/([^/]+)$/);
+  if (method === "PATCH" && studentResultUpdateMatch) {
+    const schoolId = studentResultUpdateMatch[1]!;
+    const resultId = studentResultUpdateMatch[2]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (!isUuid(resultId)) throw new ApiError(400, "INVALID_RESULT_ID", "The result ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_RESULT", "Provide the updated result fields.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    const assessmentName = typeof input.assessmentName === "string" ? input.assessmentName.trim() : "";
+    const teacherComment = typeof input.teacherComment === "string" ? input.teacherComment.trim() : "";
+    const score = typeof input.score === "number" ? input.score : Number.NaN;
+    const maximumScore = typeof input.maximumScore === "number" ? input.maximumScore : Number.NaN;
+    const resultStatus = input.status;
+    if (!assessmentName || assessmentName.length > 180 || teacherComment.length > 2000
+        || !Number.isFinite(score) || !Number.isFinite(maximumScore)
+        || score < 0 || maximumScore <= 0 || score > maximumScore
+        || !["draft", "published"].includes(String(resultStatus))) {
+      throw new ApiError(400, "INVALID_RESULT", "Check the assessment name, score, maximum score, comment and status.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "RESULT_UPDATE_DENIED", "Only school administrators and assigned teachers can update draft results.");
+      }
+      const updated = await db.query(
+        `UPDATE public.student_results
+            SET assessment_name = $3, score = $4, maximum_score = $5,
+                teacher_comment = $6, result_status = $7,
+                published_at = CASE WHEN $7 = 'published' THEN COALESCE(published_at, now()) ELSE NULL END
+          WHERE school_id = $1 AND id = $2 AND result_status = 'draft'
+          RETURNING id::text AS id, assessment_name AS "assessmentName",
+                    score::text AS score, maximum_score::text AS "maximumScore",
+                    teacher_comment AS "teacherComment", result_status AS status,
+                    published_at AS "publishedAt"`,
+        [schoolId, resultId, assessmentName, score, maximumScore, teacherComment, resultStatus],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "DRAFT_RESULT_NOT_FOUND", "This draft is unavailable, may already be published, or you do not have permission to change it.");
+      }
+      return updated.rows[0];
+    });
+    return { status: 200, body: body as Record<string, unknown> };
+  }
+
+  const studentResultsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results$/);
+  if (method === "GET" && studentResultsMatch) {
+    const schoolId = studentResultsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const studentId = url.searchParams.get("studentId");
+    const termId = url.searchParams.get("termId");
+    if (studentId && !isUuid(studentId)) throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
+    if (termId && !isUuid(termId)) throw new ApiError(400, "INVALID_TERM_ID", "The term ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+        throw new ApiError(403, "RESULTS_ACCESS_DENIED", "You do not have permission to view student results.");
+      }
+      if (role === "guardian" && !studentId) {
+        throw new ApiError(400, "STUDENT_ID_REQUIRED", "Select one of your school-verified children to view published results.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["r.school_id = $1"];
+      if (studentId) {
+        values.push(studentId);
+        filters.push("r.student_id = $" + values.length);
+      }
+      if (termId) {
+        values.push(termId);
+        filters.push("r.term_id = $" + values.length);
+      }
+      const roleParameter = values.length + 1;
+      const result = await db.query(
+        `SELECT r.id::text AS id, r.student_id::text AS "studentId",
+                st.display_name AS "studentName", r.class_id::text AS "classId",
+                sub.name AS "subjectName", t.name AS "termName",
+                r.assessment_name AS "assessmentName",
+                r.score::text AS score, r.maximum_score::text AS "maximumScore",
+                r.teacher_comment AS "teacherComment",
+                r.result_status AS status, r.published_at AS "publishedAt",
+                CASE WHEN ${roleParameter}::text = 'guardian' THEN NULL ELSE r.recorded_by::text END AS "recordedBy"
+           FROM public.student_results r
+           JOIN public.students st
+             ON st.school_id = r.school_id AND st.id = r.student_id
+           JOIN public.subjects sub
+             ON sub.school_id = r.school_id AND sub.id = r.subject_id
+           JOIN public.terms t
+             ON t.school_id = r.school_id AND t.id = r.term_id
+          WHERE ${filters.join(" AND ")}
+          ORDER BY t.start_date DESC, sub.name, r.assessment_name, r.id
+          LIMIT 200`,
+        [...values, role],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const resultEntryOptionsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/results\/options$/);
+  if (method === "GET" && resultEntryOptionsMatch) {
+    const schoolId = resultEntryOptionsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const requestedClassId = url.searchParams.get("classId");
+    if (requestedClassId && !isUuid(requestedClassId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "RESULT_ENTRY_OPTIONS_DENIED", "Only school administrators and teachers can prepare student results.");
+      }
+      const classResult = await db.query(
+        `SELECT sc.id::text AS id, sc.name, sc.stream_name AS "streamName",
+                sc.academic_year_id::text AS "academicYearId"
+           FROM public.school_classes sc
+          WHERE sc.school_id = $1 AND sc.is_active = true
+            AND ($2 = 'school_admin' OR EXISTS (
+              SELECT 1 FROM public.teaching_assignments ta
+               WHERE ta.school_id = sc.school_id AND ta.class_id = sc.id
+                 AND ta.staff_user_id = $3 AND ta.assignment_status = 'active'
+                 AND ta.academic_year_id = sc.academic_year_id
+            ))
+          ORDER BY sc.name, sc.stream_name, sc.id`,
+        [schoolId, role, userId],
+      );
+      const studentValues: unknown[] = [schoolId, role, userId];
+      const studentFilters = [
+        "st.school_id = $1",
+        "st.student_status = 'active'",
+        "sc.is_active = true",
+        "($2 = 'school_admin' OR EXISTS (SELECT 1 FROM public.teaching_assignments ta WHERE ta.school_id = st.school_id AND ta.class_id = st.class_id AND ta.staff_user_id = $3 AND ta.assignment_status = 'active' AND ta.academic_year_id = sc.academic_year_id))",
+      ];
+      if (requestedClassId) {
+        studentValues.push(requestedClassId);
+        studentFilters.push("st.class_id = $4");
+      }
+      const studentResult = await db.query(
+        `SELECT st.id::text AS id, st.class_id::text AS "classId",
+                st.display_name AS "displayName", st.admission_number AS "admissionNumber"
+           FROM public.students st
+           JOIN public.school_classes sc
+             ON sc.school_id = st.school_id AND sc.id = st.class_id
+          WHERE ${studentFilters.join(" AND ")}
+          ORDER BY st.display_name, st.id LIMIT 500`,
+        studentValues,
+      );
+      const subjectResult = await db.query(
+        `SELECT DISTINCT sub.id::text AS id, sub.name, sub.code
+           FROM public.subjects sub
+          WHERE sub.school_id = $1 AND sub.is_active = true
+            AND ($2 = 'school_admin' OR EXISTS (
+              SELECT 1 FROM public.teaching_assignments ta
+               WHERE ta.school_id = sub.school_id AND ta.subject_id = sub.id
+                 AND ta.staff_user_id = $3 AND ta.assignment_status = 'active'
+            ))
+            AND ($4::uuid IS NULL OR EXISTS (
+              SELECT 1
+                FROM public.teaching_assignments ta
+                JOIN public.school_classes sc
+                  ON sc.school_id = ta.school_id AND sc.id = ta.class_id
+               WHERE ta.school_id = sub.school_id
+                 AND ta.subject_id = sub.id
+                 AND ta.class_id = $4
+                 AND ta.assignment_status = 'active'
+                 AND ta.academic_year_id = sc.academic_year_id
+                 AND ($2 = 'school_admin' OR ta.staff_user_id = $3)
+            ))
+          ORDER BY sub.name, sub.id`,
+        [schoolId, role, userId, requestedClassId],
+      );
+      const termResult = await db.query(
+        `SELECT t.id::text AS id, t.name, t.start_date::text AS "startDate",
+                t.end_date::text AS "endDate", t.academic_year_id::text AS "academicYearId",
+                ay.name AS "academicYearName"
+           FROM public.terms t
+           JOIN public.academic_years ay
+             ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+          WHERE t.school_id = $1
+          ORDER BY t.start_date DESC, t.id DESC LIMIT 50`,
+        [schoolId],
+      );
+      return {
+        classes: classResult.rows,
+        students: studentResult.rows,
+        subjects: subjectResult.rows,
+        terms: termResult.rows,
+      };
+    });
+    return { status: 200, body };
+  }
+
   const attendanceListMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/attendance$/);
   if (method === "GET" && attendanceListMatch) {
     const schoolId = attendanceListMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const date = url.searchParams.get("date");
     const classId = url.searchParams.get("classId");
+    const studentId = url.searchParams.get("studentId");
     const cursor = url.searchParams.get("cursor");
-    const requestedLimit = Number(url.searchParams.get("limit") ?? "100");
-    if (!date || !isDateOnly(date)) {
+    const requestedLimit = Number(url.searchParams.get("limit") ?? (date ? "100" : "200"));
+    if (date && !isDateOnly(date)) {
       throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
     }
     if (classId && !isUuid(classId)) {
       throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
+    }
+    if (studentId && !isUuid(studentId)) {
+      throw new ApiError(400, "INVALID_STUDENT_ID", "The student ID is invalid.");
     }
     if (cursor && !isUuid(cursor)) {
       throw new ApiError(400, "INVALID_CURSOR", "The page cursor is invalid.");
@@ -136,11 +645,25 @@ async function route(
       if (!["school_admin", "teacher", "guardian"].includes(role)) {
         throw new ApiError(403, "ATTENDANCE_ACCESS_DENIED", "You do not have permission to view attendance.");
       }
-      const values: unknown[] = [schoolId, date];
-      const filters = ["school_id = $1", "attendance_date = $2"];
+      if (!date && role !== "guardian") {
+        throw new ApiError(400, "INVALID_ATTENDANCE_DATE", "Provide a valid attendance date.");
+      }
+      if (studentId && role !== "guardian") {
+        throw new ApiError(403, "GUARDIAN_ATTENDANCE_ACCESS_DENIED", "Student-specific attendance history is available only to verified guardians.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["school_id = $1"];
+      if (date) {
+        values.push(date);
+        filters.push("attendance_date = $" + values.length);
+      }
       if (classId) {
         values.push(classId);
         filters.push("class_id = $" + values.length);
+      }
+      if (studentId) {
+        values.push(studentId);
+        filters.push("student_id = $" + values.length);
       }
       if (cursor) {
         values.push(cursor);
@@ -148,13 +671,14 @@ async function route(
       }
       values.push(requestedLimit + 1);
       const limitPlaceholder = "$" + values.length;
+      const order = date ? "id ASC" : "attendance_date DESC, id DESC";
       const result = await db.query(
         `SELECT id::text AS id, student_id::text AS "studentId",
                 class_id::text AS "classId", attendance_date::text AS "attendanceDate",
                 status, reason, server_created_at AS "serverCreatedAt"
            FROM public.attendance_records
           WHERE ${filters.join(" AND ")}
-          ORDER BY id
+          ORDER BY ${order}
           LIMIT ${limitPlaceholder}`,
         values,
       );
@@ -183,12 +707,313 @@ async function route(
     return { status: 200, body };
   }
 
+  const teachersMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teachers$/);
+  if (method === "GET" && teachersMatch) {
+    const schoolId = teachersMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "TEACHER_LIST_ACCESS_DENIED", "Only school administrators can load the teacher directory.");
+      const result = await db.query(
+        `SELECT sm.user_id::text AS id, ua.display_name AS "displayName",
+                sp.staff_number AS "staffNumber"
+           FROM public.school_memberships sm
+           JOIN public.user_accounts ua ON ua.id = sm.user_id
+           JOIN public.staff_profiles sp
+             ON sp.school_id = sm.school_id AND sp.user_id = sm.user_id
+          WHERE sm.school_id = $1 AND sm.role = 'teacher'
+            AND sm.status = 'active' AND ua.account_active = true
+            AND sp.employment_status = 'active'
+          ORDER BY ua.display_name, sm.user_id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const assignmentsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teaching-assignments$/);
+  if ((method === "GET" || method === "POST") && assignmentsMatch) {
+    const schoolId = assignmentsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (method === "POST") {
+      if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+        throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT", "Provide a teaching assignment object.");
+      }
+      const input = requestBody as Record<string, unknown>;
+      const staffUserId = input.staffUserId;
+      const classId = input.classId;
+      const subjectId = input.subjectId;
+      const academicYearId = input.academicYearId;
+      if (![staffUserId, classId, subjectId, academicYearId].every((value) => typeof value === "string" && isUuid(value))) {
+        throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT", "Provide valid staffUserId, classId, subjectId and academicYearId values.");
+      }
+      const result = await database.withUser(identitySubject, async (db, userId) => {
+        const role = await assertSchoolMembership(db, userId, schoolId);
+        if (role !== "school_admin") throw new ApiError(403, "TEACHING_ASSIGNMENT_CREATE_DENIED", "Only school administrators can assign teachers.");
+        try {
+          const inserted = await db.query(
+            `INSERT INTO public.teaching_assignments
+               (school_id, staff_user_id, class_id, subject_id, academic_year_id)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id::text AS id, school_id::text AS "schoolId",
+                       staff_user_id::text AS "staffUserId",
+                       class_id::text AS "classId", subject_id::text AS "subjectId",
+                       academic_year_id::text AS "academicYearId",
+                       assignment_status AS status`,
+            [schoolId, staffUserId, classId, subjectId, academicYearId],
+          );
+          return inserted.rows[0] ?? {};
+        } catch (error) {
+          if (isDatabaseConstraintError(error)) throw new ApiError(409, "TEACHING_ASSIGNMENT_CONFLICT", "Check that the teacher, class, subject and academic year belong to this school and that the assignment is not duplicated.");
+          throw error;
+        }
+      });
+      return { status: 201, body: result as Record<string, unknown> };
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "TEACHING_ASSIGNMENT_LIST_DENIED", "Only school administrators and teachers can view teaching assignments.");
+      }
+      const result = await db.query(
+        `SELECT ta.id::text AS id, ta.school_id::text AS "schoolId",
+                ta.staff_user_id::text AS "staffUserId",
+                ta.class_id::text AS "classId", sc.name AS "className",
+                ta.subject_id::text AS "subjectId", sub.name AS "subjectName",
+                ta.academic_year_id::text AS "academicYearId",
+                ay.name AS "academicYearName", ta.assignment_status AS status
+           FROM public.teaching_assignments ta
+           JOIN public.school_classes sc
+             ON sc.school_id = ta.school_id AND sc.id = ta.class_id
+           JOIN public.subjects sub
+             ON sub.school_id = ta.school_id AND sub.id = ta.subject_id
+           JOIN public.academic_years ay
+             ON ay.school_id = ta.school_id AND ay.id = ta.academic_year_id
+          WHERE ta.school_id = $1
+            AND ($2 = 'school_admin' OR ta.staff_user_id = $3)
+          ORDER BY ay.start_date DESC, sc.name, sub.name, ta.id`,
+        [schoolId, role, userId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const academicYearsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
+  if (method === "POST" && academicYearsPostMatch) {
+    const schoolId = academicYearsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_ACADEMIC_YEAR", "Provide an academic year object.");
+    const input = requestBody as Record<string, unknown>;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const startDate = typeof input.startDate === "string" ? input.startDate : "";
+    const endDate = typeof input.endDate === "string" ? input.endDate : "";
+    const status = input.status === undefined ? "planned" : input.status;
+    if (!name || name.length > 100 || !isDateOnly(startDate) || !isDateOnly(endDate) || endDate < startDate || !["planned", "active", "completed"].includes(String(status))) {
+      throw new ApiError(400, "INVALID_ACADEMIC_YEAR", "Provide a name, valid start and end dates, and a valid status.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "ACADEMIC_YEAR_CREATE_DENIED", "Only school administrators can create academic years.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.academic_years (school_id, name, start_date, end_date, status)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id::text AS id, school_id::text AS "schoolId", name,
+                     start_date::text AS "startDate", end_date::text AS "endDate", status`,
+          [schoolId, name, startDate, endDate, status],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "ACADEMIC_YEAR_CONFLICT", "An academic year with that name already exists or the dates are invalid.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const termsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/terms$/);
+  if (method === "POST" && termsPostMatch) {
+    const schoolId = termsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_TERM", "Provide a term object.");
+    const input = requestBody as Record<string, unknown>;
+    const academicYearId = input.academicYearId;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const startDate = typeof input.startDate === "string" ? input.startDate : "";
+    const endDate = typeof input.endDate === "string" ? input.endDate : "";
+    if (typeof academicYearId !== "string" || !isUuid(academicYearId) || !name || name.length > 100 || !isDateOnly(startDate) || !isDateOnly(endDate) || endDate < startDate) {
+      throw new ApiError(400, "INVALID_TERM", "Provide a valid academicYearId, name and date range.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "TERM_CREATE_DENIED", "Only school administrators can create terms.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.terms (school_id, academic_year_id, name, start_date, end_date)
+           SELECT $1, ay.id, $3, $4::date, $5::date
+             FROM public.academic_years ay
+            WHERE ay.school_id = $1 AND ay.id = $2
+              AND $4::date >= ay.start_date AND $5::date <= ay.end_date
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     academic_year_id::text AS "academicYearId", name,
+                     start_date::text AS "startDate", end_date::text AS "endDate"`,
+          [schoolId, academicYearId, name, startDate, endDate],
+        );
+        if (!inserted.rows[0]) throw new ApiError(400, "TERM_OUTSIDE_ACADEMIC_YEAR", "The term dates must fall within the selected academic year.");
+        return inserted.rows[0];
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "TERM_CONFLICT", "A term with that name already exists in this academic year or its references are invalid.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const classesPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/classes$/);
+  if (method === "POST" && classesPostMatch) {
+    const schoolId = classesPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_CLASS", "Provide a class object.");
+    const input = requestBody as Record<string, unknown>;
+    const academicYearId = input.academicYearId;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const streamName = input.streamName === undefined ? "" : (typeof input.streamName === "string" ? input.streamName.trim() : null);
+    if (typeof academicYearId !== "string" || !isUuid(academicYearId) || !name || name.length > 100 || streamName === null || streamName.length > 100) {
+      throw new ApiError(400, "INVALID_CLASS", "Provide a valid academicYearId, class name and optional stream name.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "CLASS_CREATE_DENIED", "Only school administrators can create classes.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.school_classes (school_id, academic_year_id, name, stream_name)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     academic_year_id::text AS "academicYearId", name,
+                     stream_name AS "streamName", is_active AS "isActive"`,
+          [schoolId, academicYearId, name, streamName],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "CLASS_CONFLICT", "The class already exists for this academic year or the academic year is invalid.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const subjectsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/subjects$/);
+  if (method === "POST" && subjectsPostMatch) {
+    const schoolId = subjectsPostMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) throw new ApiError(400, "INVALID_SUBJECT", "Provide a subject object.");
+    const input = requestBody as Record<string, unknown>;
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    const code = typeof input.code === "string" ? input.code.trim().toUpperCase() : "";
+    if (!name || name.length > 100 || !code || code.length > 30 || !/^[A-Z0-9_-]+$/.test(code)) {
+      throw new ApiError(400, "INVALID_SUBJECT", "Provide a subject name and a code containing only letters, numbers, hyphens or underscores.");
+    }
+    const result = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") throw new ApiError(403, "SUBJECT_CREATE_DENIED", "Only school administrators can create subjects.");
+      try {
+        const inserted = await db.query(
+          `INSERT INTO public.subjects (school_id, name, code)
+           VALUES ($1, $2, $3)
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+                     name, code, is_active AS "isActive"`,
+          [schoolId, name, code],
+        );
+        return inserted.rows[0] ?? {};
+      } catch (error) {
+        if (isDatabaseConstraintError(error)) throw new ApiError(409, "SUBJECT_CONFLICT", "A subject with that code already exists in this school.");
+        throw error;
+      }
+    });
+    return { status: 201, body: result as Record<string, unknown> };
+  }
+
+  const academicYearsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
+  if (method === "GET" && academicYearsMatch) {
+    const schoolId = academicYearsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      await assertSchoolMembership(db, userId, schoolId);
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                name, start_date::text AS "startDate",
+                end_date::text AS "endDate", status
+           FROM public.academic_years
+          WHERE school_id = $1
+          ORDER BY start_date DESC, id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const termsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/terms$/);
+  if (method === "GET" && termsMatch) {
+    const schoolId = termsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const academicYearId = url.searchParams.get("academicYearId");
+    if (academicYearId && !isUuid(academicYearId)) {
+      throw new ApiError(400, "INVALID_ACADEMIC_YEAR_ID", "The academic year ID is invalid.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      await assertSchoolMembership(db, userId, schoolId);
+      const values: unknown[] = [schoolId];
+      const yearFilter = academicYearId ? " AND academic_year_id = $2" : "";
+      if (academicYearId) values.push(academicYearId);
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                academic_year_id::text AS "academicYearId",
+                name, start_date::text AS "startDate",
+                end_date::text AS "endDate"
+           FROM public.terms
+          WHERE school_id = $1${yearFilter}
+          ORDER BY start_date, id`,
+        values,
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+  const subjectsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/subjects$/);
+  if (method === "GET" && subjectsMatch) {
+    const schoolId = subjectsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "SUBJECT_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the subject list.");
+      }
+      const result = await db.query(
+        `SELECT id::text AS id, school_id::text AS "schoolId",
+                name, code, is_active AS "isActive"
+           FROM public.subjects
+          WHERE school_id = $1 AND is_active = true
+          ORDER BY name, code, id`,
+        [schoolId],
+      );
+      return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
   const classMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/classes$/);
   if (method === "GET" && classMatch) {
     const schoolId = classMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "CLASS_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the class roster.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, stream_name AS "streamName", is_active AS "isActive"
@@ -216,7 +1041,10 @@ async function route(
     }
 
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin" && role !== "teacher") {
+        throw new ApiError(403, "STUDENT_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the student roster.");
+      }
       const values: unknown[] = [schoolId];
       const filters = ["school_id = $1"];
       if (classId) {
@@ -300,12 +1128,37 @@ async function handleRequest(
       return;
     }
     const identitySubject = await dependencies.authenticator.authenticate(request.headers);
-    const isAttendanceSync = request.method === "POST"
-      && /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname);
-    const requestBody = isAttendanceSync ? await readJsonBody(request) : undefined;
+    const needsJsonBody = (request.method === "POST" || request.method === "PATCH") && (
+      /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/results$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
+    );
+    const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
     const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
     send(response, result.status, result.body, requestId);
   } catch (error) {
+    if (error instanceof FeeInvoiceInputError) {
+      send(response, 400, { code: "INVALID_FEE_INVOICE", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeePaymentInputError) {
+      send(response, 400, { code: "INVALID_FEE_PAYMENT", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeeBalanceExceededError) {
+      send(response, 409, { code: "FEE_BALANCE_EXCEEDED", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeePaymentConflictError) {
+      send(response, 409, { code: "FEE_PAYMENT_CONFLICT", message: error.message }, requestId);
+      return;
+    }
     if (error instanceof AttendanceInputError) {
       send(response, 400, { code: "INVALID_ATTENDANCE_REQUEST", message: error.message }, requestId);
       return;

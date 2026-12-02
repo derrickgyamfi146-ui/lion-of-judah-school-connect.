@@ -1,4 +1,4 @@
--- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0004.
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0006.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -18,6 +18,8 @@ INSERT INTO school_memberships(school_id,user_id,role) VALUES
 INSERT INTO academic_years(id,school_id,name,start_date,end_date) VALUES
  ('10000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000001','RLS Year A','2026-09-01','2027-07-31'),
  ('20000000-0000-4000-8000-000000000032','20000000-0000-4000-8000-000000000002','RLS Year B','2026-09-01','2027-07-31');
+INSERT INTO terms(id,school_id,academic_year_id,name,start_date,end_date) VALUES
+ ('10000000-0000-4000-8000-000000000033','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000031','RLS Term A','2026-09-01','2026-12-31');
 INSERT INTO school_classes(id,school_id,academic_year_id,name) VALUES
  ('10000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000031','RLS Class A'),
  ('20000000-0000-4000-8000-000000000042','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000032','RLS Class B'),
@@ -92,6 +94,83 @@ BEGIN
   END IF;
 END $identity_lookup$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
+INSERT INTO public.fee_invoices(
+ id,school_id,student_id,academic_year_id,term_id,invoice_number,
+ description,amount_due_pesewas,created_by
+) VALUES (
+ '10000000-0000-4000-8000-000000000091',
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000051',
+ '10000000-0000-4000-8000-000000000031',
+ '10000000-0000-4000-8000-000000000033',
+ 'RLS-INV-001','Term fees',125000,
+ '10000000-0000-4000-8000-000000000011'
+);
+INSERT INTO public.fee_payments(
+ id,school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
+ receipt_number,received_by,operation_id,received_at_device
+) VALUES (
+ '10000000-0000-4000-8000-000000000092',
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000091',
+ '10000000-0000-4000-8000-000000000051',
+ 50000,'cash','RLS-REC-001',
+ '10000000-0000-4000-8000-000000000011',
+ '10000000-0000-4000-8000-000000000093',now()
+);
+
+DO $fee_overpayment$
+BEGIN
+  BEGIN
+    INSERT INTO public.fee_payments(
+      school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
+      receipt_number,received_by,operation_id,received_at_device
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000091',
+      '10000000-0000-4000-8000-000000000051',
+      80000,'cash','RLS-REC-OVER',
+      '10000000-0000-4000-8000-000000000011',
+      '10000000-0000-4000-8000-000000000095',now()
+    );
+    RAISE EXCEPTION 'Payment above remaining invoice balance must be rejected';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  IF (SELECT count(*) FROM public.fee_payments
+      WHERE invoice_id = '10000000-0000-4000-8000-000000000091') <> 1 THEN
+    RAISE EXCEPTION 'Rejected overpayment must not create a receipt';
+  END IF;
+END $fee_overpayment$;
+ 
+DO $invoice_edit_guard$
+BEGIN
+  BEGIN
+    UPDATE public.fee_invoices
+       SET amount_due_pesewas = 49999
+     WHERE id = '10000000-0000-4000-8000-000000000091';
+    RAISE EXCEPTION 'Invoice amount below payments received must be rejected';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.fee_invoices
+       SET invoice_status = 'void'
+     WHERE id = '10000000-0000-4000-8000-000000000091';
+    RAISE EXCEPTION 'An invoice with a payment must not be voided';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.fee_invoices
+     WHERE id = '10000000-0000-4000-8000-000000000091'
+       AND amount_due_pesewas = 125000
+       AND invoice_status = 'issued'
+  ) THEN
+    RAISE EXCEPTION 'Rejected invoice edits must leave the original invoice unchanged';
+  END IF;
+END $invoice_edit_guard$;
+
+
 INSERT INTO public.attendance_records(
  school_id,student_id,class_id,attendance_date,status,reason,
  recorded_by,recorded_by_role,operation_id,device_recorded_at
@@ -119,6 +198,44 @@ UPDATE public.students
    SET class_id = '10000000-0000-4000-8000-000000000044'
  WHERE school_id = '10000000-0000-4000-8000-000000000001'
    AND id = '10000000-0000-4000-8000-000000000051';
+INSERT INTO public.school_announcements(
+ school_id,class_id,title,body,created_by
+) VALUES
+ ('10000000-0000-4000-8000-000000000001',NULL,'Whole school notice','School-wide notice body','10000000-0000-4000-8000-000000000011'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000043','Class A2 notice','Class A2 notice body','10000000-0000-4000-8000-000000000011'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000044','Class A3 notice','Class A3 notice body','10000000-0000-4000-8000-000000000011');
+INSERT INTO public.class_homework(
+ school_id,class_id,title,instructions,created_by
+) VALUES
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000043','A2 homework','Complete questions 1 to 5.','10000000-0000-4000-8000-000000000011'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000044','A3 homework','Read the lesson notes.','10000000-0000-4000-8000-000000000011');
+
+INSERT INTO public.student_results(
+ school_id,student_id,class_id,subject_id,term_id,assessment_name,
+ score,maximum_score,teacher_comment,result_status,recorded_by,published_at
+) VALUES
+ ('10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000051',
+  '10000000-0000-4000-8000-000000000041',
+  '10000000-0000-4000-8000-000000000081',
+  '10000000-0000-4000-8000-000000000033',
+  'Term 1 examination',85,100,'Good progress','published',
+  '10000000-0000-4000-8000-000000000011',now()),
+ ('10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000053',
+  '10000000-0000-4000-8000-000000000043',
+  '10000000-0000-4000-8000-000000000081',
+  '10000000-0000-4000-8000-000000000033',
+  'Term 1 examination',72,100,'Keep practising','published',
+  '10000000-0000-4000-8000-000000000011',now()),
+ ('10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000053',
+  '10000000-0000-4000-8000-000000000043',
+  '10000000-0000-4000-8000-000000000081',
+  '10000000-0000-4000-8000-000000000033',
+  'Teacher-owned draft',40,50,'Awaiting review','draft',
+  '10000000-0000-4000-8000-000000000011',NULL);
+
 DO $admin_check$
 BEGIN
   IF (SELECT count(*) FROM public.schools) <> 1 THEN
@@ -130,6 +247,9 @@ BEGIN
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'School A admin should see its attendance record';
   END IF;
+  IF (SELECT count(*) FROM public.fee_invoices) <> 1 OR (SELECT count(*) FROM public.fee_payments) <> 1 THEN
+    RAISE EXCEPTION 'School A admin should see its invoice and payment';
+  END IF;
   IF (
     SELECT count(*) FROM public.student_class_enrollments
     WHERE school_id = '10000000-0000-4000-8000-000000000001'
@@ -139,6 +259,33 @@ BEGIN
       AND (end_date IS NULL OR end_date >= '2026-12-01')
   ) <> 1 THEN
     RAISE EXCEPTION 'Historical class enrollment must remain valid for prior attendance date';
+  END IF;
+  IF (SELECT count(*) FROM public.school_announcements) <> 3 THEN
+    RAISE EXCEPTION 'School admin should see all announcements in its school';
+  END IF;
+  IF (SELECT count(*) FROM public.class_homework) <> 2 THEN
+    RAISE EXCEPTION 'School admin should see all homework in its school';
+  END IF;
+  IF (SELECT count(*) FROM public.student_results) <> 3 THEN
+    RAISE EXCEPTION 'School admin should see all school results, including drafts';
+  END IF;
+  -- Published results are immutable, even to their original author.
+  UPDATE public.student_results
+     SET score = 99
+   WHERE student_id = '10000000-0000-4000-8000-000000000051'
+     AND result_status = 'published';
+  IF NOT FOUND THEN
+    -- RLS intentionally hides published rows from UPDATE; no row may change.
+    NULL;
+  ELSE
+    RAISE EXCEPTION 'Published results must not be editable';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student_results
+     WHERE student_id = '10000000-0000-4000-8000-000000000051'
+       AND score = 85 AND result_status = 'published'
+  ) THEN
+    RAISE EXCEPTION 'Published result changed after a denied update';
   END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
@@ -159,12 +306,52 @@ BEGIN
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see exactly their verified child';
   END IF;
+  IF (SELECT count(*) FROM public.school_announcements) <> 2 THEN
+    RAISE EXCEPTION 'Guardian should see school-wide and current-class announcements only';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.school_announcements WHERE title = 'Class A2 notice') THEN
+    RAISE EXCEPTION 'Guardian must not see another class announcement';
+  END IF;
+  IF (SELECT count(*) FROM public.class_homework) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.class_homework WHERE title = 'A3 homework') THEN
+    RAISE EXCEPTION 'Guardian should see homework for their verified child current class only';
+  END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 0 THEN
     RAISE EXCEPTION 'Guardian must not see another actor operation receipt';
   END IF;
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see attendance for their verified child';
   END IF;
+  IF (SELECT count(*) FROM public.fee_invoices) <> 1 OR (SELECT count(*) FROM public.fee_payments) <> 1 THEN
+    RAISE EXCEPTION 'Guardian should see fees and payments for their verified child';
+  END IF;
+  IF (SELECT count(*) FROM public.student_results) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000051' AND result_status = 'published') THEN
+    RAISE EXCEPTION 'Guardian should see published results for the verified child only';
+  END IF;
+  IF (
+    SELECT count(*)
+      FROM public.student_results r
+      JOIN public.subjects sub
+        ON sub.school_id = r.school_id AND sub.id = r.subject_id
+     WHERE r.student_id = '10000000-0000-4000-8000-000000000051'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'Guardian must see subject names for the linked child published results';
+  END IF;
+  BEGIN
+    INSERT INTO public.fee_payments(
+      school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
+      receipt_number,received_by,operation_id,received_at_device
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000091',
+      '10000000-0000-4000-8000-000000000051',100,'cash','GUARDIAN-REC',
+      '10000000-0000-4000-8000-000000000012',
+      '10000000-0000-4000-8000-000000000094',now()
+    );
+    RAISE EXCEPTION 'Guardian must not record fee payments';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   BEGIN
     INSERT INTO public.attendance_records(
       school_id,student_id,class_id,attendance_date,status,recorded_by,
@@ -249,6 +436,38 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'Teacher should only see attendance in assigned classes';
+  END IF;
+  IF (SELECT count(*) FROM public.school_announcements) <> 2
+     OR NOT EXISTS (SELECT 1 FROM public.school_announcements WHERE title = 'Class A2 notice')
+     OR EXISTS (SELECT 1 FROM public.school_announcements WHERE title = 'Class A3 notice') THEN
+    RAISE EXCEPTION 'Teacher should see school-wide and assigned-class announcements only';
+  END IF;
+  IF (SELECT count(*) FROM public.class_homework) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.class_homework WHERE title = 'A2 homework') THEN
+    RAISE EXCEPTION 'Teacher should see homework for assigned classes only';
+  END IF;
+  IF (SELECT count(*) FROM public.student_results) <> 2
+     OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000053') THEN
+    RAISE EXCEPTION 'Teacher should see results only for the assigned class and subject';
+  END IF;
+  -- A teacher cannot take ownership of or edit another staff member's draft.
+  BEGIN
+    UPDATE public.student_results
+       SET score = 45
+     WHERE assessment_name = 'Teacher-owned draft';
+    RAISE EXCEPTION 'Teacher must not edit a draft recorded by another user';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student_results
+     WHERE assessment_name = 'Teacher-owned draft'
+       AND score = 40 AND result_status = 'draft'
+       AND recorded_by = '10000000-0000-4000-8000-000000000011'
+  ) THEN
+    RAISE EXCEPTION 'Another staff member changed the original draft';
+  END IF;
+  IF (SELECT count(*) FROM public.fee_invoices) <> 0 OR (SELECT count(*) FROM public.fee_payments) <> 0 THEN
+    RAISE EXCEPTION 'Teacher must not see financial records';
   END IF;
 END $teacher_scope$;
 

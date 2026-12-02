@@ -8,8 +8,11 @@ import 'package:sqflite/sqflite.dart';
 class LocalDatabase {
   LocalDatabase._();
 
+  /// Creates an instance backed by a supplied database for isolated tests.
+  LocalDatabase.forTesting(Database database) : _database = database;
+
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 11;
 
   Database? _database;
 
@@ -120,6 +123,107 @@ class LocalDatabase {
       )
     ''');
 
+
+    await db.execute('''
+      CREATE TABLE cached_fee_invoices (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        invoice_number TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount_due_pesewas INTEGER NOT NULL CHECK(amount_due_pesewas > 0),
+        amount_paid_pesewas INTEGER NOT NULL DEFAULT 0 CHECK(amount_paid_pesewas >= 0),
+        balance_pesewas INTEGER NOT NULL CHECK(balance_pesewas >= 0),
+        currency TEXT NOT NULL DEFAULT 'GHS' CHECK(currency = 'GHS'),
+        status TEXT NOT NULL CHECK(status IN ('draft', 'issued', 'void')),
+        due_date TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_cached_fee_invoices_school_student
+      ON cached_fee_invoices(school_id, student_id, status)
+    ''');
+    await db.execute('''
+      CREATE TABLE fee_payment_drafts (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        invoice_id TEXT NOT NULL,
+        amount_paid_pesewas INTEGER NOT NULL CHECK(amount_paid_pesewas > 0),
+        payment_method TEXT NOT NULL CHECK(payment_method IN ('cash', 'bank_transfer', 'mobile_money_manual', 'cheque', 'other')),
+        reference_note TEXT,
+        operation_id TEXT NOT NULL UNIQUE,
+        receipt_number TEXT,
+        received_at_device TEXT NOT NULL,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_fee_payment_drafts_school_sync
+      ON fee_payment_drafts(school_id, sync_state, created_at)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE cached_communications (
+        user_id TEXT NOT NULL,
+        school_id TEXT NOT NULL,
+        resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, school_id, resource)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE cached_guardian_data (
+        user_id TEXT NOT NULL,
+        school_id TEXT NOT NULL,
+        resource TEXT NOT NULL CHECK(resource IN ('children', 'invoices')),
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, school_id, resource)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE student_result_drafts (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        class_id TEXT NOT NULL,
+        subject_id TEXT NOT NULL,
+        term_id TEXT NOT NULL,
+        assessment_name TEXT NOT NULL,
+        score REAL NOT NULL CHECK(score >= 0),
+        maximum_score REAL NOT NULL CHECK(maximum_score > 0 AND score <= maximum_score),
+        teacher_comment TEXT NOT NULL DEFAULT '',
+        result_status TEXT NOT NULL CHECK(result_status IN ('draft', 'published')),
+        operation_id TEXT NOT NULL UNIQUE,
+        server_result_id TEXT,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_student_result_drafts_sync
+      ON student_result_drafts(school_id, actor_user_id, sync_state, created_at)
+    ''');
+    await db.execute('''
+      CREATE TABLE cached_result_entry_options (
+        user_id TEXT NOT NULL,
+        school_id TEXT NOT NULL,
+        class_key TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, school_id, class_key)
+      )
+    ''');
+
     await db.insert('app_metadata', {
       'key': 'schema_version',
       'value': version.toString(),
@@ -192,6 +296,162 @@ class LocalDatabase {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
+    if (oldVersion < 6 && newVersion >= 6) {
+      await db.execute('''
+        CREATE TABLE cached_fee_invoices (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          invoice_number TEXT NOT NULL,
+          description TEXT NOT NULL,
+          amount_due_pesewas INTEGER NOT NULL CHECK(amount_due_pesewas > 0),
+          amount_paid_pesewas INTEGER NOT NULL DEFAULT 0 CHECK(amount_paid_pesewas >= 0),
+          balance_pesewas INTEGER NOT NULL CHECK(balance_pesewas >= 0),
+          currency TEXT NOT NULL DEFAULT 'GHS' CHECK(currency = 'GHS'),
+          status TEXT NOT NULL CHECK(status IN ('draft', 'issued', 'void')),
+          due_date TEXT,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_cached_fee_invoices_school_student
+        ON cached_fee_invoices(school_id, student_id, status)
+      ''');
+      await db.execute('''
+        CREATE TABLE fee_payment_drafts (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          invoice_id TEXT NOT NULL,
+          amount_paid_pesewas INTEGER NOT NULL CHECK(amount_paid_pesewas > 0),
+          payment_method TEXT NOT NULL CHECK(payment_method IN ('cash', 'bank_transfer', 'mobile_money_manual', 'cheque', 'other')),
+          reference_note TEXT,
+          operation_id TEXT NOT NULL UNIQUE,
+          received_at_device TEXT NOT NULL,
+          sync_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_fee_payment_drafts_school_sync
+        ON fee_payment_drafts(school_id, sync_state, created_at)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '6'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 7 && newVersion >= 7) {
+      await db.execute('ALTER TABLE fee_payment_drafts ADD COLUMN receipt_number TEXT');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '7'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    if (oldVersion < 8 && newVersion >= 8) {
+      await db.execute('''
+        CREATE TABLE cached_communications (
+          school_id TEXT NOT NULL,
+          resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(school_id, resource)
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '8'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 9 && newVersion >= 9) {
+      // Discard v8 school-only communication snapshots: they were not scoped
+      // to an account and must never be shown after an account switch.
+      await db.execute('DROP TABLE IF EXISTS cached_communications');
+      await db.execute('''
+        CREATE TABLE cached_communications (
+          user_id TEXT NOT NULL,
+          school_id TEXT NOT NULL,
+          resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(user_id, school_id, resource)
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE cached_guardian_data (
+          user_id TEXT NOT NULL,
+          school_id TEXT NOT NULL,
+          resource TEXT NOT NULL CHECK(resource IN ('children', 'invoices')),
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(user_id, school_id, resource)
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '9'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 10 && newVersion >= 10) {
+      await db.execute('''
+        CREATE TABLE student_result_drafts (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          actor_user_id TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          class_id TEXT NOT NULL,
+          subject_id TEXT NOT NULL,
+          term_id TEXT NOT NULL,
+          assessment_name TEXT NOT NULL,
+          score REAL NOT NULL CHECK(score >= 0),
+          maximum_score REAL NOT NULL CHECK(maximum_score > 0 AND score <= maximum_score),
+          teacher_comment TEXT NOT NULL DEFAULT '',
+          result_status TEXT NOT NULL CHECK(result_status IN ('draft', 'published')),
+          operation_id TEXT NOT NULL UNIQUE,
+          server_result_id TEXT,
+          sync_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK(sync_state IN ('pending', 'synced', 'failed', 'conflict')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_student_result_drafts_sync
+        ON student_result_drafts(school_id, actor_user_id, sync_state, created_at)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '10'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 11 && newVersion >= 11) {
+      await db.execute('''
+        CREATE TABLE cached_result_entry_options (
+          user_id TEXT NOT NULL,
+          school_id TEXT NOT NULL,
+          class_key TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(user_id, school_id, class_key)
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '11'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
   }
 
   Future<void> close() async {

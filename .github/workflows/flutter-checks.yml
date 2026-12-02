@@ -82,6 +82,26 @@ jobs:
             exit 1
           fi
 
+      - name: Install Android NDK with retry
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "Android SDK manager not found at $SDKMANAGER" >&2
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if yes | "$SDKMANAGER" --install "ndk;28.2.13676358"; then
+              exit 0
+            fi
+            echo "NDK installation attempt ${attempt} failed; clearing incomplete package and retrying."
+            rm -rf "$SDK_ROOT/ndk/28.2.13676358" "$SDK_ROOT/.temp"
+            sleep 5
+          done
+          echo "Android NDK installation failed after three attempts." >&2
+          exit 1
+
       - name: Build debug APK
         run: flutter build apk --debug
 
@@ -133,6 +153,18 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0003_sync_operation_receipts.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0004_attendance_records.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0005_fee_records.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0006_fee_payment_balance_guard.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0007_fee_invoice_update_guard.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0008_school_communications.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0009_student_results.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0010_student_result_idempotency.sql
 
       - name: Run synthetic integrity tests
         env:

@@ -7,6 +7,18 @@ import '../data/school_cache_repository.dart';
 
 typedef SchoolAccessTokenProvider = Future<String> Function();
 
+class GuardianLinkedChild {
+  const GuardianLinkedChild({
+    required this.studentId,
+    required this.studentName,
+    required this.admissionNumber,
+  });
+
+  final String studentId;
+  final String studentName;
+  final String admissionNumber;
+}
+
 class SchoolApiException implements Exception {
   const SchoolApiException(this.code, this.message, {this.statusCode});
 
@@ -87,6 +99,128 @@ class SchoolApiClient {
     }
   }
 
+
+  Future<List<Map<String, Object?>>> fetchSchoolTeachers(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teachers');
+
+  Future<List<Map<String, Object?>>> fetchTeachingAssignments(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments');
+
+  Future<Map<String, Object?>> createTeachingAssignment({
+    required String schoolId,
+    required String staffUserId,
+    required String classId,
+    required String subjectId,
+    required String academicYearId,
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments',
+        {
+          'staffUserId': staffUserId,
+          'classId': classId,
+          'subjectId': subjectId,
+          'academicYearId': academicYearId,
+        },
+      );
+
+  Future<List<Map<String, Object?>>> fetchAcademicYears(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years');
+
+  Future<List<Map<String, Object?>>> fetchSchoolTerms(
+    String schoolId, {
+    String? academicYearId,
+  }) {
+    final query = academicYearId == null
+        ? ''
+        : '?academicYearId=${Uri.encodeQueryComponent(academicYearId)}';
+    return _fetchSchoolItems(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/terms$query',
+    );
+  }
+
+  Future<List<Map<String, Object?>>> fetchSchoolSubjects(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/subjects');
+
+  Future<List<Map<String, Object?>>> _fetchSchoolItems(String path) async {
+    final body = await _getJson(path);
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_academic_setup_response',
+        'The academic setup list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return item.map((key, value) => MapEntry(key.toString(), value));
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_academic_setup_response',
+        'The academic setup list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> createAcademicYear({
+    required String schoolId,
+    required String name,
+    required String startDate,
+    required String endDate,
+    String status = 'planned',
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years',
+        {
+          'name': name,
+          'startDate': startDate,
+          'endDate': endDate,
+          'status': status,
+        },
+      );
+
+  Future<Map<String, Object?>> createSchoolTerm({
+    required String schoolId,
+    required String academicYearId,
+    required String name,
+    required String startDate,
+    required String endDate,
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/terms',
+        {
+          'academicYearId': academicYearId,
+          'name': name,
+          'startDate': startDate,
+          'endDate': endDate,
+        },
+      );
+
+  Future<Map<String, Object?>> createSchoolClass({
+    required String schoolId,
+    required String academicYearId,
+    required String name,
+    String streamName = '',
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/classes',
+        {
+          'academicYearId': academicYearId,
+          'name': name,
+          'streamName': streamName,
+        },
+      );
+
+  Future<Map<String, Object?>> createSchoolSubject({
+    required String schoolId,
+    required String name,
+    required String code,
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/subjects',
+        {'name': name, 'code': code},
+      );
 
   Future<List<SchoolClassRecord>> fetchSchoolClasses(String schoolId) async {
     _requireSchoolId(schoolId);
@@ -177,6 +311,485 @@ class SchoolApiClient {
         'The student list contained an invalid record.',
       );
     }
+  }
+
+  /// Loads school-authorized choices for the marks-entry form.
+  Future<Map<String, List<Map<String, Object?>>>> fetchResultEntryOptions(
+    String schoolId, {
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    final query = <String, String>{};
+    if (classId != null) query['classId'] = classId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results/options',
+      query: query,
+    );
+    Map<String, List<Map<String, Object?>>> parseList(String key) {
+      final raw = body[key];
+      if (raw is! List) throw const FormatException();
+      return {
+        key: raw.map((item) {
+          if (item is! Map) throw const FormatException();
+          return item.map((k, v) => MapEntry(k.toString(), v));
+        }).toList(growable: false),
+      };
+    }
+    try {
+      return {
+        ...parseList('classes'),
+        ...parseList('students'),
+        ...parseList('subjects'),
+        ...parseList('terms'),
+      };
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_result_entry_options',
+        'The classes, students, subjects or terms could not be loaded.',
+      );
+    }
+  }
+
+  /// Enters a draft or publishes a result; the server enforces school and assignment access.
+  Future<Map<String, Object?>> createStudentResult({
+    required String schoolId,
+    required String studentId,
+    required String classId,
+    required String subjectId,
+    required String termId,
+    required String assessmentName,
+    required double score,
+    required double maximumScore,
+    String teacherComment = '',
+    bool publish = false,
+    String? operationId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if ([studentId, classId, subjectId, termId].any((value) => value.trim().isEmpty) ||
+        assessmentName.trim().isEmpty ||
+        !score.isFinite || !maximumScore.isFinite ||
+        score < 0 || maximumScore <= 0 || score > maximumScore ||
+        teacherComment.length > 2000 ||
+        (operationId != null && operationId.trim().isEmpty)) {
+      throw ArgumentError('Check the result details and score.');
+    }
+    final body = await _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      {
+        'studentId': studentId,
+        'classId': classId,
+        'subjectId': subjectId,
+        'termId': termId,
+        'assessmentName': assessmentName.trim(),
+        'score': score,
+        'maximumScore': maximumScore,
+        'teacherComment': teacherComment.trim(),
+        'status': publish ? 'published' : 'draft',
+        if (operationId != null) 'operationId': operationId,
+      },
+    );
+    if (body['id'] is! String || body['status'] != (publish ? 'published' : 'draft')) {
+      throw const SchoolApiException(
+        'invalid_result_response',
+        'The saved result response could not be understood.',
+      );
+    }
+    return body;
+  }
+
+  /// Updates an existing draft. The server and database reject published rows
+  /// and drafts not owned by this signed-in staff member.
+  Future<Map<String, Object?>> updateStudentResult({
+    required String schoolId,
+    required String resultId,
+    required String assessmentName,
+    required double score,
+    required double maximumScore,
+    String teacherComment = '',
+    bool publish = false,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (resultId.trim().isEmpty || assessmentName.trim().isEmpty ||
+        !score.isFinite || !maximumScore.isFinite ||
+        score < 0 || maximumScore <= 0 || score > maximumScore ||
+        teacherComment.length > 2000) {
+      throw ArgumentError('Check the result details and score.');
+    }
+    final body = await _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results/${Uri.encodeComponent(resultId)}',
+      {
+        'assessmentName': assessmentName.trim(),
+        'score': score,
+        'maximumScore': maximumScore,
+        'teacherComment': teacherComment.trim(),
+        'status': publish ? 'published' : 'draft',
+      },
+    );
+    if (body['id'] != resultId || body['status'] != (publish ? 'published' : 'draft')) {
+      throw const SchoolApiException(
+        'invalid_result_update_response',
+        'The updated result response could not be understood.',
+      );
+    }
+    return body;
+  }
+
+  /// Returns results visible to an administrator or assigned teacher in this school.
+  Future<List<Map<String, Object?>>> fetchSchoolResults(
+    String schoolId, {
+    String? termId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (termId != null && termId.trim().isEmpty) {
+      throw ArgumentError.value(termId, 'termId');
+    }
+    final query = <String, String>{};
+    if (termId != null) query['termId'] = termId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      query: query.isEmpty ? null : query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException('invalid_school_results_response', 'The school results list could not be understood.');
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['id', 'studentId', 'studentName', 'subjectName', 'termName', 'assessmentName', 'score', 'maximumScore', 'status', 'recordedBy']) {
+          if (row[key] == null) throw const FormatException();
+        }
+        if (!['draft', 'published'].contains(row['status']) || row['score'] is! String || row['maximumScore'] is! String || row['recordedBy'] is! String) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException('invalid_school_results_response', 'The school results list contained an invalid record.');
+    }
+  }
+
+  /// Returns published results visible to the signed-in guardian for one verified child.
+  Future<List<Map<String, Object?>>> fetchGuardianResults(
+    String schoolId, {
+    required String studentId,
+    String? termId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (studentId.trim().isEmpty || (termId != null && termId.trim().isEmpty)) {
+      throw ArgumentError('Student and optional term identifiers must not be empty.');
+    }
+    final query = <String, String>{'studentId': studentId};
+    if (termId != null) query['termId'] = termId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      query: query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_results_response',
+        'The results list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in [
+          'id', 'studentId', 'subjectName', 'termName',
+          'assessmentName', 'score', 'maximumScore', 'status',
+        ]) {
+          if (row[key] == null) throw const FormatException();
+        }
+        if (row['studentId'] != studentId || row['status'] != 'published') {
+          throw const FormatException();
+        }
+        if (row['score'] is! String || row['maximumScore'] is! String) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_results_response',
+        'The results list contained an invalid or unpublished record.',
+      );
+    }
+  }
+
+  /// Returns the recent attendance history RLS exposes to this guardian.
+  Future<List<Map<String, Object?>>> fetchGuardianAttendance(
+    String schoolId, {
+    String? studentId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (studentId != null && studentId.trim().isEmpty) {
+      throw ArgumentError.value(studentId, 'studentId');
+    }
+    final query = <String, String>{};
+    if (studentId != null) query['studentId'] = studentId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/attendance',
+      query: query.isEmpty ? null : query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_attendance_response',
+        'The attendance history could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['id', 'studentId', 'classId', 'attendanceDate', 'status']) {
+          if (row[key] is! String) throw const FormatException();
+        }
+        if (!['present', 'absent', 'late', 'excused'].contains(row['status'])) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_attendance_response',
+        'The attendance history contained an invalid record.',
+      );
+    }
+  }
+
+  /// Returns only school-verified child links for the authenticated guardian.
+  Future<List<GuardianLinkedChild>> fetchGuardianChildren(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/children',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_children_response',
+        'The linked-child list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return GuardianLinkedChild(
+          studentId: item['studentId'] as String,
+          studentName: item['studentName'] as String,
+          admissionNumber: item['admissionNumber'] as String,
+        );
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_children_response',
+        'The linked-child list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<List<Map<String, Object?>>> fetchFeeInvoices(String schoolId, {String? studentId}) async {
+    _requireSchoolId(schoolId);
+    if (studentId != null && studentId.trim().isEmpty) {
+      throw ArgumentError.value(studentId, 'studentId');
+    }
+    final query = <String, String>{};
+    if (studentId != null) query['studentId'] = studentId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/fees/invoices',
+      query: query.isEmpty ? null : query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_fee_invoices_response',
+        'The school fee invoice list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final invoice = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['invoiceId', 'studentId', 'invoiceNumber', 'description', 'amountDuePesewas', 'amountPaidPesewas', 'balancePesewas', 'currency', 'status']) {
+          if (invoice[key] == null) throw const FormatException();
+        }
+        if (invoice['dueDate'] != null && invoice['dueDate'] is! String) {
+          throw const FormatException();
+        }
+        return invoice;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_fee_invoices_response',
+        'The school fee invoice list contained an invalid record.',
+      );
+    }
+  }
+
+  /// Returns announcements visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchAnnouncements(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'announcements',
+        requiredKeys: const ['id', 'title', 'body', 'publishedAt'],
+      );
+
+  /// Returns homework visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchHomework(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'homework',
+        requiredKeys: const ['id', 'classId', 'title', 'instructions', 'publishedAt'],
+      );
+
+  Future<List<Map<String, Object?>>> _fetchCommunicationItems(
+    String schoolId,
+    String resource, {
+    required List<String> requiredKeys,
+  }) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/$resource',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in requiredKeys) {
+          if (record[key] == null) throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> publishAnnouncement({
+    required String schoolId,
+    required String title,
+    required String body,
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/announcements',
+      {
+        'title': title,
+        'body': body,
+        if (classId != null) 'classId': classId,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> publishHomework({
+    required String schoolId,
+    required String classId,
+    required String title,
+    required String instructions,
+    String? dueDate,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/homework',
+      {
+        'classId': classId,
+        'title': title,
+        'instructions': instructions,
+        if (dueDate != null) 'dueDate': dueDate,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> _postJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException(
+        'authentication_required',
+        'Sign in again to continue.',
+      );
+    }
+    final response = await _client.post(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'The school record could not be published.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException(
+        'invalid_api_response',
+        'The school server returned an invalid response.',
+      );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  Future<Map<String, Object?>> _patchJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException('authentication_required', 'Sign in again to continue.');
+    }
+    final response = await _client.patch(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'This draft could not be updated. It may have been published or your access may have changed.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException('invalid_api_response', 'The school server returned an invalid response.');
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
   }
 
   Future<Map<String, Object?>> _getJson(

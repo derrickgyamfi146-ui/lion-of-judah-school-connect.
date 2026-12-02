@@ -12,6 +12,9 @@ The Node.js 22 + TypeScript service is in `src/`.
 - `GET /v1/schools/{schoolId}/classes`: classes visible to the authenticated school member.
 - `GET /v1/schools/{schoolId}/students`: authorized, paginated student records; supports `classId`, `cursor` and `limit`.
 - `GET /v1/schools/{schoolId}/attendance?date=YYYY-MM-DD`: reads attendance for one date with cursor pagination (up to 200 records per page); row-level security limits teachers to assigned classes and guardians to verified children.
+- `GET /v1/schools/{schoolId}/fees/invoices`: lists invoices and calculates amount paid and outstanding balance for school administrators and verified guardians; guardians see only issued invoices for linked children.
+- `POST /v1/schools/{schoolId}/fees/invoices`: lets school administrators issue a GHS invoice for a student, academic year and term belonging to that school; creator and school identity are derived from the authenticated request.
+- `POST /v1/schools/{schoolId}/fees/payments/sync`: records one manual payment per request for school administrators, derives the staff identity from the session, and returns the original receipt on an identical retry.
 - `POST /v1/schools/{schoolId}/attendance/sync`: validates and submits up to 200 offline attendance operations with server-derived actor identity, class assignment checks, idempotency receipts and per-operation outcomes.
 
 Authentication validates bearer JWTs against a configured JWKS endpoint, issuer and audience. The API takes the identity subject from the validated token, resolves it to an internal account, and establishes a transaction-scoped PostgreSQL role and user context. It never accepts a user ID from the request as identity.
@@ -34,6 +37,9 @@ No identity provider, production database, hosting service or credentials have b
 - `db/migrations/0002_row_level_security.sql` adds PostgreSQL row-level policies and the trusted API role. It also provides the internal identity-subject resolver used only after JWT verification.
 - `db/migrations/0003_sync_operation_receipts.sql` adds append-only operation receipts for offline sync operations.
 - `db/migrations/0004_attendance_records.sql` adds dated student-class enrollment history and daily attendance with role-based row security. Historical attendance remains attached to the class the student attended even after promotion.
+- `db/migrations/0005_fee_records.sql` adds GHS-denominated invoices and append-only manual payment records. School admins manage financial entries; verified guardians can read only their linked children's invoices and payments; teachers cannot see fee records. Amounts are integer pesewas.
+- `db/migrations/0006_fee_payment_balance_guard.sql` locks each invoice during payment insertion and rejects payments that exceed its remaining balance, including concurrent attempts.
+- `db/migrations/0007_fee_invoice_update_guard.sql` prevents reducing an invoice below payments already received, reassigning a paid invoice to another student/school, or moving a paid invoice out of issued status.
 - `openapi.yaml` describes the provider-neutral HTTPS contract.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
@@ -47,7 +53,8 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - No live identity provider or account invitation/provisioning flow.
 - No production hosting, database, backups or restore procedure.
 - Attendance sync is implemented, but it still needs a production identity provider, deployment, monitoring and real-device offline-to-online integration tests.
-- No fees, results, homework, messaging or staff-management API endpoints yet.
+- Fee invoice and payment database tables, role policies, balance calculation, invoice creation API, manual payment API and idempotent receipt identifiers are implemented. The Android fee screens/local offline payment queue, receipt PDF/print layout, reconciliation and reversal/refund workflow are not implemented yet.
+- No results, homework, messaging or staff-management API endpoints yet.
 - No production rate limiting, monitoring, incident response or independent security review.
 
 Do not load real school/student data until the school approves hosting and identity arrangements, the trusted API is deployed with secrets configured, and a security review and backup/restore test are completed. No paid service is activated by this repository.
@@ -58,3 +65,13 @@ Do not load real school/student data until the school approves hosting and ident
 The API JWT verifier accepts only RS256 or ES256 signatures and requires signed `exp`, `iat`, and `sub` claims, alongside the configured exact issuer and audience. Access tokens are rejected when their issued-at time is more than 15 minutes old. Tokens with an empty, whitespace-only, or overlong subject are rejected. The configured JWKS and issuer URLs must use HTTPS.
 
 Important: validating a signed JWT locally does not by itself provide immediate per-device revocation. A provider may revoke its refresh session while an already-issued access JWT remains usable until expiry. Production must therefore use short-lived access tokens and a provider/API revocation strategy appropriate to the chosen identity service (for example, introspection or a server-side session/denylist check where supported). Do not claim immediate logout or lost-device revocation until that check is implemented and tested. The current API has no login, refresh-token rotation, logout-revocation or session-management endpoint.
+
+
+## Fee-record safety notes
+
+The fee schema stores amounts as integer pesewas to avoid floating-point currency errors and currently supports GHS only. Payment records are append-only for the API role; corrections should use a reviewed reversal/refund workflow rather than editing or deleting a receipt. The database currently enforces tenant, student, invoice, term/year and role boundaries, and a database trigger locks each invoice while checking the remaining balance before a payment is inserted. The future payment API must still return clear balance errors, use idempotent operation IDs, generate receipt numbers safely, and record audit events. The database lock protects against two simultaneous payment attempts exceeding the invoice total. A separate invoice-update trigger prevents later edits from making a paid invoice inconsistent with its payment history. The current schema is for manual cash/bank/MoMo reference entry only: it does not connect to or move money through a payment gateway.
+
+
+## Fee API behavior
+
+The invoice list returns integer pesewa values as decimal strings to avoid JavaScript number precision issues. The outstanding balance is calculated from append-only payment rows. Verified guardians are limited by database row-level security to their linked children; school administrators can view the school's invoices. Only school administrators can issue invoices and record payments. Invoice numbers use a generated UUID suffix so separate devices do not need a shared paid numbering service. Each payment operation uses a UUID, a server-derived receiving user, an append-only idempotency receipt and a deterministic receipt number (`RCPT-` plus the operation UUID). An identical retry returns the original payment ID and receipt number instead of inserting a second payment. The database trigger remains the final authority on the invoice balance. A manually entered MoMo reference is a note only; the API does not verify or move funds.

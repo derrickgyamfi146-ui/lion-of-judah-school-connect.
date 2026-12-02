@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 
 import '../data/attendance_repository.dart';
 import '../auth/auth_session_controller.dart';
+import '../auth/school_api_client.dart';
 import '../auth/sign_in_screen.dart';
 import '../data/authenticated_roster_refresher.dart';
+import '../data/authenticated_fee_invoice_refresher.dart';
+import '../data/fee_payment_sync_coordinator.dart';
 import '../data/school_cache_repository.dart';
+import '../data/local_data_lifecycle_repository.dart';
 import 'school_workspace_screen.dart';
 
 /// Navigation shell for an app instance whose trusted auth dependencies have
@@ -20,12 +24,18 @@ class AuthenticatedSchoolApp extends StatefulWidget {
     required this.cache,
     this.attendanceRepository,
     this.rosterRefresher,
+    this.feeInvoiceRefresher,
+    this.feePaymentSyncCoordinator,
+    this.guardianApi,
   });
 
   final AuthSessionController session;
   final SchoolCacheRepository cache;
   final AttendanceRepository? attendanceRepository;
   final AuthenticatedRosterRefresher? rosterRefresher;
+  final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
+  final FeePaymentSyncCoordinator? feePaymentSyncCoordinator;
+  final SchoolApiClient? guardianApi;
 
   @override
   State<AuthenticatedSchoolApp> createState() => _AuthenticatedSchoolAppState();
@@ -34,6 +44,8 @@ class AuthenticatedSchoolApp extends StatefulWidget {
 class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
   bool _showWorkspace = false;
   bool _restoringSession = true;
+  final LocalDataLifecycleRepository _localDataLifecycle =
+      LocalDataLifecycleRepository();
 
   @override
   void initState() {
@@ -57,6 +69,70 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
   }
 
   Future<void> _signOut() async {
+    final userId = widget.session.account?.user.id;
+    if (userId == null || userId.trim().isEmpty) return;
+
+    var outstandingWork = 0;
+    try {
+      outstandingWork =
+          await _localDataLifecycle.outstandingWorkCount(userId: userId);
+    } catch (_) {
+      // If local work cannot be inspected, do not risk silently signing out
+      // while the user may have unsynchronized records.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not check pending work. Please try again.'),
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    if (outstandingWork > 0) {
+      final shouldContinue = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Unsent work is still on this device'),
+          content: Text(
+            '$outstandingWork item(s) are pending, failed, or need review. '
+            'Signing out will clear downloaded school data, but your unsent '
+            'work will be kept on this device and linked to this account. '
+            'Sign back in with this account to continue syncing or resolving it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Stay signed in'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Sign out and keep work'),
+            ),
+          ],
+        ),
+      );
+      if (shouldContinue != true) return;
+    }
+
+    try {
+      await _localDataLifecycle.clearCachedData();
+    } catch (_) {
+      // Fail closed: do not end the session while another account's private
+      // school snapshots may still be present on this shared device.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Downloaded school data could not be cleared. You are still '
+              'signed in. Please try again before handing this device to someone else.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     try {
       await widget.session.signOut();
     } catch (_) {
@@ -97,6 +173,9 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
               cache: widget.cache,
               attendanceRepository: widget.attendanceRepository,
               rosterRefresher: widget.rosterRefresher,
+              feeInvoiceRefresher: widget.feeInvoiceRefresher,
+              feePaymentSyncCoordinator: widget.feePaymentSyncCoordinator,
+              guardianApi: widget.guardianApi,
               onSignOut: _signOut,
             )
           : SignInScreen(
