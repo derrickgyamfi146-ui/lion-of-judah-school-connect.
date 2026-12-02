@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
 
   Database? _database;
 
@@ -210,6 +210,17 @@ class LocalDatabase {
       CREATE INDEX idx_student_result_drafts_sync
       ON student_result_drafts(school_id, actor_user_id, sync_state, created_at)
     ''');
+    await db.execute('''
+      CREATE TABLE cached_result_entry_options (
+        user_id TEXT NOT NULL,
+        school_id TEXT NOT NULL,
+        class_key TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, school_id, class_key)
+      )
+    ''');
+
     await db.insert('app_metadata', {
       'key': 'schema_version',
       'value': version.toString(),
@@ -416,6 +427,24 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '10'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 11 && newVersion >= 11) {
+      await db.execute('''
+        CREATE TABLE cached_result_entry_options (
+          user_id TEXT NOT NULL,
+          school_id TEXT NOT NULL,
+          class_key TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(user_id, school_id, class_key)
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '11'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
