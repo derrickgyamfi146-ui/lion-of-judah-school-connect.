@@ -75,7 +75,7 @@ class _SchoolCommunicationsScreenState
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogBuildContext, setDialogState) => AlertDialog(
+        builder: (_, setDialogState) => AlertDialog(
           title: Text(kind == 'announcement' ? 'Publish announcement' : 'Publish homework'),
           content: SingleChildScrollView(
             child: Column(
