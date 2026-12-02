@@ -42,14 +42,15 @@ export async function listGuardianLinkRequests(
     `SELECT req.id::text AS "requestId",
             req.admission_number AS "admissionNumber",
             req.learner_name AS "learnerName",
-            req.status,
+            CASE WHEN req.status = 'pending' AND req.expires_at <= now()
+                 THEN 'expired' ELSE req.status END AS status,
             req.created_at AS "createdAt",
             req.expires_at AS "expiresAt"
             ${isAdmin ? ', g.user_id::text AS "guardianUserId", g.display_name AS "guardianName"' : ""}
        FROM public.guardian_link_requests req
        ${isAdmin ? "LEFT JOIN LATERAL public.list_school_guardians($1) g ON g.user_id = req.guardian_user_id" : ""}
       WHERE req.school_id = $1
-        AND (${isAdmin ? "req.status = 'pending'" : "req.guardian_user_id = $2"})
+        AND (${isAdmin ? "req.status = 'pending' AND req.expires_at > now()" : "req.guardian_user_id = $2"})
       ORDER BY req.created_at DESC, req.id DESC
       LIMIT 100`,
     isAdmin ? [schoolId] : [schoolId, guardianUserId],
