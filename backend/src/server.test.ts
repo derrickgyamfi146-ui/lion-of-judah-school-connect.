@@ -497,12 +497,12 @@ test("guardian announcements include whole-school notices and only verified chil
   assert.equal(response.status, 200);
   const body = await response.json() as { items: { title: string }[] };
   assert.equal(body.items[0]?.title, "School notice");
-  assert.match(listQuery, /WHERE school_id = \\$1/);
-  assert.match(listQuery, /\\$3 <> 'guardian'/);
-  assert.match(listQuery, /gsl\\.verification_status = 'verified'/);
-  assert.match(listQuery, /st\\.class_id = public\\.school_announcements\\.class_id/);
-  assert.match(listQuery, /class_id IS NULL/);
-  assert.match(listQuery, /LIMIT 100/);
+  assert.ok(listQuery.includes("WHERE school_id = $1"));
+  assert.ok(listQuery.includes("$3 <> 'guardian'"));
+  assert.ok(listQuery.includes("gsl.verification_status = 'verified'"));
+  assert.ok(listQuery.includes("st.class_id = public.school_announcements.class_id"));
+  assert.ok(listQuery.includes("class_id IS NULL"));
+  assert.ok(listQuery.includes("LIMIT 100"));
   assert.deepEqual(listValues, [
     "10000000-0000-4000-8000-000000000001",
     "10000000-0000-4000-8000-000000000001",
@@ -530,11 +530,11 @@ test("guardian homework is restricted to active classes of verified linked child
     { headers: { authorization: "Bearer valid-test-token" } },
   );
   assert.equal(response.status, 200);
-  assert.match(listQuery, /gsl\\.guardian_user_id = \\$2/);
-  assert.match(listQuery, /gsl\\.verification_status = 'verified'/);
-  assert.match(listQuery, /st\\.student_status = 'active'/);
-  assert.match(listQuery, /st\\.class_id = public\\.class_homework\\.class_id/);
-  assert.match(listQuery, /LIMIT 100/);
+  assert.ok(listQuery.includes("gsl.guardian_user_id = $2"));
+  assert.ok(listQuery.includes("gsl.verification_status = 'verified'"));
+  assert.ok(listQuery.includes("st.student_status = 'active'"));
+  assert.ok(listQuery.includes("st.class_id = public.class_homework.class_id"));
+  assert.ok(listQuery.includes("LIMIT 100"));
   assert.deepEqual(listValues, [
     "10000000-0000-4000-8000-000000000001",
     "10000000-0000-4000-8000-000000000001",
