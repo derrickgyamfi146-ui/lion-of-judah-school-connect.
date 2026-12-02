@@ -466,6 +466,28 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                         if (value != null) _selectChild(value);
                       },
                     ),
+                    const SizedBox(height: 16),
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.campaign_outlined),
+                        ),
+                        title: const Text('School messages and homework'),
+                        subtitle: const Text(
+                          'Read notices from the school and your child’s class. / Kenkan amanneɛ ne adwuma a wɔde ama fie.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => SchoolCommunicationsScreen(
+                              schoolId: widget.schoolId,
+                              userId: widget.userId,
+                              api: widget.api,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 20),
                     const Text('Fee invoices', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                     if (_loadingInvoices && _invoices.isEmpty)
