@@ -12,7 +12,7 @@ class LocalDatabase {
   LocalDatabase.forTesting(Database database) : _database = database;
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
 
   Database? _database;
 
@@ -256,6 +256,17 @@ class LocalDatabase {
         title TEXT NOT NULL,
         event_date TEXT NOT NULL,
         details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE preview_communication_items (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        language TEXT NOT NULL CHECK(language IN ('English', 'Twi')),
+        item_type TEXT NOT NULL CHECK(item_type IN ('notice', 'draft')),
         created_at TEXT NOT NULL
       )
     ''');
@@ -537,6 +548,25 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '13'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+
+    if (oldVersion < 14 && newVersion >= 14) {
+      await db.execute('''
+        CREATE TABLE preview_communication_items (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          language TEXT NOT NULL CHECK(language IN ('English', 'Twi')),
+          item_type TEXT NOT NULL CHECK(item_type IN ('notice', 'draft')),
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '14'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
