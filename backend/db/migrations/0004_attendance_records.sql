@@ -1,9 +1,49 @@
 -- Daily attendance records with class/tenant integrity and RLS.
 BEGIN;
 
-ALTER TABLE public.students
-  ADD CONSTRAINT students_school_student_class_unique
-  UNIQUE (school_id, id, class_id);
+CREATE TABLE public.student_class_enrollments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id uuid NOT NULL,
+  student_id uuid NOT NULL,
+  class_id uuid NOT NULL,
+  start_date date NOT NULL,
+  end_date date,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (end_date IS NULL OR end_date >= start_date),
+  FOREIGN KEY (school_id, student_id)
+    REFERENCES public.students(school_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, class_id)
+    REFERENCES public.school_classes(school_id, id) ON DELETE RESTRICT,
+  UNIQUE (school_id, student_id, class_id, start_date)
+);
+
+CREATE INDEX idx_student_enrollments_by_date
+  ON public.student_class_enrollments(school_id, student_id, start_date, end_date);
+
+ALTER TABLE public.student_class_enrollments ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY student_enrollments_read_scope
+  ON public.student_class_enrollments
+  FOR SELECT TO school_app_api
+  USING (
+    public.has_school_role(school_id, ARRAY['school_admin'])
+    OR public.is_assigned_teacher(school_id, class_id)
+    OR public.is_verified_guardian(school_id, student_id)
+  );
+
+CREATE POLICY student_enrollments_admin_insert
+  ON public.student_class_enrollments
+  FOR INSERT TO school_app_api
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+
+CREATE POLICY student_enrollments_admin_update
+  ON public.student_class_enrollments
+  FOR UPDATE TO school_app_api
+  USING (public.has_school_role(school_id, ARRAY['school_admin']))
+  WITH CHECK (public.has_school_role(school_id, ARRAY['school_admin']));
+
+GRANT SELECT, INSERT, UPDATE ON public.student_class_enrollments TO school_app_api;
+REVOKE DELETE ON public.student_class_enrollments FROM school_app_api;
 
 CREATE TABLE public.attendance_records (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -18,8 +58,8 @@ CREATE TABLE public.attendance_records (
   operation_id uuid NOT NULL UNIQUE,
   device_recorded_at timestamptz NOT NULL,
   server_created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (school_id, student_id, class_id)
-    REFERENCES public.students(school_id, id, class_id) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, student_id)
+    REFERENCES public.students(school_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, class_id)
     REFERENCES public.school_classes(school_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, recorded_by, recorded_by_role)
