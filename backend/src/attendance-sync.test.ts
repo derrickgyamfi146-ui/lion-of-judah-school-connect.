@@ -114,3 +114,21 @@ test("attendance outside the student's dated class enrollment is rejected", asyn
   assert.equal(result.results[0]?.status, "rejected");
   assert.equal(result.results[0]?.errorCode, "STUDENT_OR_CLASS_NOT_FOUND");
 });
+
+test("reusing an operation ID with a changed payload returns conflict", async () => {
+  const db = fakeDatabase();
+  const [original] = parseAttendanceOperations({ operations: [operationInput] });
+  const [changed] = parseAttendanceOperations({
+    operations: [{ ...operationInput, status: "late" }],
+  });
+  assert.ok(original && changed);
+  await submitAttendanceOperations(
+    db, "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000011", "school_admin", [original],
+  );
+  const result = await submitAttendanceOperations(
+    db, "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000011", "school_admin", [changed],
+  );
+  assert.equal(result.results[0]?.status, "conflict");
+});
