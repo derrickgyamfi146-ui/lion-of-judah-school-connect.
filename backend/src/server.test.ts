@@ -1368,3 +1368,56 @@ test("only school administrators can approve parent child-link requests", async 
   assert.equal(response.status, 403);
   assert.equal(attemptedDecision, false);
 });
+
+test("guardian can send a school contact request without exposing staff contact details", async () => {
+  let insertValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.guardian_contact_requests")) {
+        insertValues = values ?? [];
+        return { rows: [{ requestId: "20000000-0000-4000-8000-000000000001", status: "open" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/contact-requests`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ subject: "School fees", message: "Please explain the balance." }),
+    },
+  );
+  assert.equal(response.status, 201);
+  assert.deepEqual(insertValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    null,
+    "School fees",
+    "Please explain the balance.",
+  ]);
+});
+
+test("only school administrators can reply to parent contact requests", async () => {
+  let updateAttempted = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("UPDATE public.guardian_contact_requests")) updateAttempted = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/contact-requests/20000000-0000-4000-8000-000000000001`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ staffReply: "Visit the office.", status: "responded" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(updateAttempted, false);
+});
