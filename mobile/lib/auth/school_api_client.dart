@@ -596,7 +596,7 @@ class SchoolApiClient {
   }) async {
     _requireSchoolId(schoolId);
     final admission = admissionNumber.trim();
-    final name = learnerName.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    final name = learnerName.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (admission.isEmpty || admission.length > 64 ||
         name.isEmpty || name.length > 160) {
       throw ArgumentError('Enter the admission number and learner full name.');
