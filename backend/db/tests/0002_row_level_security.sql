@@ -141,6 +141,35 @@ BEGIN
     RAISE EXCEPTION 'Rejected overpayment must not create a receipt';
   END IF;
 END $fee_overpayment$;
+ 
+DO $invoice_edit_guard$
+BEGIN
+  BEGIN
+    UPDATE public.fee_invoices
+       SET amount_due_pesewas = 49999
+     WHERE id = '10000000-0000-4000-8000-000000000091';
+    RAISE EXCEPTION 'Invoice amount below payments received must be rejected';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.fee_invoices
+       SET invoice_status = 'void'
+     WHERE id = '10000000-0000-4000-8000-000000000091';
+    RAISE EXCEPTION 'An invoice with a payment must not be voided';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.fee_invoices
+     WHERE id = '10000000-0000-4000-8000-000000000091'
+       AND amount_due_pesewas = 125000
+       AND invoice_status = 'issued'
+  ) THEN
+    RAISE EXCEPTION 'Rejected invoice edits must leave the original invoice unchanged';
+  END IF;
+END $invoice_edit_guard$;
+
 
 INSERT INTO public.attendance_records(
  school_id,student_id,class_id,attendance_date,status,reason,
