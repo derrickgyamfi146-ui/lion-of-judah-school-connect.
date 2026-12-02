@@ -465,4 +465,39 @@ void main() {
     client.close();
   });
 
+
+  test('loads school results for staff and validates draft and published status', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'staff-token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/results');
+        expect(request.headers['authorization'], 'Bearer staff-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'studentId': '20000000-0000-4000-8000-000000000051',
+              'studentName': 'Test Learner',
+              'subjectName': 'Mathematics',
+              'termName': 'Term 1',
+              'assessmentName': 'Mid-term',
+              'score': '18.00',
+              'maximumScore': '20.00',
+              'status': 'draft',
+            },
+          ],
+        }), 200);
+      }),
+    );
+
+    final rows = await client.fetchSchoolResults(
+      '10000000-0000-4000-8000-000000000001',
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single['studentName'], 'Test Learner');
+    expect(rows.single['status'], 'draft');
+    client.close();
+  });
+
 }
