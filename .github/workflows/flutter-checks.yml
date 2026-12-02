@@ -1,14 +1,16 @@
-name: Flutter checks
+name: Flutter and database checks
 
 on:
   push:
     branches: [main]
     paths:
       - "mobile/**"
+      - "backend/**"
       - ".github/workflows/flutter-checks.yml"
   pull_request:
     paths:
       - "mobile/**"
+      - "backend/**"
       - ".github/workflows/flutter-checks.yml"
   workflow_dispatch:
 
@@ -39,3 +41,42 @@ jobs:
 
       - name: Run tests
         run: flutter test
+
+  postgres-schema-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: school_app
+          POSTGRES_PASSWORD: test_only_password
+          POSTGRES_DB: school_app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U school_app -d school_app_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Apply core schema migration
+        env:
+          PGPASSWORD: test_only_password
+        run: |
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0001_core_school_schema.sql
+
+      - name: Run synthetic integrity tests
+        env:
+          PGPASSWORD: test_only_password
+        run: |
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/tests/0001_core_schema_smoke.sql
