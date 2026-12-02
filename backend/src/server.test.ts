@@ -1017,7 +1017,8 @@ test("academic structure creation is school-admin only and uses validated school
   ];
   for (const [path, payload] of requests) {
     const response = await fetch(`${api.url}${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
-    assert.equal(response.status, 201, path);
+    const responseText = await response.text();
+    assert.equal(response.status, 201, `${path}: ${responseText}`);
   }
   const writes = captured.filter((entry) => /INSERT INTO public\.(academic_years|terms|school_classes|subjects)/.test(entry.sql));
   assert.equal(writes.length, 4);
