@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../auth/school_api_client.dart';
 import '../data/guardian_data_cache_repository.dart';
 import '../school/school_communications_screen.dart';
+import '../school/guardian_link_request_screen.dart';
 
 /// Guardian-only, read-only fee view. Cached records are partitioned by account.
 class GuardianFeeScreen extends StatefulWidget {
@@ -301,6 +302,18 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My children’s school fees'),
+        leading: IconButton(
+          tooltip: 'Request child link',
+          icon: const Icon(Icons.person_add_alt_1_outlined),
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => GuardianLinkRequestScreen(
+                schoolId: widget.schoolId,
+                api: widget.api,
+              ),
+            ),
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh',
