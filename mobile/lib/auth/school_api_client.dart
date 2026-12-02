@@ -100,6 +100,29 @@ class SchoolApiClient {
   }
 
 
+  Future<List<Map<String, Object?>>> fetchSchoolTeachers(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teachers');
+
+  Future<List<Map<String, Object?>>> fetchTeachingAssignments(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments');
+
+  Future<Map<String, Object?>> createTeachingAssignment({
+    required String schoolId,
+    required String staffUserId,
+    required String classId,
+    required String subjectId,
+    required String academicYearId,
+  }) =>
+      _postJson(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments',
+        {
+          'staffUserId': staffUserId,
+          'classId': classId,
+          'subjectId': subjectId,
+          'academicYearId': academicYearId,
+        },
+      );
+
   Future<List<Map<String, Object?>>> fetchAcademicYears(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years');
 
