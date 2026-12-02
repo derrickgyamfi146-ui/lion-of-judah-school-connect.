@@ -64,6 +64,10 @@ class AuthenticatedFeeInvoiceRefresher {
 
   int _integer(Object? value) {
     if (value is int) return value;
+    if (value is String) {
+      final parsed = int.tryParse(value);
+      if (parsed != null) return parsed;
+    }
     if (value is num && value.isFinite && value == value.roundToDouble()) {
       return value.toInt();
     }
