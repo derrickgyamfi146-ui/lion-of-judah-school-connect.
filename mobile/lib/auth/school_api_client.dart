@@ -191,6 +191,55 @@ class SchoolApiClient {
     }
   }
 
+  /// Returns published results visible to the signed-in guardian for one verified child.
+  Future<List<Map<String, Object?>>> fetchGuardianResults(
+    String schoolId, {
+    required String studentId,
+    String? termId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (studentId.trim().isEmpty || (termId != null && termId.trim().isEmpty)) {
+      throw ArgumentError('Student and optional term identifiers must not be empty.');
+    }
+    final query = <String, String>{'studentId': studentId};
+    if (termId != null) query['termId'] = termId;
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      query: query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_results_response',
+        'The results list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in [
+          'id', 'studentId', 'subjectName', 'termName',
+          'assessmentName', 'score', 'maximumScore', 'status',
+        ]) {
+          if (row[key] == null) throw const FormatException();
+        }
+        if (row['studentId'] != studentId || row['status'] != 'published') {
+          throw const FormatException();
+        }
+        if (row['score'] is! String || row['maximumScore'] is! String) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_results_response',
+        'The results list contained an invalid or unpublished record.',
+      );
+    }
+  }
+
   /// Returns the recent attendance history RLS exposes to this guardian.
   Future<List<Map<String, Object?>>> fetchGuardianAttendance(
     String schoolId, {
