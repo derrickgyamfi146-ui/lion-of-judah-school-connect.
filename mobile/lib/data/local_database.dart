@@ -233,7 +233,7 @@ class LocalDatabase {
         {'key': 'schema_version', 'value': '5'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
-
+    }
     if (oldVersion < 6 && newVersion >= 6) {
       await db.execute('''
         CREATE TABLE cached_fee_invoices (
@@ -280,7 +280,6 @@ class LocalDatabase {
         {'key': 'schema_version', 'value': '6'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
-    }
     }
   }
 
