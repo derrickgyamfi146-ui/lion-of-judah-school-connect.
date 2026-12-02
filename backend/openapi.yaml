@@ -237,9 +237,8 @@ components:
         displayName:
           type: string
         classId:
-          type: string
-          format: uuid
           type: [string, 'null']
+          format: uuid
         studentStatus:
           type: string
           enum: [active, transferred, graduated, withdrawn]
