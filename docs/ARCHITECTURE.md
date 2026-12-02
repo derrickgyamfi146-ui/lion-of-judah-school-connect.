@@ -29,3 +29,14 @@ Before remote sync is enabled, inspect the school's computer OS, RAM, disk healt
 
 ## Data minimization
 Cache only what each role needs. Avoid unnecessary sensitive student data on shared devices. Provide logout, device revocation and local cache clearing.
+
+## School class and student cache
+
+SQLite schema version 3 adds:
+- `cached_classes`: school-scoped class name, level, stream, academic year, active flag and update time.
+- `cached_students`: school-scoped admission number, display name, class assignment, active status and update time.
+- School cache replacement is transactional and scoped to one `school_id`; another school's cached records are not deleted.
+- Incoming snapshots are validated for matching school IDs, duplicate IDs/admission numbers and student class assignments before any cached rows are replaced.
+- Attendance roster queries include active students only.
+
+The cache repository is not an authorization provider. It may be called only with a response already filtered by a trusted server after authentication and permission checks. Never populate it from user-entered school IDs or untrusted client-side role flags. The server must enforce tenant and record-level access independently.
