@@ -14,7 +14,7 @@ class SignInScreen extends StatefulWidget {
   });
 
   final AuthSessionController session;
-  final ValueChanged<void> onSignedIn;
+  final VoidCallback onSignedIn;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
