@@ -430,4 +430,39 @@ void main() {
     client.close();
   });
 
+  test('sends a stable operation ID when syncing an offline result draft', () async {
+    const operationId = '40000000-0000-4000-8000-000000000001';
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/results');
+        expect(request.headers['authorization'], 'Bearer teacher-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['operationId'], operationId);
+        expect(body['status'], 'draft');
+        return http.Response(jsonEncode({
+          'id': '50000000-0000-4000-8000-000000000001',
+          'operationId': operationId,
+          'status': 'draft',
+        }), 201);
+      }),
+    );
+    final result = await client.createStudentResult(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      studentId: '10000000-0000-4000-8000-000000000051',
+      classId: '10000000-0000-4000-8000-000000000041',
+      subjectId: '10000000-0000-4000-8000-000000000081',
+      termId: '30000000-0000-4000-8000-000000000033',
+      assessmentName: 'Mid-term test',
+      score: 18,
+      maximumScore: 20,
+      operationId: operationId,
+    );
+    expect(result['operationId'], operationId);
+    client.close();
+  });
+
 }
