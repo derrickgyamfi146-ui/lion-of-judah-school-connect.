@@ -259,6 +259,55 @@ class SchoolApiClient {
     }
   }
 
+  /// Returns announcements visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchAnnouncements(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'announcements',
+        requiredKeys: const ['id', 'title', 'body', 'publishedAt'],
+      );
+
+  /// Returns homework visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchHomework(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'homework',
+        requiredKeys: const ['id', 'classId', 'title', 'instructions', 'publishedAt'],
+      );
+
+  Future<List<Map<String, Object?>>> _fetchCommunicationItems(
+    String schoolId,
+    String resource, {
+    required List<String> requiredKeys,
+  }) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/$resource',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in requiredKeys) {
+          if (record[key] == null) throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list contained an invalid record.',
+      );
+    }
+  }
+
   Future<Map<String, Object?>> _getJson(
     String path, {
     Map<String, String>? query,
