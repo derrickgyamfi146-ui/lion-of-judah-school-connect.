@@ -268,6 +268,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                       MaterialPageRoute(
                         builder: (_) => TeacherResultsEntryScreen(
                           schoolId: membership.schoolId,
+                          actorUserId: widget.session.account!.user.id,
                           api: widget.guardianApi!,
                         ),
                       ),
