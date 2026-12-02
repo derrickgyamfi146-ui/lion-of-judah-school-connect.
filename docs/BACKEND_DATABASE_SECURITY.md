@@ -130,3 +130,17 @@ The RLS migration creates a non-login `school_app_api` role. The production API 
 The application role has no DELETE permission on school records. Use status changes, archival and audited corrections instead of deleting school history. The baseline currently gives school administrators insert/update access, assigned teachers read access to assigned-class students, and guardians read access only to verified linked children. Some modules and finer field-level rules still need to be added as those modules are implemented.
 
 **Important limitations:** custom PostgreSQL settings are not a way to authenticate untrusted database clients. This design is safe only behind a trusted API that validates identity before setting the context. A compromised API credential or an API endpoint that lets clients choose the user ID would defeat the boundary. The schema and RLS tests are not a substitute for an independent security review, production API tests, backup/restore testing or school approval. No live database or hosting service is deployed.
+
+
+## 9. Trusted API implementation (development, not deployed)
+
+The repository now includes a Node.js 22 / TypeScript API service in `backend/src/`:
+- JWT validation using a configured JWKS endpoint, exact issuer and audience.
+- Identity-subject resolution only after token validation.
+- Transaction-scoped `SET LOCAL ROLE school_app_api` and `app.user_id`.
+- Authenticated account context, school class list and paginated student read endpoints.
+- Generic error responses with request IDs and no-store response headers.
+- Health and database-readiness endpoints.
+- Automated API route tests and strict TypeScript checking in GitHub Actions.
+
+The API does not yet support write/sync endpoints, and no identity provider or production database/host has been selected. Account subjects must be provisioned from a school-approved identity provider before sign-in can work. The production database login must be granted membership in `school_app_api`, must not own protected tables, and must not have superuser or `BYPASSRLS` privileges. The API has not been independently security-reviewed or deployed.
