@@ -2,6 +2,8 @@
 // The app starts in a safe interactive preview until school auth is configured.
 import 'package:flutter/material.dart';
 
+import 'school/timetable_calendar_preview_screen.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const LionSchoolApp());
@@ -171,7 +173,9 @@ class SchoolHomeScreen extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => ModulePreviewScreen(module: module),
+                      builder: (_) => module.title == 'Timetable' || module.title == 'School calendar'
+                          ? const TimetableCalendarPreviewScreen()
+                          : ModulePreviewScreen(module: module),
                     ),
                   ),
                 ),
