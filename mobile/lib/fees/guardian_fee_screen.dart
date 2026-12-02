@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../auth/school_api_client.dart';
 import '../data/guardian_data_cache_repository.dart';
 import '../school/school_communications_screen.dart';
+import '../school/guardian_link_request_screen.dart';
+import '../school/guardian_contact_screen.dart';
 
 /// Guardian-only, read-only fee view. Cached records are partitioned by account.
 class GuardianFeeScreen extends StatefulWidget {
@@ -286,6 +288,65 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
     }
   }
 
+  Widget _publishedResultCard(Map<String, Object?> result) {
+    final score = double.tryParse(result['score']?.toString() ?? '');
+    final maximum = double.tryParse(result['maximumScore']?.toString() ?? '');
+    final valid = score != null && maximum != null &&
+        score.isFinite && maximum.isFinite && maximum > 0 &&
+        score >= 0 && score <= maximum;
+    final percentage = valid ? score / maximum * 100 : null;
+    final comment = result['teacherComment']?.toString().trim() ?? '';
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.assessment_outlined),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    result['subjectName']?.toString() ?? 'Subject',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('${result['assessmentName']?.toString() ?? 'Assessment'} • '
+                '${result['termName']?.toString() ?? 'Term'}'),
+            const SizedBox(height: 12),
+            if (valid) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Your child’s score'),
+                  Text('${score.toStringAsFixed(2)} / ${maximum.toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: percentage! / 100),
+              const SizedBox(height: 6),
+              Text('${percentage.toStringAsFixed(1)}%'),
+            ] else
+              const Text('Score details are unavailable. Please contact the school.'),
+            if (comment.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Teacher’s comment',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(comment),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   int _amount(Object? value) {
     if (value is int) return value;
     if (value is String) return int.tryParse(value) ?? 0;
@@ -296,12 +357,65 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
   String _money(Object? value) =>
       'GH₵ ${(_amount(value) / 100).toStringAsFixed(2)}';
 
+  List<Map<String, Object?>> get _selectedAttendance =>
+      _attendance.where((row) => row['studentId'] == _selectedStudentId).toList();
+
+  int _attendanceCount(String status) =>
+      _selectedAttendance.where((row) => row['status'] == status).length;
+
+  Widget _attendanceCountCard(String label, String status, IconData icon) {
+    return SizedBox(
+      width: 142,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(height: 6),
+              Text(
+                '${_attendanceCount(status)}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text(label),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My children’s school fees'),
+        title: const Text('Parent dashboard'),
         actions: [
+          IconButton(
+            tooltip: 'Request child link',
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => GuardianLinkRequestScreen(
+                  schoolId: widget.schoolId,
+                  api: widget.api,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Contact the school',
+            icon: const Icon(Icons.mail_outline),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => GuardianContactScreen(
+                  schoolId: widget.schoolId,
+                  api: widget.api,
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: _load,
@@ -334,6 +448,16 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    Text(
+                      'Your child’s school information',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Choose a child to view their fees, published results and attendance. '
+                      'Only children verified by the school are shown here.',
+                    ),
+                    const SizedBox(height: 12),
                     if (_offlineChildren || _offlineInvoices || _offlineAttendance || _offlineResults)
                       const Card(
                         child: ListTile(
@@ -354,6 +478,28 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                       onChanged: (value) {
                         if (value != null) _selectChild(value);
                       },
+                    ),
+                    const SizedBox(height: 16),
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.campaign_outlined),
+                        ),
+                        title: const Text('School messages and homework'),
+                        subtitle: const Text(
+                          'Read notices from the school and your child’s class. / Kenkan amanneɛ ne adwuma a wɔde ama fie.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => SchoolCommunicationsScreen(
+                              schoolId: widget.schoolId,
+                              userId: widget.userId,
+                              api: widget.api,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     const Text('Fee invoices', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
@@ -382,31 +528,26 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                     if (_results.isEmpty)
                       const Text('No published results are available for this child yet.')
                     else
-                      ..._results.map((result) {
-                        final score = double.tryParse(result['score'] as String? ?? '') ?? 0;
-                        final maximum = double.tryParse(result['maximumScore'] as String? ?? '') ?? 0;
-                        final percentage = maximum > 0 ? (score / maximum * 100) : 0;
-                        return Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.assessment_outlined),
-                            title: Text(result['subjectName'] as String? ?? 'Subject'),
-                            subtitle: Text(
-                              '${result['assessmentName'] as String? ?? 'Assessment'} • '
-                              '${result['termName'] as String? ?? 'Term'}\n'
-                              'Score: ${score.toStringAsFixed(2)} / ${maximum.toStringAsFixed(2)} '
-                              '(${percentage.toStringAsFixed(1)}%)'
-                              '${(result['teacherComment'] as String?)?.isNotEmpty == true ? '\n${result['teacherComment']}' : ''}',
-                            ),
-                            isThreeLine: (result['teacherComment'] as String?)?.isNotEmpty == true,
-                          ),
-                        );
-                      }),
+                      ..._results.map(_publishedResultCard),
                     const SizedBox(height: 20),
+                    const Text('Attendance summary', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    const Text('Counts are based on the attendance records currently available.'),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        _attendanceCountCard('Present', 'present', Icons.check_circle_outline),
+                        _attendanceCountCard('Absent', 'absent', Icons.cancel_outlined),
+                        _attendanceCountCard('Late', 'late', Icons.schedule),
+                        _attendanceCountCard('Excused', 'excused', Icons.info_outline),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     const Text('Attendance history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-                    if (_attendance.where((row) => row['studentId'] == _selectedStudentId).isEmpty)
+                    if (_selectedAttendance.isEmpty)
                       const Text('No attendance records are available for this child yet.')
                     else
-                      ..._attendance.where((row) => row['studentId'] == _selectedStudentId).map((row) => Card(
+                      ..._selectedAttendance.map((row) => Card(
                         child: ListTile(
                           leading: Icon(
                             row['status'] == 'present' ? Icons.check_circle_outline :
