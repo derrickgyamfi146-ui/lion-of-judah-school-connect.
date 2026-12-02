@@ -874,7 +874,6 @@ class SchoolApiClient {
   }) async {
     _requireSchoolId(schoolId);
     if (!RegExp(r'^[0-9a-fA-F-]{36}
-  Future<List<Map<String, Object?>>> fetchAnnouncements(String schoolId) =>
       _fetchCommunicationItems(
         schoolId,
         'announcements',
@@ -1111,6 +1110,245 @@ class SchoolStudentPage {
   }
 
   /// Returns announcements visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchAnnouncements(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'announcements',
+        requiredKeys: const ['id', 'title', 'body', 'publishedAt'],
+      );
+
+  /// Returns homework visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchHomework(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'homework',
+        requiredKeys: const ['id', 'classId', 'title', 'instructions', 'publishedAt'],
+      );
+
+  Future<List<Map<String, Object?>>> _fetchCommunicationItems(
+    String schoolId,
+    String resource, {
+    required List<String> requiredKeys,
+  }) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/$resource',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in requiredKeys) {
+          if (record[key] == null) throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> publishAnnouncement({
+    required String schoolId,
+    required String title,
+    required String body,
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/announcements',
+      {
+        'title': title,
+        'body': body,
+        if (classId != null) 'classId': classId,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> publishHomework({
+    required String schoolId,
+    required String classId,
+    required String title,
+    required String instructions,
+    String? dueDate,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/homework',
+      {
+        'classId': classId,
+        'title': title,
+        'instructions': instructions,
+        if (dueDate != null) 'dueDate': dueDate,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> _postJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException(
+        'authentication_required',
+        'Sign in again to continue.',
+      );
+    }
+    final response = await _client.post(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'The school record could not be published.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException(
+        'invalid_api_response',
+        'The school server returned an invalid response.',
+      );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  Future<Map<String, Object?>> _patchJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException('authentication_required', 'Sign in again to continue.');
+    }
+    final response = await _client.patch(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'This draft could not be updated. It may have been published or your access may have changed.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException('invalid_api_response', 'The school server returned an invalid response.');
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  Future<Map<String, Object?>> _getJson(
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException(
+        'authentication_required',
+        'Sign in again to continue.',
+      );
+    }
+    final uri = baseUri.resolve(path).replace(queryParameters: query);
+    final response = await _client.get(
+      uri,
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      var code = 'school_api_error';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['code'] is String) {
+          code = decoded['code'] as String;
+        }
+      } catch (_) {}
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'The school records could not be loaded.',
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw const SchoolApiException(
+        'invalid_api_response',
+        'The school server returned an invalid response.',
+      );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  void _requireSchoolId(String schoolId) {
+    if (schoolId.trim().isEmpty) {
+      throw ArgumentError.value(schoolId, 'schoolId');
+    }
+  }
+
+  void close() => _client.close();
+}
+
+class SchoolStudentPage {
+  const SchoolStudentPage({
+    required this.students,
+    required this.nextCursor,
+  });
+
+  final List<CachedStudentRecord> students;
+  final String? nextCursor;
+
+  bool get hasMore => nextCursor != null;
+}
+).hasMatch(requestId)) {
+      throw const SchoolApiException(
+        'invalid_contact_request_id',
+        'The contact request ID is invalid.',
+      );
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/contact-requests/${Uri.encodeComponent(requestId)}',
+      {'staffReply': staffReply, 'status': status},
+    );
+  }
+
   Future<List<Map<String, Object?>>> fetchAnnouncements(String schoolId) =>
       _fetchCommunicationItems(
         schoolId,
