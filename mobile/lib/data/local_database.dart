@@ -9,7 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
 
   Database? _database;
 
@@ -165,11 +165,22 @@ class LocalDatabase {
 
     await db.execute('''
       CREATE TABLE cached_communications (
+        user_id TEXT NOT NULL,
         school_id TEXT NOT NULL,
         resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
         payload_json TEXT NOT NULL,
         fetched_at TEXT NOT NULL,
-        PRIMARY KEY(school_id, resource)
+        PRIMARY KEY(user_id, school_id, resource)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE cached_guardian_data (
+        user_id TEXT NOT NULL,
+        school_id TEXT NOT NULL,
+        resource TEXT NOT NULL CHECK(resource IN ('children', 'invoices')),
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, school_id, resource)
       )
     ''');
 
@@ -314,6 +325,37 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '8'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (oldVersion < 9 && newVersion >= 9) {
+      // Discard v8 school-only communication snapshots: they were not scoped
+      // to an account and must never be shown after an account switch.
+      await db.execute('DROP TABLE IF EXISTS cached_communications');
+      await db.execute('''
+        CREATE TABLE cached_communications (
+          user_id TEXT NOT NULL,
+          school_id TEXT NOT NULL,
+          resource TEXT NOT NULL CHECK(resource IN ('announcements', 'homework')),
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(user_id, school_id, resource)
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE cached_guardian_data (
+          user_id TEXT NOT NULL,
+          school_id TEXT NOT NULL,
+          resource TEXT NOT NULL CHECK(resource IN ('children', 'invoices')),
+          payload_json TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          PRIMARY KEY(user_id, school_id, resource)
+        )
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '9'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
