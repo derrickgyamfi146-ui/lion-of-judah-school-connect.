@@ -16,6 +16,18 @@ void main() {
     expect(result?.refreshToken, 'refresh-from-server');
   });
 
+  test('exposes only the saved access token to API requests', () async {
+    final store = SecureSessionTokenStore(_FakeSecureKeyValueStorage());
+    expect(await store.readAccessToken(), isEmpty);
+
+    await store.write(const SessionTokens(
+      accessToken: 'access-from-server',
+      refreshToken: 'refresh-from-server',
+    ));
+
+    expect(await store.readAccessToken(), 'access-from-server');
+  });
+
   test('returns signed out when no access token exists', () async {
     final store = SecureSessionTokenStore(_FakeSecureKeyValueStorage());
 
