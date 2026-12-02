@@ -191,6 +191,24 @@ class AttendanceRepository {
     });
   }
 
+  /// Returns only students already cached for this school and class.
+  /// The cache must be populated from an authorized school data response.
+  Future<List<AttendanceStudentSummary>> studentsForClass({
+    required String schoolId,
+    required String classId,
+  }) async {
+    _requireText(schoolId, 'schoolId');
+    _requireText(classId, 'classId');
+    final db = await _localDatabase.database;
+    final rows = await db.query(
+      'cached_students',
+      where: 'school_id = ? AND class_id = ?',
+      whereArgs: [schoolId, classId],
+      orderBy: 'display_name COLLATE NOCASE ASC',
+    );
+    return rows.map(AttendanceStudentSummary.fromMap).toList(growable: false);
+  }
+
   /// Loads saved attendance for a class/date in a stable display order.
   Future<List<AttendanceDraftRecord>> attendanceForDate({
     required String schoolId,
@@ -380,6 +398,27 @@ class AttendanceDraftRecord {
       attendanceDate: map['attendance_date'] as String,
       syncState: map['sync_state'] as String,
       reason: map['reason'] as String?,
+    );
+  }
+}
+
+
+class AttendanceStudentSummary {
+  const AttendanceStudentSummary({
+    required this.id,
+    required this.displayName,
+    required this.admissionNumber,
+  });
+
+  final String id;
+  final String displayName;
+  final String admissionNumber;
+
+  factory AttendanceStudentSummary.fromMap(Map<String, Object?> map) {
+    return AttendanceStudentSummary(
+      id: map['id'] as String,
+      displayName: map['display_name'] as String,
+      admissionNumber: map['admission_number'] as String,
     );
   }
 }
