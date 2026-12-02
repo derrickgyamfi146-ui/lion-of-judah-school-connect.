@@ -1,22 +1,52 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../data/fee_repository.dart';
+import '../data/authenticated_fee_invoice_refresher.dart';
 
 class FeeManagementScreen extends StatefulWidget {
-  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository});
+  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository, this.invoiceRefresher});
   final String schoolId;
   final String actorUserId;
   final FeeRepository repository;
+  final AuthenticatedFeeInvoiceRefresher? invoiceRefresher;
   @override
   State<FeeManagementScreen> createState() => _FeeManagementScreenState();
 }
 
 class _FeeManagementScreenState extends State<FeeManagementScreen> {
   late Future<List<CachedFeeInvoice>> invoices;
+  bool _refreshing = false;
   @override
   void initState() { super.initState(); _load(); }
   void _load() { invoices = widget.repository.invoicesForSchool(widget.schoolId); }
   String _money(int p) => 'GH₵ ' + (p / 100).toStringAsFixed(2);
+
+  Future<void> _refreshInvoices() async {
+    final refresher = widget.invoiceRefresher;
+    if (refresher == null) {
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Only saved invoices were reloaded. Connect the approved school API to download current invoices.')),
+      );
+      return;
+    }
+    setState(() => _refreshing = true);
+    try {
+      final count = await refresher.refreshCurrentSchool();
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$count fee invoice(s) refreshed from the school server.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not refresh invoices. Check your connection and administrator sign-in.')),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   Future<void> _record(CachedFeeInvoice invoice) async {
     final amount = TextEditingController();
@@ -68,7 +98,7 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('School fees'), actions: [IconButton(onPressed: () => setState(_load), icon: const Icon(Icons.refresh))]),
+    appBar: AppBar(title: const Text('School fees'), actions: [IconButton(tooltip: 'Refresh invoices', onPressed: _refreshing ? null : _refreshInvoices, icon: _refreshing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh))]),
     body: FutureBuilder<List<CachedFeeInvoice>>(future: invoices, builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
       if (snapshot.hasError) return const Center(child: Text('Could not load saved fee invoices.'));
