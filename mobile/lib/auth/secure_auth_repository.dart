@@ -90,8 +90,10 @@ class SecureAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
-    final current = await _tokenStore.read();
     try {
+      // Read inside the try so local secrets are still cleared if secure
+      // storage itself fails while reading the current session.
+      final current = await _tokenStore.read();
       await _identityProvider.signOut(current);
     } finally {
       await _tokenStore.clear();
