@@ -92,6 +92,39 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/children:
+    get:
+      tags: [Students]
+      summary: List children with verified links to the authenticated guardian
+      operationId: listGuardianChildren
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Verified linked children only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [studentId, studentName, admissionNumber]
+                      properties:
+                        studentId:
+                          type: string
+                          format: uuid
+                        studentName:
+                          type: string
+                        admissionNumber:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/fees/invoices:
     get:
       tags: [Fees]
