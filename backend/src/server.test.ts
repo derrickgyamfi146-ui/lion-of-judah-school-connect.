@@ -202,7 +202,7 @@ test("guardian can request recent attendance for one linked child without a date
   assert.equal(response.status, 200);
   const body = await response.json() as { items: Array<{ status: string }> };
   assert.equal(body.items[0]?.status, "present");
-  assert.match(capturedSql, /student_id = \\$2/);
+  assert.match(capturedSql, /student_id = \$2/);
   assert.match(capturedSql, /ORDER BY attendance_date DESC, id DESC/);
   assert.deepEqual(capturedValues, [schoolId, studentId, 201]);
 });
