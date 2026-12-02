@@ -1,4 +1,4 @@
--- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0005.
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0006.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -118,6 +118,29 @@ INSERT INTO public.fee_payments(
  '10000000-0000-4000-8000-000000000011',
  '10000000-0000-4000-8000-000000000093',now()
 );
+
+DO $fee_overpayment$
+BEGIN
+  BEGIN
+    INSERT INTO public.fee_payments(
+      school_id,invoice_id,student_id,amount_paid_pesewas,payment_method,
+      receipt_number,received_by,operation_id,received_at_device
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000091',
+      '10000000-0000-4000-8000-000000000051',
+      80000,'cash','RLS-REC-OVER',
+      '10000000-0000-4000-8000-000000000011',
+      '10000000-0000-4000-8000-000000000095',now()
+    );
+    RAISE EXCEPTION 'Payment above remaining invoice balance must be rejected';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  IF (SELECT count(*) FROM public.fee_payments
+      WHERE invoice_id = '10000000-0000-4000-8000-000000000091') <> 1 THEN
+    RAISE EXCEPTION 'Rejected overpayment must not create a receipt';
+  END IF;
+END $fee_overpayment$;
 
 INSERT INTO public.attendance_records(
  school_id,student_id,class_id,attendance_date,status,reason,
