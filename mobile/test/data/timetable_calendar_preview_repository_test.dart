@@ -49,15 +49,15 @@ void main() {
     expect(await repository.loadEvents(), isEmpty);
 
     expect(
-      Sqflite.firstIntValue(
-        await database.rawQuery('SELECT COUNT(*) FROM preview_timetable_lessons'),
-      ),
+      (await database.rawQuery(
+        'SELECT COUNT(*) AS count FROM preview_timetable_lessons',
+      )).single['count'],
       0,
     );
     expect(
-      Sqflite.firstIntValue(
-        await database.rawQuery('SELECT COUNT(*) FROM preview_calendar_events'),
-      ),
+      (await database.rawQuery(
+        'SELECT COUNT(*) AS count FROM preview_calendar_events',
+      )).single['count'],
       0,
     );
   });
