@@ -25,11 +25,13 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
   final GuardianDataCacheRepository _cache = GuardianDataCacheRepository();
   List<GuardianLinkedChild> _children = const [];
   List<Map<String, Object?>> _invoices = const [];
+  List<Map<String, Object?>> _attendance = const [];
   String? _selectedStudentId;
   bool _loadingChildren = true;
   bool _loadingInvoices = false;
   bool _offlineChildren = false;
   bool _offlineInvoices = false;
+  bool _offlineAttendance = false;
 
   @override
   void initState() {
@@ -45,6 +47,17 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
         resource: 'children',
       );
       if (!mounted) return;
+      final cachedAttendance = await _cache.load(
+        userId: widget.userId,
+        schoolId: widget.schoolId,
+        resource: 'attendance',
+      );
+      if (mounted && cachedAttendance.isNotEmpty) {
+        setState(() {
+          _attendance = cachedAttendance;
+          _offlineAttendance = true;
+        });
+      }
       if (cached.isNotEmpty) {
         setState(() {
           _children = _parseChildren(cached);
@@ -86,6 +99,23 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
       });
       if (_selectedStudentId != null) {
         await _selectChild(_selectedStudentId!, refreshOnline: true);
+      }
+      try {
+        final attendance = await widget.api.fetchGuardianAttendance(widget.schoolId);
+        await _cache.save(
+          userId: widget.userId,
+          schoolId: widget.schoolId,
+          resource: 'attendance',
+          items: attendance,
+        );
+        if (mounted) {
+          setState(() {
+            _attendance = attendance;
+            _offlineAttendance = false;
+          });
+        }
+      } catch (_) {
+        // Keep the last verified, account-scoped attendance snapshot.
       }
     } catch (_) {
       if (!mounted) return;
@@ -217,7 +247,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (_offlineChildren || _offlineInvoices)
+                    if (_offlineChildren || _offlineInvoices || _offlineAttendance)
                       const Card(
                         child: ListTile(
                           leading: Icon(Icons.cloud_off_outlined),
@@ -258,6 +288,23 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                             'Balance: ${_money(invoice['balancePesewas'])}',
                           ),
                           isThreeLine: true,
+                        ),
+                      )),
+                    const SizedBox(height: 20),
+                    const Text('Attendance history', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    if (_attendance.where((row) => row['studentId'] == _selectedStudentId).isEmpty)
+                      const Text('No attendance records are available for this child yet.')
+                    else
+                      ..._attendance.where((row) => row['studentId'] == _selectedStudentId).map((row) => Card(
+                        child: ListTile(
+                          leading: Icon(
+                            row['status'] == 'present' ? Icons.check_circle_outline :
+                            row['status'] == 'late' ? Icons.schedule :
+                            row['status'] == 'excused' ? Icons.info_outline :
+                            Icons.cancel_outlined,
+                          ),
+                          title: Text((row['status'] as String).toUpperCase()),
+                          subtitle: Text('${row['attendanceDate'] as String}${(row['reason'] as String?)?.isNotEmpty == true ? ' • ${row['reason']}' : ''}'),
                         ),
                       )),
                     const SizedBox(height: 12),
