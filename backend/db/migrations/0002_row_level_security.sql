@@ -88,6 +88,25 @@ AS $$
     );
 $$;
 
+
+-- Resolve an external identity subject only after the API has validated its JWT.
+-- The mobile client never supplies this subject as proof of identity.
+CREATE OR REPLACE FUNCTION public.resolve_identity_subject(p_subject text)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $
+  SELECT ua.id
+  FROM public.user_accounts ua
+  WHERE ua.identity_subject = p_subject
+    AND ua.account_active = true
+  LIMIT 1;
+$;
+REVOKE ALL ON FUNCTION public.resolve_identity_subject(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_identity_subject(text) TO school_app_api;
+
 REVOKE ALL ON FUNCTION public.request_user_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.has_school_role(uuid, text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.is_assigned_teacher(uuid, uuid) FROM PUBLIC;
