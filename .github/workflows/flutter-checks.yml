@@ -82,6 +82,20 @@ jobs:
             exit 1
           fi
 
+      - name: Install Android NDK with retry
+        run: |
+          set -e
+          for attempt in 1 2 3; do
+            if yes | sdkmanager --install "ndk;28.2.13676358"; then
+              exit 0
+            fi
+            echo "NDK installation attempt ${attempt} failed; clearing incomplete package and retrying."
+            rm -rf "$ANDROID_SDK_ROOT/ndk/28.2.13676358" "$ANDROID_SDK_ROOT/.temp"
+            sleep 5
+          done
+          echo "Android NDK installation failed after three attempts." >&2
+          exit 1
+
       - name: Build debug APK
         run: flutter build apk --debug
 
