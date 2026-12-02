@@ -107,6 +107,24 @@ void main() {
     }
   });
 
+  test('rolls back all cache deletion if one cache cannot be cleared', () async {
+    await rawDatabase.insert('cached_students', {'id': 'private-roster'});
+    await rawDatabase.insert('cached_classes', {'id': 'private-class'});
+    await rawDatabase.execute('''
+      CREATE TRIGGER prevent_class_cache_delete
+      BEFORE DELETE ON cached_classes
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated cache cleanup failure');
+      END
+    ''');
+
+    await expectLater(repository.clearCachedData(), throwsA(isA<DatabaseException>()));
+
+    // The transaction must restore even the earlier delete attempt.
+    expect(await rawDatabase.query('cached_students'), hasLength(1));
+    expect(await rawDatabase.query('cached_classes'), hasLength(1));
+  });
+
   test('rejects an empty account identifier', () async {
     expect(
       () => repository.outstandingWorkCount(userId: '  '),
