@@ -497,6 +497,7 @@ async function route(
         values.push(termId);
         filters.push("r.term_id = $" + values.length);
       }
+      const roleParameter = values.length + 1;
       const result = await db.query(
         `SELECT r.id::text AS id, r.student_id::text AS "studentId",
                 st.display_name AS "studentName", r.class_id::text AS "classId",
@@ -505,7 +506,7 @@ async function route(
                 r.score::text AS score, r.maximum_score::text AS "maximumScore",
                 r.teacher_comment AS "teacherComment",
                 r.result_status AS status, r.published_at AS "publishedAt",
-                CASE WHEN $1::text = 'guardian' THEN NULL ELSE r.recorded_by::text END AS "recordedBy"
+                CASE WHEN ${roleParameter}::text = 'guardian' THEN NULL ELSE r.recorded_by::text END AS "recordedBy"
            FROM public.student_results r
            JOIN public.students st
              ON st.school_id = r.school_id AND st.id = r.student_id
