@@ -1,3 +1,4 @@
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
@@ -271,7 +272,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                     const Text('Choose your child', style: TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
-                      value: _selectedStudentId ?? _children.first.studentId,
+                      initialValue: _selectedStudentId ?? _children.first.studentId,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: _children.map((child) => DropdownMenuItem(
                         value: child.studentId,
