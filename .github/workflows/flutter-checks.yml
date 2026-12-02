@@ -73,6 +73,8 @@ jobs:
         run: |
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0001_core_school_schema.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0002_row_level_security.sql
 
       - name: Run synthetic integrity tests
         env:
@@ -80,3 +82,5 @@ jobs:
         run: |
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/tests/0001_core_schema_smoke.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/tests/0002_row_level_security.sql
