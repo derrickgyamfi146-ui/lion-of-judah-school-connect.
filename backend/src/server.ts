@@ -7,6 +7,7 @@ import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
 import { createPendingGuardianLink, decideGuardianLink, listPendingGuardianLinks, parseGuardianLinkInput } from "./guardian-links.js";
 import { createGuardianLinkRequest, decideGuardianLinkRequest, listGuardianLinkRequests, parseGuardianLinkRequestInput } from "./guardian-link-requests.js";
+import { createGuardianContactRequest, listGuardianContactRequests, parseGuardianContactInput, replyToGuardianContactRequest } from "./guardian-contact.js";
 
 interface Authenticator {
   authenticate(headers: IncomingMessage["headers"]): Promise<string>;
