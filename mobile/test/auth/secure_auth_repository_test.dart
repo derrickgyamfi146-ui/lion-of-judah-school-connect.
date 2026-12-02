@@ -2,9 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:lion_of_judah_school_connect/auth/account_models.dart';
 import 'package:lion_of_judah_school_connect/auth/auth_repository.dart';
-import 'package:lion_of_judah_school_connect/auth/school_api_client.dart';
 import 'package:lion_of_judah_school_connect/auth/secure_auth_repository.dart';
 import 'package:lion_of_judah_school_connect/auth/session_token_store.dart';
 
