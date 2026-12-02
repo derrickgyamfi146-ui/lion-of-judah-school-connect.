@@ -18,6 +18,9 @@ export function createJwtAuthenticator(config: {
   if (issuerUrl.protocol !== "https:") {
     throw new Error("AUTH_ISSUER must use HTTPS.");
   }
+  if (!config.audience.trim()) {
+    throw new Error("AUTH_AUDIENCE must not be empty.");
+  }
   const jwks = createRemoteJWKSet(jwksUrl);
 
   return {
@@ -35,6 +38,7 @@ export function createJwtAuthenticator(config: {
           audience: config.audience,
           algorithms: ["RS256", "ES256"],
           requiredClaims: ["exp", "iat", "sub"],
+          maxTokenAge: "15m",
         });
         if (typeof payload.sub !== "string" ||
             payload.sub.trim().length === 0 ||
