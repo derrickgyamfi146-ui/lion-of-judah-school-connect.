@@ -75,6 +75,14 @@ BEGIN
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
   END IF;
+  BEGIN
+    DELETE FROM public.students WHERE id = '10000000-0000-4000-8000-000000000051';
+    RAISE EXCEPTION 'App role must not delete student history';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT count(*) FROM public.students WHERE id = '10000000-0000-4000-8000-000000000051') <> 1 THEN
+    RAISE EXCEPTION 'Student record disappeared after denied delete';
+  END IF;
 END $$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
