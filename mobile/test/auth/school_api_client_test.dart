@@ -326,4 +326,39 @@ void main() {
     client.close();
   });
 
+  test('loads guardian attendance history with optional child filter', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/attendance');
+        expect(request.url.queryParameters['studentId'],
+            '10000000-0000-4000-8000-000000000051');
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'studentId': '10000000-0000-4000-8000-000000000051',
+              'classId': '10000000-0000-4000-8000-000000000041',
+              'attendanceDate': '2026-12-01',
+              'status': 'present',
+              'reason': null,
+            },
+          ],
+          'nextCursor': null,
+        }), 200);
+      }),
+    );
+    final records = await client.fetchGuardianAttendance(
+      '10000000-0000-4000-8000-000000000001',
+      studentId: '10000000-0000-4000-8000-000000000051',
+    );
+    expect(records.single['status'], 'present');
+    expect(records.single['attendanceDate'], '2026-12-01');
+    client.close();
+  });
+
+
 }
