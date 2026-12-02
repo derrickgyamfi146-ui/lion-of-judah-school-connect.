@@ -5,6 +5,7 @@ import '../auth/school_api_client.dart';
 import '../data/guardian_data_cache_repository.dart';
 import '../school/school_communications_screen.dart';
 import '../school/guardian_link_request_screen.dart';
+import '../school/guardian_contact_screen.dart';
 
 /// Guardian-only, read-only fee view. Cached records are partitioned by account.
 class GuardianFeeScreen extends StatefulWidget {
@@ -397,6 +398,18 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => GuardianLinkRequestScreen(
+                  schoolId: widget.schoolId,
+                  api: widget.api,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Contact the school',
+            icon: const Icon(Icons.mail_outline),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => GuardianContactScreen(
                   schoolId: widget.schoolId,
                   api: widget.api,
                 ),
