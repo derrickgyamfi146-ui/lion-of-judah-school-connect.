@@ -110,6 +110,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
       responses:
         '200':
           description: Attendance records filtered by database row-level security
@@ -145,6 +159,8 @@ paths:
                         serverCreatedAt:
                           type: string
                           format: date-time
+                  nextCursor:
+                    type: [string, 'null']
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
