@@ -496,6 +496,214 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/directory:
+    get:
+      tags: [Students]
+      summary: List active guardian accounts in a school
+      operationId: listGuardianDirectory
+      description: School administrators only. Returns only account IDs and display names for active guardian memberships in this school; unrelated account details are not exposed.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: School-scoped guardian directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        displayName:
+                          type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/link-requests:
+    get:
+      tags: [Students]
+      summary: List the authenticated guardian's own child-link requests
+      operationId: listGuardianLinkRequests
+      description: Guardians see only their own requests. School administrators see only pending requests for their school.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Child-link request statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [requestId, admissionNumber, learnerName, status]
+                      properties:
+                        requestId:
+                          type: string
+                          format: uuid
+                        admissionNumber:
+                          type: string
+                        learnerName:
+                          type: string
+                        status:
+                          type: string
+                          enum: [pending, verified, rejected, expired]
+                        createdAt:
+                          type: string
+                          format: date-time
+                        expiresAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Students]
+      summary: Request a link to a child
+      operationId: createGuardianLinkRequest
+      description: Authenticated guardians only. The endpoint does not search or reveal student records. A school administrator must verify the admission number and learner name before the guardian can access child records. Requests expire after 30 days.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [admissionNumber, learnerName]
+              properties:
+                admissionNumber:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                learnerName:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+      responses:
+        '201':
+          description: Request received; no student information is disclosed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/guardians/link-requests/{requestId}:
+    patch:
+      tags: [Students]
+      summary: Approve or reject a parent child-link request
+      operationId: decideGuardianLinkRequest
+      description: School administrators only. Approval requires an exact match to an active student in the same school and creates the verified guardian link. Decisions are audited.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [verified, rejected]
+      responses:
+        '200':
+          description: Request decision recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Request expired, already reviewed, or does not exactly match an active learner
+  /v1/schools/{schoolId}/guardians/links:
+    post:
+      tags: [Students]
+      summary: Create a pending guardian-to-student link
+      operationId: createGuardianLink
+      description: School administrators only. The guardian must already have an active guardian membership in this school and the student must belong to this school. New links are pending and grant no child-record access.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [guardianUserId, studentId]
+              properties:
+                guardianUserId:
+                  type: string
+                  format: uuid
+                studentId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Pending link created and audited
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Link already exists or the guardian/student reference is invalid
+  /v1/schools/{schoolId}/guardians/links/{linkId}:
+    patch:
+      tags: [Students]
+      summary: Verify or reject a guardian-to-student link
+      operationId: decideGuardianLink
+      description: School administrators only. Verification records the authenticated administrator and timestamp; rejection grants no access. Decisions are audited.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [verified, rejected]
+      responses:
+        '200':
+          description: Link decision recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Link not found in this school
   /v1/schools/{schoolId}/guardians/children:
     get:
       tags: [Students]
@@ -676,6 +884,88 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: Invoice balance exceeded or operation ID conflict
+  /v1/schools/{schoolId}/contact-requests:
+    get:
+      tags: [Communications]
+      summary: List the authenticated guardian's requests or the school admin inbox
+      operationId: listGuardianContactRequests
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Contact requests visible to the authenticated role
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [requestId, subject, message, status, createdAt]
+                      properties:
+                        requestId: { type: string, format: uuid }
+                        subject: { type: string }
+                        message: { type: string }
+                        status: { type: string, enum: [open, responded, closed] }
+                        staffReply: { type: [string, 'null'] }
+                        guardianName: { type: string }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Communications]
+      summary: Send an in-app contact request from a guardian to the school
+      operationId: createGuardianContactRequest
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, message]
+              properties:
+                subject: { type: string, minLength: 1, maxLength: 120 }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+                studentId: { type: [string, 'null'], format: uuid }
+      responses:
+        '201':
+          description: Contact request created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/contact-requests/{requestId}:
+    patch:
+      tags: [Communications]
+      summary: Reply to a parent contact request as a school administrator
+      operationId: replyToGuardianContactRequest
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffReply, status]
+              properties:
+                staffReply: { type: string, minLength: 1, maxLength: 4000 }
+                status: { type: string, enum: [responded, closed] }
+      responses:
+        '200':
+          description: Parent request answered
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Contact request not found in this school
   /v1/schools/{schoolId}/announcements:
     post:
       tags: [Communications]
