@@ -198,6 +198,18 @@ UPDATE public.students
    SET class_id = '10000000-0000-4000-8000-000000000044'
  WHERE school_id = '10000000-0000-4000-8000-000000000001'
    AND id = '10000000-0000-4000-8000-000000000051';
+INSERT INTO public.school_announcements(
+ school_id,class_id,title,body,created_by
+) VALUES
+ ('10000000-0000-4000-8000-000000000001',NULL,'Whole school notice','School-wide notice body','10000000-0000-4000-8000-000000000011'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000043','Class A2 notice','Class A2 notice body','10000000-0000-4000-8000-000000000011'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000044','Class A3 notice','Class A3 notice body','10000000-0000-4000-8000-000000000011');
+INSERT INTO public.class_homework(
+ school_id,class_id,title,instructions,created_by
+) VALUES
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000043','A2 homework','Complete questions 1 to 5.','10000000-0000-4000-8000-000000000011'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000044','A3 homework','Read the lesson notes.','10000000-0000-4000-8000-000000000011');
+
 DO $admin_check$
 BEGIN
   IF (SELECT count(*) FROM public.schools) <> 1 THEN
@@ -222,6 +234,12 @@ BEGIN
   ) <> 1 THEN
     RAISE EXCEPTION 'Historical class enrollment must remain valid for prior attendance date';
   END IF;
+  IF (SELECT count(*) FROM public.school_announcements) <> 3 THEN
+    RAISE EXCEPTION 'School admin should see all announcements in its school';
+  END IF;
+  IF (SELECT count(*) FROM public.class_homework) <> 2 THEN
+    RAISE EXCEPTION 'School admin should see all homework in its school';
+  END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 1 THEN
     RAISE EXCEPTION 'Admin should see receipt in own school';
   END IF;
@@ -240,6 +258,16 @@ DO $$
 BEGIN
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see exactly their verified child';
+  END IF;
+  IF (SELECT count(*) FROM public.school_announcements) <> 2 THEN
+    RAISE EXCEPTION 'Guardian should see school-wide and current-class announcements only';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.school_announcements WHERE title = 'Class A2 notice') THEN
+    RAISE EXCEPTION 'Guardian must not see another class announcement';
+  END IF;
+  IF (SELECT count(*) FROM public.class_homework) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.class_homework WHERE title = 'A3 homework') THEN
+    RAISE EXCEPTION 'Guardian should see homework for their verified child current class only';
   END IF;
   IF (SELECT count(*) FROM public.sync_operation_receipts) <> 0 THEN
     RAISE EXCEPTION 'Guardian must not see another actor operation receipt';
@@ -348,6 +376,15 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'Teacher should only see attendance in assigned classes';
+  END IF;
+  IF (SELECT count(*) FROM public.school_announcements) <> 2
+     OR NOT EXISTS (SELECT 1 FROM public.school_announcements WHERE title = 'Class A2 notice')
+     OR EXISTS (SELECT 1 FROM public.school_announcements WHERE title = 'Class A3 notice') THEN
+    RAISE EXCEPTION 'Teacher should see school-wide and assigned-class announcements only';
+  END IF;
+  IF (SELECT count(*) FROM public.class_homework) <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.class_homework WHERE title = 'A2 homework') THEN
+    RAISE EXCEPTION 'Teacher should see homework for assigned classes only';
   END IF;
   IF (SELECT count(*) FROM public.fee_invoices) <> 0 OR (SELECT count(*) FROM public.fee_payments) <> 0 THEN
     RAISE EXCEPTION 'Teacher must not see financial records';
