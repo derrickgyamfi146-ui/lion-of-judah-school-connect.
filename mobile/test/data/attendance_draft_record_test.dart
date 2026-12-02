@@ -11,10 +11,12 @@ void main() {
         'attendance_date': '2026-12-02',
         'sync_state': 'pending',
         'reason': 'Sick',
+        'server_record_id': 'remote-attendance-1',
       });
 
       expect(record.status, AttendanceStatus.absent);
       expect(record.reason, 'Sick');
+      expect(record.serverRecordId, 'remote-attendance-1');
       expect(record.canEditLocally, isTrue);
     });
 
