@@ -243,6 +243,8 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                         builder: (_) => SchoolCommunicationsScreen(
                           schoolId: membership.schoolId,
                           api: widget.guardianApi!,
+                          canPublish: true,
+                          isSchoolAdmin: membership.role == SchoolRole.schoolAdmin,
                         ),
                       ),
                     ),
