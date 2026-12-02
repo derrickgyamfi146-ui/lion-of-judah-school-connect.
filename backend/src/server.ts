@@ -147,6 +147,7 @@ async function route(
         filters.push("id > $" + values.length + "::uuid");
       }
       values.push(requestedLimit + 1);
+      const limitPlaceholder = "$" + values.length;
       const result = await db.query(
         `SELECT id::text AS id, student_id::text AS "studentId",
                 class_id::text AS "classId", attendance_date::text AS "attendanceDate",
@@ -154,7 +155,7 @@ async function route(
            FROM public.attendance_records
           WHERE ${filters.join(" AND ")}
           ORDER BY id
-          LIMIT ${values.length}`,
+          LIMIT ${limitPlaceholder}`,
         values,
       );
       const hasMore = result.rows.length > requestedLimit;
