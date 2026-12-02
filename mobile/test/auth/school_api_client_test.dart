@@ -466,6 +466,36 @@ void main() {
   });
 
 
+  test('updates and publishes an existing result draft with bearer authentication', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'teacher-token',
+      client: MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/results/20000000-0000-4000-8000-000000000071');
+        expect(request.headers['authorization'], 'Bearer teacher-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['status'], 'published');
+        expect(body['score'], 19);
+        return http.Response(jsonEncode({
+          'id': '20000000-0000-4000-8000-000000000071',
+          'status': 'published',
+        }), 200);
+      }),
+    );
+    final result = await client.updateStudentResult(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      resultId: '20000000-0000-4000-8000-000000000071',
+      assessmentName: 'Mid-term',
+      score: 19,
+      maximumScore: 20,
+      teacherComment: 'Excellent',
+      publish: true,
+    );
+    expect(result['status'], 'published');
+    client.close();
+  });
+
   test('loads school results for staff and validates draft and published status', () async {
     final client = SchoolApiClient(
       baseUri: Uri.parse('https://api.school.example'),
