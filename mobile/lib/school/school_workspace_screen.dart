@@ -6,6 +6,7 @@ import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../data/attendance_repository.dart';
 import '../data/school_cache_repository.dart';
+import '../data/authenticated_roster_refresher.dart';
 
 /// Authenticated, cache-backed school workspace.
 ///
@@ -18,12 +19,14 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     required this.cache,
     this.attendanceRepository,
     this.onSignOut,
+    this.rosterRefresher,
   });
 
   final AuthSessionController session;
   final SchoolCacheRepository cache;
   final AttendanceRepository? attendanceRepository;
   final Future<void> Function()? onSignOut;
+  final AuthenticatedRosterRefresher? rosterRefresher;
 
   @override
   State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
@@ -31,6 +34,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
 
 class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
   late Future<List<SchoolClassRecord>> _classesFuture;
+  bool _refreshingRoster = false;
 
   @override
   void initState() {
@@ -49,6 +53,30 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
     _classesFuture = widget.cache.classesForSchool(
       schoolId: membership.schoolId,
     );
+  }
+
+  Future<void> _refreshRoster() async {
+    final refresher = widget.rosterRefresher;
+    if (refresher == null) {
+      setState(_loadClasses);
+      return;
+    }
+    setState(() => _refreshingRoster = true);
+    try {
+      await refresher.refreshCurrentSchool();
+      if (!mounted) return;
+      setState(_loadClasses);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('School roster refreshed.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not refresh the school roster. Check your connection and sign-in.')),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshingRoster = false);
+    }
   }
 
   Future<void> _openClass(SchoolClassRecord schoolClass) async {
@@ -121,9 +149,17 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
               icon: const Icon(Icons.logout),
             ),
           IconButton(
-            tooltip: 'Reload cached classes',
-            onPressed: () => setState(_loadClasses),
-            icon: const Icon(Icons.refresh),
+            tooltip: widget.rosterRefresher == null
+                ? 'Reload cached classes'
+                : 'Refresh school roster',
+            onPressed: _refreshingRoster ? null : _refreshRoster,
+            icon: _refreshingRoster
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
           ),
         ],
       ),
