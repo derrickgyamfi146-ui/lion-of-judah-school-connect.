@@ -302,19 +302,19 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My children’s school fees'),
-        leading: IconButton(
-          tooltip: 'Request child link',
-          icon: const Icon(Icons.person_add_alt_1_outlined),
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => GuardianLinkRequestScreen(
-                schoolId: widget.schoolId,
-                api: widget.api,
+        actions: [
+          IconButton(
+            tooltip: 'Request child link',
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => GuardianLinkRequestScreen(
+                  schoolId: widget.schoolId,
+                  api: widget.api,
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
           IconButton(
             tooltip: 'Refresh',
             onPressed: _load,
