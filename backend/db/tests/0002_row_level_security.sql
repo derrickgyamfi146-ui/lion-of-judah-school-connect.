@@ -1,4 +1,4 @@
--- RLS integration tests. Synthetic fixtures only; run after migrations 0001 and 0002.
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001, 0002 and 0003.
 \set ON_ERROR_STOP on
 BEGIN;
 
