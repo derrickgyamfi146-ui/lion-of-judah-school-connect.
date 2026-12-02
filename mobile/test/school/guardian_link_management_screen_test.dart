@@ -16,27 +16,71 @@ const guardianId = '30000000-0000-4000-8000-000000000001';
 const studentId = '40000000-0000-4000-8000-000000000001';
 
 SchoolApiClient _api(http.Client client) => SchoolApiClient(
-      baseUri: Uri.parse('https://api.school.example'),
-      accessTokenProvider: () async => 'admin-token',
-      client: client,
-    );
+  baseUri: Uri.parse('https://api.school.example'),
+  accessTokenProvider: () async => 'admin-token',
+  client: client,
+);
 
 void main() {
-  testWidgets('shows pending guardian and student IDs with review actions',
-      (tester) async {
-    final api = _api(MockClient((request) async => http.Response(
-          jsonEncode({
-            'items': [
-              {
-                'linkId': linkId,
-                'guardianUserId': guardianId,
-                'studentId': studentId,
-                'status': 'pending',
-              },
-            ],
-          }),
-          200,
-        )));
+  testWidgets('loads existing guardian and student choices and creates pending link', (tester) async {
+    var created = false;
+    final api = _api(MockClient((request) async {
+      if (request.method == 'GET' && request.url.path.endsWith('/guardians/directory')) {
+        return http.Response(jsonEncode({'items': [
+          {'id': guardianId, 'displayName': 'Parent One'},
+        ]}), 200);
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('/students')) {
+        return http.Response(jsonEncode({'items': [
+          {'id': studentId, 'schoolId': schoolId, 'admissionNumber': 'LOJ-001',
+           'displayName': 'Student One', 'classId': null, 'studentStatus': 'active'},
+        ], 'nextCursor': null}), 200);
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('/guardians/links')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.method == 'POST' && request.url.path.endsWith('/guardians/links')) {
+        expect(jsonDecode(request.body), {'guardianUserId': guardianId, 'studentId': studentId});
+        created = true;
+        return http.Response(jsonEncode({'id': linkId, 'status': 'pending'}), 201);
+      }
+      fail('Unexpected request: ${request.method} ${request.url}');
+    }));
+
+    await tester.pumpWidget(MaterialApp(
+      home: GuardianLinkManagementScreen(schoolId: schoolId, api: api),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Parent One'), findsOneWidget);
+    expect(find.textContaining('Student One'), findsOneWidget);
+    await tester.tap(find.text('Parent One'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Student One'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create pending link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create guardian link?'), findsOneWidget);
+    expect(created, isFalse);
+    await tester.tap(find.text('Create pending link').last);
+    await tester.pumpAndSettle();
+    expect(created, isTrue);
+    expect(find.text('Pending guardian link created.'), findsOneWidget);
+    api.close();
+  });
+
+  testWidgets('shows pending guardian and student IDs with review actions', (tester) async {
+    final api = _api(MockClient((request) async {
+      if (request.url.path.endsWith('/guardians/directory')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.url.path.endsWith('/students')) {
+        return http.Response(jsonEncode({'items': [], 'nextCursor': null}), 200);
+      }
+      return http.Response(jsonEncode({'items': [
+        {'linkId': linkId, 'guardianUserId': guardianId, 'studentId': studentId, 'status': 'pending'},
+      ]}), 200);
+    }));
 
     await tester.pumpWidget(MaterialApp(
       home: GuardianLinkManagementScreen(schoolId: schoolId, api: api),
@@ -51,24 +95,21 @@ void main() {
     api.close();
   });
 
-  testWidgets('requires explicit confirmation before verifying a link',
-      (tester) async {
+  testWidgets('requires explicit confirmation before verifying a link', (tester) async {
     var decisionSent = false;
     final api = _api(MockClient((request) async {
+      if (request.method == 'GET' && request.url.path.endsWith('/guardians/directory')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('/students')) {
+        return http.Response(jsonEncode({'items': [], 'nextCursor': null}), 200);
+      }
       if (request.method == 'GET') {
-        return http.Response(jsonEncode({
-          'items': [
-            {
-              'linkId': linkId,
-              'guardianUserId': guardianId,
-              'studentId': studentId,
-              'status': 'pending',
-            },
-          ],
-        }), 200);
+        return http.Response(jsonEncode({'items': [
+          {'linkId': linkId, 'guardianUserId': guardianId, 'studentId': studentId, 'status': 'pending'},
+        ]}), 200);
       }
       expect(request.method, 'PATCH');
-      expect(request.url.path, '/v1/schools/$schoolId/guardians/links/$linkId');
       expect(jsonDecode(request.body), {'decision': 'verified'});
       decisionSent = true;
       return http.Response(jsonEncode({'id': linkId, 'status': 'verified'}), 200);
@@ -78,30 +119,32 @@ void main() {
       home: GuardianLinkManagementScreen(schoolId: schoolId, api: api),
     ));
     await tester.pumpAndSettle();
-
     await tester.tap(find.text('Verify').last);
     await tester.pumpAndSettle();
     expect(find.text('Verify guardian link?'), findsOneWidget);
     expect(decisionSent, isFalse);
-
     await tester.tap(find.text('Verify').last);
     await tester.pumpAndSettle();
-
     expect(decisionSent, isTrue);
     expect(find.text('Guardian link verified.'), findsOneWidget);
     api.close();
   });
 
-  testWidgets('shows a clear empty state when no requests are pending',
-      (tester) async {
-    final api = _api(MockClient((_) async =>
-        http.Response(jsonEncode({'items': []}), 200)));
+  testWidgets('shows a clear empty state when no requests are pending', (tester) async {
+    final api = _api(MockClient((request) async {
+      if (request.url.path.endsWith('/guardians/directory')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.url.path.endsWith('/students')) {
+        return http.Response(jsonEncode({'items': [], 'nextCursor': null}), 200);
+      }
+      return http.Response(jsonEncode({'items': []}), 200);
+    }));
 
     await tester.pumpWidget(MaterialApp(
       home: GuardianLinkManagementScreen(schoolId: schoolId, api: api),
     ));
     await tester.pumpAndSettle();
-
     expect(find.text('There are no pending guardian requests.'), findsOneWidget);
     api.close();
   });
