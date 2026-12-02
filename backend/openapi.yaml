@@ -32,6 +32,71 @@ paths:
                 $ref: '#/components/schemas/AccountContext'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/schools/{schoolId}/teaching-assignments:
+    get:
+      tags: [School]
+      summary: List teaching assignments visible to the authenticated staff member
+      operationId: listTeachingAssignments
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: School-scoped assignments; teachers see only their own
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, schoolId, staffUserId, classId, subjectId, academicYearId, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        schoolId: { type: string, format: uuid }
+                        staffUserId: { type: string, format: uuid }
+                        classId: { type: string, format: uuid }
+                        className: { type: string }
+                        subjectId: { type: string, format: uuid }
+                        subjectName: { type: string }
+                        academicYearId: { type: string, format: uuid }
+                        academicYearName: { type: string }
+                        status: { type: string, enum: [active, inactive] }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [School]
+      summary: Assign a teacher to a class and subject (school administrators only)
+      operationId: createTeachingAssignment
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffUserId, classId, subjectId, academicYearId]
+              properties:
+                staffUserId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                academicYearId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Teaching assignment created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate assignment or invalid school reference
   /v1/schools/{schoolId}/academic-years:
     post:
       tags:
