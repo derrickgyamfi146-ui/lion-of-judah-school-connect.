@@ -523,6 +523,83 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/attendance:
+    get:
+      tags: [Attendance]
+      summary: List attendance records visible to the authenticated member
+      operationId: listAttendance
+      description: >
+        School administrators and teachers must supply a date. Guardians may
+        request recent history, optionally for one student; row-level security
+        restricts guardian results to verified linked children.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: studentId
+          in: query
+          required: false
+          description: Guardian-only filter for one verified linked child.
+          schema:
+            type: string
+            format: uuid
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Authorized attendance history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, classId, attendanceDate, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        attendanceDate:
+                          type: string
+                          format: date
+                        status:
+                          type: string
+                          enum: [present, absent, late, excused]
+                        reason:
+                          type: [string, 'null']
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/attendance/sync:
     post:
       tags: [Attendance]
