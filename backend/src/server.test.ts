@@ -56,6 +56,20 @@ test("health endpoint is available without a user session", async () => {
   assert.deepEqual(await response.json().then((x: unknown) => (x as { status: string }).status), "ok");
 });
 
+test("API responses include defensive security headers", async () => {
+  const api = await startApi({ authenticated: false });
+  const response = await fetch(`${api.url}/health`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(
+    response.headers.get("content-security-policy"),
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  );
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
 test("private endpoints reject missing or invalid bearer tokens", async () => {
   const api = await startApi({ authenticated: false });
   const response = await fetch(`${api.url}/v1/me`);
