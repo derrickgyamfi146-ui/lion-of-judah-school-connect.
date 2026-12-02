@@ -532,4 +532,77 @@ void main() {
     client.close();
   });
 
+
+  test('creates school academic years, terms, classes and subjects using bearer auth', () async {
+    final paths = <String>[];
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        expect(request.method, 'POST');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(payload, isNotEmpty);
+        return http.Response(jsonEncode({'id': '20000000-0000-4000-8000-000000000001'}), 201);
+      }),
+    );
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    const yearId = '20000000-0000-4000-8000-000000000002';
+    await client.createAcademicYear(
+      schoolId: schoolId,
+      name: '2026/2027',
+      startDate: '2026-09-01',
+      endDate: '2027-07-31',
+    );
+    await client.createSchoolTerm(
+      schoolId: schoolId,
+      academicYearId: yearId,
+      name: 'Term 1',
+      startDate: '2026-09-01',
+      endDate: '2026-12-15',
+    );
+    await client.createSchoolClass(
+      schoolId: schoolId,
+      academicYearId: yearId,
+      name: 'JHS 1',
+      streamName: 'A',
+    );
+    await client.createSchoolSubject(
+      schoolId: schoolId,
+      name: 'English',
+      code: 'ENG',
+    );
+    expect(paths, [
+      '/v1/schools/$schoolId/academic-years',
+      '/v1/schools/$schoolId/terms',
+      '/v1/schools/$schoolId/classes',
+      '/v1/schools/$schoolId/subjects',
+    ]);
+    client.close();
+  });
+
+  test('loads academic years, terms filtered by year and active subjects', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/academic-years')) {
+          return http.Response(jsonEncode({'items': [{'id': 'year-1', 'name': '2026/2027'}]}), 200);
+        }
+        if (request.url.path.endsWith('/terms')) {
+          expect(request.url.queryParameters['academicYearId'], 'year-1');
+          return http.Response(jsonEncode({'items': [{'id': 'term-1', 'name': 'Term 1'}]}), 200);
+        }
+        expect(request.url.path.endsWith('/subjects'), isTrue);
+        return http.Response(jsonEncode({'items': [{'id': 'subject-1', 'name': 'English'}]}), 200);
+      }),
+    );
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    expect((await client.fetchAcademicYears(schoolId)).single['name'], '2026/2027');
+    expect((await client.fetchSchoolTerms(schoolId, academicYearId: 'year-1')).single['name'], 'Term 1');
+    expect((await client.fetchSchoolSubjects(schoolId)).single['name'], 'English');
+    client.close();
+  });
+
 }
