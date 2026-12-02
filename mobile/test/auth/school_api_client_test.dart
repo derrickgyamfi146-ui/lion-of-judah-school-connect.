@@ -361,4 +361,44 @@ void main() {
   });
 
 
+
+  test('loads only published results for the selected verified child', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'guardian-token',
+      client: MockClient((request) async {
+        expect(request.url.path,
+            '/v1/schools/10000000-0000-4000-8000-000000000001/results');
+        expect(request.url.queryParameters['studentId'],
+            '10000000-0000-4000-8000-000000000051');
+        expect(request.url.queryParameters['termId'],
+            '30000000-0000-4000-8000-000000000033');
+        expect(request.headers['authorization'], 'Bearer guardian-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000071',
+              'studentId': '10000000-0000-4000-8000-000000000051',
+              'subjectName': 'Mathematics',
+              'termName': 'Term 1',
+              'assessmentName': 'Examination',
+              'score': '85.00',
+              'maximumScore': '100.00',
+              'teacherComment': 'Good progress',
+              'status': 'published',
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final results = await client.fetchGuardianResults(
+      '10000000-0000-4000-8000-000000000001',
+      studentId: '10000000-0000-4000-8000-000000000051',
+      termId: '30000000-0000-4000-8000-000000000033',
+    );
+    expect(results.single['subjectName'], 'Mathematics');
+    expect(results.single['status'], 'published');
+    client.close();
+  });
+
 }
