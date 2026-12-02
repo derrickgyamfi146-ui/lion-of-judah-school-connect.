@@ -791,4 +791,49 @@ void main() {
     client.close();
   });
 
+
+  test('loads parent-visible announcements and homework with the authenticated session', () async {
+    final requestedPaths = <String>[];
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'parent-token',
+      client: MockClient((request) async {
+        requestedPaths.add(request.url.path);
+        expect(request.headers['authorization'], 'Bearer parent-token');
+        if (request.url.path.endsWith('/announcements')) {
+          return http.Response(jsonEncode({
+            'items': [{
+              'id': '20000000-0000-4000-8000-000000000071',
+              'title': 'School meeting',
+              'body': 'Parents meeting on Friday.',
+              'publishedAt': '2026-12-01T09:00:00Z',
+            }],
+          }), 200);
+        }
+        expect(request.url.path.endsWith('/homework'), isTrue);
+        return http.Response(jsonEncode({
+          'items': [{
+            'id': '20000000-0000-4000-8000-000000000081',
+            'classId': '20000000-0000-4000-8000-000000000041',
+            'title': 'Mathematics',
+            'instructions': 'Complete exercise 1.',
+            'publishedAt': '2026-12-01T09:00:00Z',
+            'dueDate': '2026-12-05',
+          }],
+        }), 200);
+      }),
+    );
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    final announcements = await client.fetchAnnouncements(schoolId);
+    final homework = await client.fetchHomework(schoolId);
+    expect(announcements.single['title'], 'School meeting');
+    expect(homework.single['title'], 'Mathematics');
+    expect(homework.single['dueDate'], '2026-12-05');
+    expect(requestedPaths, [
+      '/v1/schools/$schoolId/announcements',
+      '/v1/schools/$schoolId/homework',
+    ]);
+    client.close();
+  });
+
 }
