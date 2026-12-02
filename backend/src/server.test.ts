@@ -728,14 +728,14 @@ test("assigned staff can update only an existing draft and may publish it", asyn
   });
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const resultId = "20000000-0000-4000-8000-000000000071";
-  const response = await fetch(`\${api.url}/v1/schools/\${schoolId}/results/\${resultId}`, {
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/results/${resultId}`, {
     method: "PATCH",
     headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
     body: JSON.stringify({ assessmentName: "Mid-term", score: 19, maximumScore: 20, teacherComment: "Excellent", status: "published" }),
   });
   assert.equal(response.status, 200);
   assert.match(updateSql, /result_status = 'draft'/);
-  assert.match(updateSql, /published_at = CASE WHEN \\$7 = 'published'/);
+  assert.match(updateSql, /published_at = CASE WHEN \$7 = 'published'/);
   assert.deepEqual(updateValues, [schoolId, resultId, "Mid-term", 19, 20, "Excellent", "published"]);
 });
 
@@ -749,7 +749,7 @@ test("invalid draft result update is rejected before database write", async () =
       return { rows: [] };
     },
   });
-  const response = await fetch(`\${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/20000000-0000-4000-8000-000000000071`, {
+  const response = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/results/20000000-0000-4000-8000-000000000071`, {
     method: "PATCH",
     headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
     body: JSON.stringify({ assessmentName: "Bad score", score: 21, maximumScore: 20, status: "published" }),
