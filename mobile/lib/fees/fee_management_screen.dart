@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../data/fee_repository.dart';
 
@@ -26,7 +27,7 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('Outstanding: ' + _money(invoice.balancePesewas)),
         TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount received (GHS)')),
-        DropdownButtonFormField<String>(value: method, decoration: const InputDecoration(labelText: 'Payment method'), items: const [
+        DropdownButtonFormField<String>(initialValue: method, decoration: const InputDecoration(labelText: 'Payment method'), items: const [
           DropdownMenuItem(value: 'cash', child: Text('Cash')),
           DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
           DropdownMenuItem(value: 'mobile_money_manual', child: Text('Mobile Money (manual)')),
