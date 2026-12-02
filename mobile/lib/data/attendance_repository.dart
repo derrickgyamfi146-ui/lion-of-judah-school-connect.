@@ -62,8 +62,8 @@ class AttendanceRepository {
       final existing = await txn.query(
         'attendance_drafts',
         columns: ['id'],
-        where: 'school_id = ? AND student_id = ? AND class_id = ? AND attendance_date = ?',
-        whereArgs: [schoolId, studentId, classId, date],
+        where: 'school_id = ? AND student_id = ? AND attendance_date = ?',
+        whereArgs: [schoolId, studentId, date],
         limit: 1,
       );
       if (existing.isNotEmpty) return false;
@@ -133,8 +133,8 @@ class AttendanceRepository {
         final existing = await txn.query(
           'attendance_drafts',
           columns: ['id'],
-          where: 'school_id = ? AND student_id = ? AND class_id = ? AND attendance_date = ?',
-          whereArgs: [schoolId, studentId, classId, date],
+          where: 'school_id = ? AND student_id = ? AND attendance_date = ?',
+          whereArgs: [schoolId, studentId, date],
           limit: 1,
         );
         if (existing.isNotEmpty) {
