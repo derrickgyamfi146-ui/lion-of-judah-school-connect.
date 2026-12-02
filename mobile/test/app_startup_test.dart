@@ -25,7 +25,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Classes and lesson periods'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('School calendar'), 300,
         scrollable: find.byType(Scrollable).first);
