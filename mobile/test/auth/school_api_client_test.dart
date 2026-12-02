@@ -48,11 +48,18 @@ void main() {
 
   test('maps guardian role returned by the API', () async {
     final guardianBody = {
-      ...responseBody,
+      'user': {
+        'id': '10000000-0000-4000-8000-000000000011',
+        'display_name': 'Parent',
+        'account_active': true,
+      },
       'memberships': [
         {
-          ...responseBody['memberships']!.first,
+          'id': '10000000-0000-4000-8000-000000000021',
+          'school_id': '10000000-0000-4000-8000-000000000001',
+          'school_name': 'Lion of Judah International School',
           'role': 'guardian',
+          'status': 'active',
         },
       ],
     };
