@@ -381,3 +381,52 @@ test("guardians cannot issue fee invoices", async () => {
   assert.equal(response.status, 403);
   assert.equal(attemptedInsert, false);
 });
+
+
+test("guardian linked-children endpoint returns only verified links for the signed-in guardian", async () => {
+  let childQuery = "";
+  let childValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.guardian_student_links")) {
+        childQuery = sql;
+        childValues = values ?? [];
+        return { rows: [{
+          studentId: "20000000-0000-4000-8000-000000000051",
+          studentName: "Test Learner",
+          admissionNumber: "LOJ-001",
+        }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/guardians/children`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ studentId: string; studentName: string }> };
+  assert.equal(body.items.length, 1);
+  assert.equal(body.items[0]?.studentId, "20000000-0000-4000-8000-000000000051");
+  assert.match(childQuery, /gsl\.guardian_user_id = \$2/);
+  assert.match(childQuery, /gsl\.verification_status = 'verified'/);
+  assert.deepEqual(childValues, [schoolId, "10000000-0000-4000-8000-000000000001"]);
+});
+
+test("non-guardian cannot list linked children", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/children`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+});
