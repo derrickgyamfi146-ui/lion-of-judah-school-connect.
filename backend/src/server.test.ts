@@ -1268,8 +1268,9 @@ test("authenticated guardian can submit a private child-link request without stu
       body: JSON.stringify({ admissionNumber: "LOJ-001", learnerName: "Ama Mensah" }),
     },
   );
-  assert.equal(response.status, 201);
-  const body = await response.json() as Record<string, unknown>;
+  const responseBody = await response.clone().text();
+  assert.equal(response.status, 201, responseBody);
+  const body = JSON.parse(responseBody) as Record<string, unknown>;
   assert.match(String(body.message), /Child records remain hidden/);
   assert.equal("studentId" in body, false);
   assert.equal(requestInsert, true);
