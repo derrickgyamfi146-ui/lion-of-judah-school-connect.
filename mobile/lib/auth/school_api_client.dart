@@ -588,6 +588,58 @@ class SchoolApiClient {
     );
   }
 
+  /// Submits a child-link request without revealing whether the learner exists.
+  Future<Map<String, Object?>> createGuardianLinkRequest({
+    required String schoolId,
+    required String admissionNumber,
+    required String learnerName,
+  }) async {
+    _requireSchoolId(schoolId);
+    final admission = admissionNumber.trim();
+    final name = learnerName.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    if (admission.isEmpty || admission.length > 64 ||
+        name.isEmpty || name.length > 160) {
+      throw ArgumentError('Enter the admission number and learner full name.');
+    }
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/link-requests',
+      {'admissionNumber': admission, 'learnerName': name},
+    );
+  }
+
+  /// Loads only this guardian's own request statuses, or the admin pending queue.
+  Future<List<Map<String, Object?>>> fetchGuardianLinkRequests(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/guardians/link-requests',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_guardian_link_requests_response',
+        'Your child-link requests could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['requestId', 'admissionNumber', 'learnerName', 'status']) {
+          if (row[key] is! String) throw const FormatException();
+        }
+        if (!['pending', 'verified', 'rejected', 'expired'].contains(row['status'])) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_guardian_link_requests_response',
+        'Your child-link request list contained an invalid record.',
+      );
+    }
+  }
+
   /// Returns active guardian accounts available for linking in this school.
   Future<List<Map<String, Object?>>> fetchGuardianDirectory(String schoolId) async {
     _requireSchoolId(schoolId);
