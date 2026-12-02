@@ -1,3 +1,4 @@
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
@@ -154,7 +155,7 @@ class _SchoolCommunicationsScreenState
                 ),
                 if (kind == 'homework' || !wholeSchool)
                   DropdownButtonFormField<String>(
-                    value: classId,
+                    initialValue: classId,
                     decoration: const InputDecoration(labelText: 'Class'),
                     items: activeClasses.map((item) => DropdownMenuItem(
                       value: item.id,
