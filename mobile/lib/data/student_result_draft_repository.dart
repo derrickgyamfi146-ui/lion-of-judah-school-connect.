@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:uuid/uuid.dart';
 
 import '../auth/school_api_client.dart';
@@ -68,7 +70,18 @@ class StudentResultDraftRepository {
         'entity_type': 'student_result',
         'entity_id': draftId,
         'operation_type': 'student.result.create',
-        'payload_json': '{}',
+        'payload_json': jsonEncode({
+          'operationId': operationId,
+          'studentId': studentId,
+          'classId': classId,
+          'subjectId': subjectId,
+          'termId': termId,
+          'assessmentName': name,
+          'score': score,
+          'maximumScore': maximumScore,
+          'teacherComment': comment,
+          'status': publishWhenSynced ? 'published' : 'draft',
+        }),
         'schema_version': 1,
         'created_at_device': now,
         'sync_state': 'pending',
