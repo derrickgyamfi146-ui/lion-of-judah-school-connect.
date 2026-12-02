@@ -15,6 +15,7 @@ tags:
   - name: School
   - name: Students
   - name: Attendance
+  - name: Fees
 paths:
   /v1/me:
     get:
@@ -91,6 +92,988 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/fees/invoices:
+    get:
+      tags: [Fees]
+      summary: List invoices and calculated balances visible to the current user
+      operationId: listFeeInvoices
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: studentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Invoices and balances in integer GHS pesewas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [invoiceId, invoiceNumber, studentId, amountDuePesewas, amountPaidPesewas, balancePesewas, currency, status]
+                      properties:
+                        invoiceId: { type: string, format: uuid }
+                        invoiceNumber: { type: string }
+                        studentId: { type: string, format: uuid }
+                        studentName: { type: string }
+                        academicYearId: { type: string, format: uuid }
+                        termId: { type: string, format: uuid }
+                        description: { type: string }
+                        amountDuePesewas: { type: string, pattern: '^[0-9]+
+    get:
+      tags: [Attendance]
+      summary: List attendance records visible to the current user for one date
+      operationId: listAttendanceForDate
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Attendance records filtered by database row-level security
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, classId, attendanceDate, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        attendanceDate:
+                          type: string
+                          format: date
+                        status:
+                          type: string
+                          enum: [present, absent, late, excused]
+                        reason:
+                          type: [string, 'null']
+                        serverCreatedAt:
+                          type: string
+                          format: date-time
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/attendance/sync:
+    post:
+      tags: [Attendance]
+      summary: Submit offline attendance operations
+      operationId: submitAttendanceOperations
+      description: >
+        The server derives actor identity from the verified bearer token. It
+        ignores/rejects client-supplied actor IDs and checks school membership,
+        teacher assignment, class scope, student scope, and duplicate operation
+        IDs. Each operation is processed idempotently. A retry with the same
+        operationId returns the original result.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operations]
+              properties:
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/AttendanceOperation'
+      responses:
+        '200':
+          description: Per-operation accepted, rejected or conflict results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncOperationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Operation ID reused with a different payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The future API must validate signature, issuer, audience, expiry and
+        revocation/session status. A client-provided user ID is never an identity.
+  parameters:
+    SchoolId:
+      name: schoolId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing, expired or invalid session
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Authenticated user lacks school or record permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    BadRequest:
+      description: Invalid request shape or field values
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    AccountContext:
+      type: object
+      required: [user, memberships]
+      properties:
+        user:
+          type: object
+          required: [id, display_name, account_active]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+            account_active:
+              type: boolean
+        memberships:
+          type: array
+          items:
+            type: object
+            required: [id, school_id, school_name, role, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              school_id:
+                type: string
+                format: uuid
+              school_name:
+                type: string
+              role:
+                type: string
+                enum: [school_admin, teacher, guardian, student, staff]
+              status:
+                type: string
+                enum: [active, suspended, revoked]
+    SchoolClass:
+      type: object
+      required: [id, schoolId, name, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        streamName:
+          type: string
+        isActive:
+          type: boolean
+    Student:
+      type: object
+      required: [id, schoolId, admissionNumber, displayName, studentStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        admissionNumber:
+          type: string
+        displayName:
+          type: string
+        classId:
+          type: [string, 'null']
+          format: uuid
+        studentStatus:
+          type: string
+          enum: [active, transferred, graduated, withdrawn]
+    StudentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Student'
+        nextCursor:
+          type: [string, 'null']
+    AttendanceOperation:
+      type: object
+      required: [operationId, classId, studentId, attendanceDate, status, deviceRecordedAt]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        attendanceDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [present, absent, late, excused]
+        reason:
+          type: string
+          maxLength: 500
+        deviceRecordedAt:
+          type: string
+          format: date-time
+    SyncOperationResult:
+      type: object
+      required: [operationId, status]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [accepted, already_applied, rejected, conflict]
+        serverRecordId:
+          type: string
+          format: uuid
+        errorCode:
+          type: string
+    ApiError:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+ }
+                        amountPaidPesewas: { type: string, pattern: '^[0-9]+
+    get:
+      tags: [Attendance]
+      summary: List attendance records visible to the current user for one date
+      operationId: listAttendanceForDate
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Attendance records filtered by database row-level security
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, classId, attendanceDate, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        attendanceDate:
+                          type: string
+                          format: date
+                        status:
+                          type: string
+                          enum: [present, absent, late, excused]
+                        reason:
+                          type: [string, 'null']
+                        serverCreatedAt:
+                          type: string
+                          format: date-time
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/attendance/sync:
+    post:
+      tags: [Attendance]
+      summary: Submit offline attendance operations
+      operationId: submitAttendanceOperations
+      description: >
+        The server derives actor identity from the verified bearer token. It
+        ignores/rejects client-supplied actor IDs and checks school membership,
+        teacher assignment, class scope, student scope, and duplicate operation
+        IDs. Each operation is processed idempotently. A retry with the same
+        operationId returns the original result.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operations]
+              properties:
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/AttendanceOperation'
+      responses:
+        '200':
+          description: Per-operation accepted, rejected or conflict results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncOperationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Operation ID reused with a different payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The future API must validate signature, issuer, audience, expiry and
+        revocation/session status. A client-provided user ID is never an identity.
+  parameters:
+    SchoolId:
+      name: schoolId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing, expired or invalid session
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Authenticated user lacks school or record permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    BadRequest:
+      description: Invalid request shape or field values
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    AccountContext:
+      type: object
+      required: [user, memberships]
+      properties:
+        user:
+          type: object
+          required: [id, display_name, account_active]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+            account_active:
+              type: boolean
+        memberships:
+          type: array
+          items:
+            type: object
+            required: [id, school_id, school_name, role, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              school_id:
+                type: string
+                format: uuid
+              school_name:
+                type: string
+              role:
+                type: string
+                enum: [school_admin, teacher, guardian, student, staff]
+              status:
+                type: string
+                enum: [active, suspended, revoked]
+    SchoolClass:
+      type: object
+      required: [id, schoolId, name, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        streamName:
+          type: string
+        isActive:
+          type: boolean
+    Student:
+      type: object
+      required: [id, schoolId, admissionNumber, displayName, studentStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        admissionNumber:
+          type: string
+        displayName:
+          type: string
+        classId:
+          type: [string, 'null']
+          format: uuid
+        studentStatus:
+          type: string
+          enum: [active, transferred, graduated, withdrawn]
+    StudentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Student'
+        nextCursor:
+          type: [string, 'null']
+    AttendanceOperation:
+      type: object
+      required: [operationId, classId, studentId, attendanceDate, status, deviceRecordedAt]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        attendanceDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [present, absent, late, excused]
+        reason:
+          type: string
+          maxLength: 500
+        deviceRecordedAt:
+          type: string
+          format: date-time
+    SyncOperationResult:
+      type: object
+      required: [operationId, status]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [accepted, already_applied, rejected, conflict]
+        serverRecordId:
+          type: string
+          format: uuid
+        errorCode:
+          type: string
+    ApiError:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+ }
+                        balancePesewas: { type: string, pattern: '^-?[0-9]+
+    get:
+      tags: [Attendance]
+      summary: List attendance records visible to the current user for one date
+      operationId: listAttendanceForDate
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Attendance records filtered by database row-level security
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, studentId, classId, attendanceDate, status]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        studentId:
+                          type: string
+                          format: uuid
+                        classId:
+                          type: string
+                          format: uuid
+                        attendanceDate:
+                          type: string
+                          format: date
+                        status:
+                          type: string
+                          enum: [present, absent, late, excused]
+                        reason:
+                          type: [string, 'null']
+                        serverCreatedAt:
+                          type: string
+                          format: date-time
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/attendance/sync:
+    post:
+      tags: [Attendance]
+      summary: Submit offline attendance operations
+      operationId: submitAttendanceOperations
+      description: >
+        The server derives actor identity from the verified bearer token. It
+        ignores/rejects client-supplied actor IDs and checks school membership,
+        teacher assignment, class scope, student scope, and duplicate operation
+        IDs. Each operation is processed idempotently. A retry with the same
+        operationId returns the original result.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operations]
+              properties:
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/AttendanceOperation'
+      responses:
+        '200':
+          description: Per-operation accepted, rejected or conflict results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncOperationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Operation ID reused with a different payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The future API must validate signature, issuer, audience, expiry and
+        revocation/session status. A client-provided user ID is never an identity.
+  parameters:
+    SchoolId:
+      name: schoolId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing, expired or invalid session
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Authenticated user lacks school or record permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    BadRequest:
+      description: Invalid request shape or field values
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    AccountContext:
+      type: object
+      required: [user, memberships]
+      properties:
+        user:
+          type: object
+          required: [id, display_name, account_active]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+            account_active:
+              type: boolean
+        memberships:
+          type: array
+          items:
+            type: object
+            required: [id, school_id, school_name, role, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              school_id:
+                type: string
+                format: uuid
+              school_name:
+                type: string
+              role:
+                type: string
+                enum: [school_admin, teacher, guardian, student, staff]
+              status:
+                type: string
+                enum: [active, suspended, revoked]
+    SchoolClass:
+      type: object
+      required: [id, schoolId, name, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        streamName:
+          type: string
+        isActive:
+          type: boolean
+    Student:
+      type: object
+      required: [id, schoolId, admissionNumber, displayName, studentStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        schoolId:
+          type: string
+          format: uuid
+        admissionNumber:
+          type: string
+        displayName:
+          type: string
+        classId:
+          type: [string, 'null']
+          format: uuid
+        studentStatus:
+          type: string
+          enum: [active, transferred, graduated, withdrawn]
+    StudentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Student'
+        nextCursor:
+          type: [string, 'null']
+    AttendanceOperation:
+      type: object
+      required: [operationId, classId, studentId, attendanceDate, status, deviceRecordedAt]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        attendanceDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [present, absent, late, excused]
+        reason:
+          type: string
+          maxLength: 500
+        deviceRecordedAt:
+          type: string
+          format: date-time
+    SyncOperationResult:
+      type: object
+      required: [operationId, status]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [accepted, already_applied, rejected, conflict]
+        serverRecordId:
+          type: string
+          format: uuid
+        errorCode:
+          type: string
+    ApiError:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+ }
+                        currency: { type: string, const: GHS }
+                        dueDate: { type: [string, 'null'], format: date }
+                        status: { type: string, enum: [draft, issued, void] }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/fees/payments/sync:
+    post:
+      tags: [Fees]
+      summary: Record one manual fee payment idempotently
+      operationId: recordFeePayment
+      description: >
+        School administrators only. The server derives the receiving staff
+        identity from the authenticated session. Amounts are integer pesewas.
+        This records cash, bank transfer, cheque, other, or a manually entered
+        MoMo reference; it does not initiate or verify a money transfer.
+        Repeating an identical operationId returns the original receipt.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operationId, invoiceId, amountPaidPesewas, paymentMethod, receivedAtDevice]
+              properties:
+                operationId: { type: string, format: uuid }
+                invoiceId: { type: string, format: uuid }
+                amountPaidPesewas: { type: integer, minimum: 1 }
+                paymentMethod:
+                  type: string
+                  enum: [cash, bank_transfer, mobile_money_manual, cheque, other]
+                referenceNote: { type: [string, 'null'], maxLength: 240 }
+                receivedAtDevice: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Payment recorded or original receipt returned for a retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, paymentId, receiptNumber]
+                properties:
+                  status: { type: string, enum: [accepted, already_applied] }
+                  paymentId: { type: string, format: uuid }
+                  receiptNumber: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Invoice balance exceeded or operation ID conflict
   /v1/schools/{schoolId}/attendance:
     get:
       tags: [Attendance]
