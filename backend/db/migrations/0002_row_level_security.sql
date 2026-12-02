@@ -97,13 +97,13 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
-AS $
+AS $resolve$
   SELECT ua.id
   FROM public.user_accounts ua
   WHERE ua.identity_subject = p_subject
     AND ua.account_active = true
   LIMIT 1;
-$;
+$resolve$;
 REVOKE ALL ON FUNCTION public.resolve_identity_subject(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.resolve_identity_subject(text) TO school_app_api;
 
