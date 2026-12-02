@@ -8,10 +8,12 @@ INSERT INTO schools(id,name) VALUES
 INSERT INTO user_accounts(id,identity_subject,display_name) VALUES
  ('10000000-0000-4000-8000-000000000011','rls-admin-a','RLS Admin A'),
  ('10000000-0000-4000-8000-000000000012','rls-guardian-a','RLS Guardian A'),
+ ('10000000-0000-4000-8000-000000000013','rls-teacher-a','RLS Teacher A'),
  ('20000000-0000-4000-8000-000000000021','rls-admin-b','RLS Admin B');
 INSERT INTO school_memberships(school_id,user_id,role) VALUES
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000011','school_admin'),
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000012','guardian'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000013','teacher'),
  ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000021','school_admin');
 INSERT INTO academic_years(id,school_id,name,start_date,end_date) VALUES
  ('10000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000001','RLS Year A','2026-09-01','2027-07-31'),
@@ -22,7 +24,19 @@ INSERT INTO school_classes(id,school_id,academic_year_id,name) VALUES
  ('10000000-0000-4000-8000-000000000043','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000031','RLS Class A2');
 INSERT INTO students(id,school_id,admission_number,display_name,class_id) VALUES
  ('10000000-0000-4000-8000-000000000051','10000000-0000-4000-8000-000000000001','RLS-A-1','RLS Student A','10000000-0000-4000-8000-000000000041'),
+ ('10000000-0000-4000-8000-000000000053','10000000-0000-4000-8000-000000000001','RLS-A-2','RLS Student A2','10000000-0000-4000-8000-000000000043'),
  ('20000000-0000-4000-8000-000000000052','20000000-0000-4000-8000-000000000002','RLS-B-1','RLS Student B','20000000-0000-4000-8000-000000000042');
+INSERT INTO subjects(id,school_id,name,code) VALUES
+ ('10000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000001','Mathematics','MATH');
+INSERT INTO teaching_assignments(
+ school_id,staff_user_id,class_id,subject_id,academic_year_id
+) VALUES (
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000013',
+ '10000000-0000-4000-8000-000000000041',
+ '10000000-0000-4000-8000-000000000081',
+ '10000000-0000-4000-8000-000000000031'
+);
 INSERT INTO student_class_enrollments(school_id,student_id,class_id,start_date) VALUES
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000051','10000000-0000-4000-8000-000000000041','2026-09-01'),
  ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000052','20000000-0000-4000-8000-000000000042','2026-09-01');
@@ -109,8 +123,8 @@ BEGIN
   IF (SELECT count(*) FROM public.schools) <> 1 THEN
     RAISE EXCEPTION 'School A admin can see another school';
   END IF;
-  IF (SELECT count(*) FROM public.students) <> 1 THEN
-    RAISE EXCEPTION 'School A admin can see another school student';
+  IF (SELECT count(*) FROM public.students) <> 2 THEN
+    RAISE EXCEPTION 'School A admin should see both school A students and no other school student';
   END IF;
   IF (SELECT count(*) FROM public.attendance_records) <> 1 THEN
     RAISE EXCEPTION 'School A admin should see its attendance record';
@@ -184,6 +198,29 @@ BEGIN
     RAISE EXCEPTION 'Guardian cannot see verified linked child';
   END IF;
 END $$;
+
+SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000013',true);
+DO $teacher_scope$
+BEGIN
+  IF (SELECT count(*) FROM public.students) <> 1 THEN
+    RAISE EXCEPTION 'Teacher must see only students in assigned classes';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.students
+    WHERE id = '10000000-0000-4000-8000-000000000051'
+  ) THEN
+    RAISE EXCEPTION 'Teacher cannot see a student in the assigned class';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.students
+    WHERE id = '10000000-0000-4000-8000-000000000053'
+  ) THEN
+    RAISE EXCEPTION 'Teacher can see a student outside assigned classes';
+  END IF;
+  IF (SELECT count(*) FROM public.school_classes) <> 1 THEN
+    RAISE EXCEPTION 'Teacher must see only assigned classes';
+  END IF;
+END $teacher_scope$;
 
 SELECT set_config('app.user_id','20000000-0000-4000-8000-000000000021',true);
 DO $$
