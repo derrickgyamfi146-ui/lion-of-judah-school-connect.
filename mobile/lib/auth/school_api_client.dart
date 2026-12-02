@@ -275,6 +275,43 @@ class SchoolApiClient {
     return body;
   }
 
+  /// Updates an existing draft. The server and database reject published rows
+  /// and drafts not owned by this signed-in staff member.
+  Future<Map<String, Object?>> updateStudentResult({
+    required String schoolId,
+    required String resultId,
+    required String assessmentName,
+    required double score,
+    required double maximumScore,
+    String teacherComment = '',
+    bool publish = false,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (resultId.trim().isEmpty || assessmentName.trim().isEmpty ||
+        !score.isFinite || !maximumScore.isFinite ||
+        score < 0 || maximumScore <= 0 || score > maximumScore ||
+        teacherComment.length > 2000) {
+      throw ArgumentError('Check the result details and score.');
+    }
+    final body = await _patchJson(
+      '/v1/schools/\${Uri.encodeComponent(schoolId)}/results/\${Uri.encodeComponent(resultId)}',
+      {
+        'assessmentName': assessmentName.trim(),
+        'score': score,
+        'maximumScore': maximumScore,
+        'teacherComment': teacherComment.trim(),
+        'status': publish ? 'published' : 'draft',
+      },
+    );
+    if (body['id'] != resultId || body['status'] != (publish ? 'published' : 'draft')) {
+      throw const SchoolApiException(
+        'invalid_result_update_response',
+        'The updated result response could not be understood.',
+      );
+    }
+    return body;
+  }
+
   /// Returns results visible to an administrator or assigned teacher in this school.
   Future<List<Map<String, Object?>>> fetchSchoolResults(
     String schoolId, {
@@ -593,6 +630,42 @@ class SchoolApiClient {
         'invalid_api_response',
         'The school server returned an invalid response.',
       );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  Future<Map<String, Object?>> _patchJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException('authentication_required', 'Sign in again to continue.');
+    }
+    final response = await _client.patch(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'This draft could not be updated. It may have been published or your access may have changed.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException('invalid_api_response', 'The school server returned an invalid response.');
     }
     return decoded.map((key, value) => MapEntry(key.toString(), value));
   }
