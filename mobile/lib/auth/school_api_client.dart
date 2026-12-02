@@ -294,7 +294,7 @@ class SchoolApiClient {
       throw ArgumentError('Check the result details and score.');
     }
     final body = await _patchJson(
-      '/v1/schools/\${Uri.encodeComponent(schoolId)}/results/\${Uri.encodeComponent(resultId)}',
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results/${Uri.encodeComponent(resultId)}',
       {
         'assessmentName': assessmentName.trim(),
         'score': score,
