@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'account_models.dart';
+import '../data/school_cache_repository.dart';
 
 typedef SchoolAccessTokenProvider = Future<String> Function();
 
@@ -86,5 +87,160 @@ class SchoolApiClient {
     }
   }
 
+
+  Future<List<SchoolClassRecord>> fetchSchoolClasses(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/classes',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_classes_response',
+        'The school class list could not be understood.',
+      );
+    }
+    final fetchedAt = DateTime.now().toUtc().toIso8601String();
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return SchoolClassRecord(
+          id: item['id'] as String,
+          schoolId: item['schoolId'] as String,
+          name: item['name'] as String,
+          streamName: item['streamName'] as String?,
+          isActive: item['isActive'] as bool? ?? true,
+          updatedAt: fetchedAt,
+        );
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_classes_response',
+        'The school class list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<SchoolStudentPage> fetchStudentsPage({
+    required String schoolId,
+    String? classId,
+    String? cursor,
+    int limit = 100,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (classId != null && classId.trim().isEmpty) {
+      throw ArgumentError.value(classId, 'classId');
+    }
+    if (cursor != null && cursor.trim().isEmpty) {
+      throw ArgumentError.value(cursor, 'cursor');
+    }
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 100.');
+    }
+    final query = <String, String>{'limit': '$limit'};
+    if (classId != null) query['classId'] = classId;
+    if (cursor != null) query['cursor'] = cursor;
+    final path = '/v1/schools/${Uri.encodeComponent(schoolId)}/students';
+    final body = await _getJson(path, query: query);
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_students_response',
+        'The student list could not be understood.',
+      );
+    }
+    final fetchedAt = DateTime.now().toUtc().toIso8601String();
+    try {
+      final students = items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return CachedStudentRecord(
+          id: item['id'] as String,
+          schoolId: item['schoolId'] as String,
+          admissionNumber: item['admissionNumber'] as String,
+          displayName: item['displayName'] as String,
+          classId: item['classId'] as String?,
+          studentStatus: item['studentStatus'] as String? ?? 'active',
+          updatedAt: fetchedAt,
+        );
+      }).toList(growable: false);
+      final nextCursor = body['nextCursor'];
+      if (nextCursor != null && nextCursor is! String) {
+        throw const FormatException();
+      }
+      return SchoolStudentPage(
+        students: students,
+        nextCursor: nextCursor as String?,
+      );
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_students_response',
+        'The student list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> _getJson(
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException(
+        'authentication_required',
+        'Sign in again to continue.',
+      );
+    }
+    final uri = baseUri.resolve(path).replace(queryParameters: query);
+    final response = await _client.get(
+      uri,
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      var code = 'school_api_error';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['code'] is String) {
+          code = decoded['code'] as String;
+        }
+      } catch (_) {}
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'The school records could not be loaded.',
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw const SchoolApiException(
+        'invalid_api_response',
+        'The school server returned an invalid response.',
+      );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  void _requireSchoolId(String schoolId) {
+    if (schoolId.trim().isEmpty) {
+      throw ArgumentError.value(schoolId, 'schoolId');
+    }
+  }
+
   void close() => _client.close();
+}
+
+class SchoolStudentPage {
+  const SchoolStudentPage({
+    required this.students,
+    required this.nextCursor,
+  });
+
+  final List<CachedStudentRecord> students;
+  final String? nextCursor;
+
+  bool get hasMore => nextCursor != null;
 }
