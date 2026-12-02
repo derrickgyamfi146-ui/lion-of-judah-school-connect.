@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+import '../data/fee_repository.dart';
+
+class FeeManagementScreen extends StatefulWidget {
+  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository});
+  final String schoolId;
+  final String actorUserId;
+  final FeeRepository repository;
+  @override
+  State<FeeManagementScreen> createState() => _FeeManagementScreenState();
+}
+
+class _FeeManagementScreenState extends State<FeeManagementScreen> {
+  late Future<List<CachedFeeInvoice>> invoices;
+  @override
+  void initState() { super.initState(); _load(); }
+  void _load() { invoices = widget.repository.invoicesForSchool(widget.schoolId); }
+  String _money(int p) => 'GH₵ ' + (p / 100).toStringAsFixed(2);
+
+  Future<void> _record(CachedFeeInvoice invoice) async {
+    final amount = TextEditingController();
+    final reference = TextEditingController();
+    var method = 'cash';
+    final result = await showDialog<FeePaymentDraftResult>(context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
+      title: Text('Record payment - ' + invoice.invoiceNumber),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('Outstanding: ' + _money(invoice.balancePesewas)),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount received (GHS)')),
+        DropdownButtonFormField<String>(value: method, decoration: const InputDecoration(labelText: 'Payment method'), items: const [
+          DropdownMenuItem(value: 'cash', child: Text('Cash')),
+          DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
+          DropdownMenuItem(value: 'mobile_money_manual', child: Text('Mobile Money (manual)')),
+          DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
+          DropdownMenuItem(value: 'other', child: Text('Other')),
+        ], onChanged: (v) { if (v != null) setDialogState(() => method = v); }),
+        TextField(controller: reference, maxLength: 240, decoration: const InputDecoration(labelText: 'Reference / note (optional)')),
+        const Text('Offline payments wait on this device until the school server confirms synchronization.'),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+        FilledButton(onPressed: () async {
+          final raw = amount.text.trim();
+          if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(raw)) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid amount, e.g. 150.00.')));
+            return;
+          }
+          final parts = raw.split('.');
+          final pesewas = int.parse(parts[0]) * 100 + (parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0')));
+          try {
+            final saved = await widget.repository.savePaymentDraft(schoolId: widget.schoolId, actorUserId: widget.actorUserId, invoiceId: invoice.id, amountPaidPesewas: pesewas, paymentMethod: method, receivedAtDevice: DateTime.now(), referenceNote: reference.text);
+            if (dialogContext.mounted) Navigator.pop(dialogContext, saved);
+          } catch (_) {
+            if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Could not save payment. Check the amount and try again.')));
+          }
+        }, child: const Text('Save payment')),
+      ],
+    )));
+    amount.dispose(); reference.dispose();
+    if (!mounted || result == null) return;
+    if (result.saved) {
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved on this device. This is not a confirmed receipt until synchronized.')));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message ?? 'Payment could not be saved.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('School fees'), actions: [IconButton(onPressed: () => setState(_load), icon: const Icon(Icons.refresh))]),
+    body: FutureBuilder<List<CachedFeeInvoice>>(future: invoices, builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+      if (snapshot.hasError) return const Center(child: Text('Could not load saved fee invoices.'));
+      final rows = snapshot.data ?? const <CachedFeeInvoice>[];
+      if (rows.isEmpty) return const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('No invoices are saved on this device yet. Refresh invoices from the approved school service first.', textAlign: TextAlign.center)));
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Invoice balances', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+        const Text('Saved offline payments remain pending until the server confirms them.'),
+        ...rows.map((invoice) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(invoice.invoiceNumber, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(invoice.description),
+          Text('Due: ' + _money(invoice.amountDuePesewas)),
+          Text('Paid: ' + _money(invoice.amountPaidPesewas)),
+          Text('Balance: ' + _money(invoice.balancePesewas), style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (invoice.dueDate != null) Text('Due date: ' + invoice.dueDate!),
+          if (invoice.status == 'issued' && invoice.balancePesewas > 0) Align(alignment: Alignment.centerRight, child: FilledButton.tonalIcon(onPressed: () => _record(invoice), icon: const Icon(Icons.payments_outlined), label: const Text('Record payment'))),
+        ])))),
+      ]);
+    }),
+  );
+}
