@@ -12,7 +12,7 @@ function required(name: string): string {
 const pool = new Pool({
   connectionString: required("DATABASE_URL"),
   max: Number(process.env.DB_POOL_SIZE ?? "5"),
-  ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+  ssl: process.env.DB_SSL === "false" ? false : { rejectUnauthorized: true },
 });
 
 const authenticator = createJwtAuthenticator({
