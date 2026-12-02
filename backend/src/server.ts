@@ -143,7 +143,7 @@ async function route(
     return { status: 201, body };
   }
 
-  const guardianLinkRequestsMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/guardians\\/link-requests$/);
+  const guardianLinkRequestsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/link-requests$/);
   if (method === "GET" && guardianLinkRequestsMatch) {
     const schoolId = guardianLinkRequestsMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
@@ -170,7 +170,7 @@ async function route(
     });
     return { status: 201, body };
   }
-  const guardianLinkRequestDecisionMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/guardians\\/link-requests\\/([^/]+)$/);
+  const guardianLinkRequestDecisionMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/guardians\/link-requests\/([^/]+)$/);
   if (method === "PATCH" && guardianLinkRequestDecisionMatch) {
     const schoolId = guardianLinkRequestDecisionMatch[1]!;
     const requestId = guardianLinkRequestDecisionMatch[2]!;
