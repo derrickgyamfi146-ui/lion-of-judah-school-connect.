@@ -834,6 +834,88 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: Invoice balance exceeded or operation ID conflict
+  /v1/schools/{schoolId}/contact-requests:
+    get:
+      tags: [Communications]
+      summary: List the authenticated guardian's requests or the school admin inbox
+      operationId: listGuardianContactRequests
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Contact requests visible to the authenticated role
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [requestId, subject, message, status, createdAt]
+                      properties:
+                        requestId: { type: string, format: uuid }
+                        subject: { type: string }
+                        message: { type: string }
+                        status: { type: string, enum: [open, responded, closed] }
+                        staffReply: { type: [string, 'null'] }
+                        guardianName: { type: string }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Communications]
+      summary: Send an in-app contact request from a guardian to the school
+      operationId: createGuardianContactRequest
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, message]
+              properties:
+                subject: { type: string, minLength: 1, maxLength: 120 }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+                studentId: { type: [string, 'null'], format: uuid }
+      responses:
+        '201':
+          description: Contact request created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/contact-requests/{requestId}:
+    patch:
+      tags: [Communications]
+      summary: Reply to a parent contact request as a school administrator
+      operationId: replyToGuardianContactRequest
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffReply, status]
+              properties:
+                staffReply: { type: string, minLength: 1, maxLength: 4000 }
+                status: { type: string, enum: [responded, closed] }
+      responses:
+        '200':
+          description: Parent request answered
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/schools/{schoolId}/announcements:
     post:
       tags: [Communications]
