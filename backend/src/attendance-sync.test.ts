@@ -21,6 +21,9 @@ function fakeDatabase(options?: { rejectAttendance?: boolean }): Queryable {
   let nextId = 0;
   return {
     async query(sql, values = []) {
+      if (sql.includes("FROM public.student_class_enrollments")) {
+        return { rows: [{ enrollment: true }] };
+      }
       if (sql.includes("FROM public.sync_operation_receipts")) {
         const row = receipts.get(String(values[0]));
         return { rows: row ? [row] : [] };
