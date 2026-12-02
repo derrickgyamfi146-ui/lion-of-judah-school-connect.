@@ -61,6 +61,18 @@ class StudentResultDraftRepository {
         'created_at': now,
         'updated_at': now,
       });
+      await txn.insert('sync_outbox', {
+        'operation_id': operationId,
+        'school_id': schoolId,
+        'actor_user_id': actorUserId,
+        'entity_type': 'student_result',
+        'entity_id': draftId,
+        'operation_type': 'student.result.create',
+        'payload_json': '{}',
+        'schema_version': 1,
+        'created_at_device': now,
+        'sync_state': 'pending',
+      });
     });
     return operationId;
   }
