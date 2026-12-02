@@ -33,6 +33,7 @@ class _SchoolCommunicationsScreenState
   late Future<List<Map<String, Object?>>> _homework;
   late Future<List<SchoolClassRecord>> _classes;
   final CommunicationsCacheRepository _cache = CommunicationsCacheRepository();
+  bool _largeText = false;
 
   @override
   void initState() {
@@ -299,6 +300,11 @@ class _SchoolCommunicationsScreenState
       appBar: AppBar(
         title: const Text('School communication'),
         actions: [
+          IconButton(
+            tooltip: _largeText ? 'Use normal text size' : 'Make text larger',
+            icon: Icon(_largeText ? Icons.text_fields : Icons.text_increase),
+            onPressed: () => setState(() => _largeText = !_largeText),
+          ),
           if (widget.canPublish)
             PopupMenuButton<String>(
               tooltip: 'Publish',
@@ -315,13 +321,26 @@ class _SchoolCommunicationsScreenState
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _feed(
-              heading: 'Announcements',
+      body: MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(_largeText ? 1.2 : 1.0),
+        ),
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (!widget.canPublish)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Read school updates and homework here. / Kenkan nsɛm ne adwuma a sukuu no de ama fie ha.',
+                    ),
+                  ),
+                ),
+              _feed(
+              heading: 'Announcements / Nsɛm a sukuu no de ma',
               future: _announcements,
               emptyMessage: 'There are no announcements available to this account.',
               itemBuilder: (item) => Card(
@@ -329,7 +348,7 @@ class _SchoolCommunicationsScreenState
                   leading: const CircleAvatar(child: Icon(Icons.campaign_outlined)),
                   title: Text(item['title'] as String? ?? 'Announcement'),
                   subtitle: Text(
-                    '${item['body'] as String? ?? ''}\n\nPublished: ${_date(item['publishedAt'])}',
+                    '${item['body'] as String? ?? ''}\n\nPublished / Beree: ${_date(item['publishedAt'])}',
                   ),
                   isThreeLine: true,
                 ),
@@ -337,7 +356,7 @@ class _SchoolCommunicationsScreenState
             ),
             const SizedBox(height: 24),
             _feed(
-              heading: 'Homework',
+              heading: 'Homework / Adwuma a wɔde ama fie',
               future: _homework,
               emptyMessage: 'There is no homework available to this account.',
               itemBuilder: (item) => Card(
@@ -345,7 +364,7 @@ class _SchoolCommunicationsScreenState
                   leading: const CircleAvatar(child: Icon(Icons.menu_book_outlined)),
                   title: Text(item['title'] as String? ?? 'Homework'),
                   subtitle: Text(
-                    '${item['instructions'] as String? ?? ''}\n\nDue: ${_date(item['dueDate'])}',
+                    '${item['instructions'] as String? ?? ''}\n\nDue / Da a ɛsɛ sɛ wode ba: ${_date(item['dueDate'])}',
                   ),
                   isThreeLine: true,
                 ),
@@ -353,10 +372,11 @@ class _SchoolCommunicationsScreenState
             ),
             const SizedBox(height: 16),
             const Text(
-              'Previously downloaded notices remain available offline. New updates require internet. The server checks your school membership and class or verified-child access.',
+              'Previously downloaded notices remain available offline. New updates require internet. The server checks your school membership and class or verified-child access. / Nsɛm a woatwe dada no betumi akɔ so ayɛ adwuma bere a internet nni hɔ.',
               style: TextStyle(color: Colors.black54),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
