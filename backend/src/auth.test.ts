@@ -23,3 +23,25 @@ test("JWT authentication requires an HTTPS issuer", () => {
     /AUTH_ISSUER must use HTTPS/,
   );
 });
+
+test("JWT authentication rejects an empty audience", () => {
+  assert.throws(
+    () => createJwtAuthenticator({
+      jwksUrl: "https://identity.example.invalid/.well-known/jwks.json",
+      issuer: "https://identity.example.invalid/",
+      audience: "",
+    }),
+    /AUTH_AUDIENCE must not be empty/,
+  );
+});
+
+test("JWT authentication rejects a whitespace-only audience", () => {
+  assert.throws(
+    () => createJwtAuthenticator({
+      jwksUrl: "https://identity.example.invalid/.well-known/jwks.json",
+      issuer: "https://identity.example.invalid/",
+      audience: "   ",
+    }),
+    /AUTH_AUDIENCE must not be empty/,
+  );
+});
