@@ -9,6 +9,7 @@ import 'school_communications_screen.dart';
 import 'teacher_results_entry_screen.dart';
 import 'teacher_results_review_screen.dart';
 import 'academic_setup_screen.dart';
+import 'teacher_assignment_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../fees/fee_management_screen.dart';
@@ -307,6 +308,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                     onTap: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
                         builder: (_) => AcademicSetupScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.assignment_ind_outlined)),
+                    title: const Text('Teacher assignments'),
+                    subtitle: const Text('Assign teachers to classes, subjects and academic years'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => TeacherAssignmentScreen(
                           schoolId: membership.schoolId,
                           api: widget.guardianApi!,
                         ),
