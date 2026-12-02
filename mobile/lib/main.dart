@@ -1,4 +1,5 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
+// The app starts in a safe interactive preview until school auth is configured.
 import 'package:flutter/material.dart';
 
 void main() {
@@ -30,25 +31,91 @@ class LionSchoolApp extends StatelessWidget {
           foregroundColor: Colors.white,
         ),
       ),
-      home: const ProjectFoundationScreen(),
+      home: const SchoolHomeScreen(),
     );
   }
 }
 
-class ProjectFoundationScreen extends StatelessWidget {
-  const ProjectFoundationScreen({super.key});
+class SchoolModule {
+  const SchoolModule({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.description,
+    required this.capabilities,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final String description;
+  final List<String> capabilities;
+}
+
+const schoolModules = <SchoolModule>[
+  SchoolModule(
+    title: 'Students',
+    subtitle: 'Records and admissions',
+    icon: Icons.people_alt_outlined,
+    description: 'The student register will keep admissions and class records together.',
+    capabilities: ['Student admission records', 'Class and guardian details', 'Student promotion history'],
+  ),
+  SchoolModule(
+    title: 'Attendance',
+    subtitle: 'Daily class register',
+    icon: Icons.fact_check_outlined,
+    description: 'Teachers will record attendance and review earlier registers, including when offline.',
+    capabilities: ['Mark present, absent, late or excused', 'Review attendance by date', 'Queue changes for later synchronization'],
+  ),
+  SchoolModule(
+    title: 'Results',
+    subtitle: 'Assessments and reports',
+    icon: Icons.assessment_outlined,
+    description: 'Teachers will prepare assessment results and authorized guardians will view published reports.',
+    capabilities: ['Assessment entry', 'Teacher review and publishing', 'Guardian report-card access'],
+  ),
+  SchoolModule(
+    title: 'School fees',
+    subtitle: 'Manual records and receipts',
+    icon: Icons.account_balance_wallet_outlined,
+    description: 'The school office will record invoices and payments. This preview does not collect money.',
+    capabilities: ['Fee invoices and balances', 'Manual payment records', 'Printable receipts'],
+  ),
+  SchoolModule(
+    title: 'Communication',
+    subtitle: 'Notices and messages',
+    icon: Icons.forum_outlined,
+    description: 'School staff and guardians will be able to exchange school-related notices and messages.',
+    capabilities: ['School announcements', 'Parent-school contact requests', 'Voice-message support planned'],
+  ),
+  SchoolModule(
+    title: 'Homework',
+    subtitle: 'Learning and assignments',
+    icon: Icons.menu_book_outlined,
+    description: 'Teachers will share class assignments and learning instructions with guardians and students.',
+    capabilities: ['Class assignments', 'Due dates and instructions', 'Assignment status'],
+  ),
+  SchoolModule(
+    title: 'Timetable',
+    subtitle: 'Classes and lesson periods',
+    icon: Icons.calendar_view_week_outlined,
+    description: 'The school timetable will show lessons by class, teacher and day.',
+    capabilities: ['Administrator timetable editing', 'Teacher lesson view', 'Guardian read-only class timetable'],
+  ),
+  SchoolModule(
+    title: 'School calendar',
+    subtitle: 'Term dates and events',
+    icon: Icons.event_note_outlined,
+    description: 'The calendar will keep school dates and events in one place.',
+    capabilities: ['Term dates and holidays', 'Examinations and school events', 'Read-only family calendar'],
+  ),
+];
+
+class SchoolHomeScreen extends StatelessWidget {
+  const SchoolHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final modules = <({IconData icon, String title, String subtitle})>[
-      (icon: Icons.people_alt_outlined, title: 'Students', subtitle: 'Records and admissions'),
-      (icon: Icons.fact_check_outlined, title: 'Attendance', subtitle: 'Offline-ready register'),
-      (icon: Icons.assessment_outlined, title: 'Results', subtitle: 'Assessments and reports'),
-      (icon: Icons.account_balance_wallet_outlined, title: 'School fees', subtitle: 'Manual records and receipts'),
-      (icon: Icons.forum_outlined, title: 'Communication', subtitle: 'Notices and messages'),
-      (icon: Icons.menu_book_outlined, title: 'Homework', subtitle: 'Learning and assignments'),
-    ];
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lion of Judah'),
@@ -79,8 +146,10 @@ class ProjectFoundationScreen extends StatelessWidget {
                     style: TextStyle(color: Colors.white, fontSize: 20,
                         fontWeight: FontWeight.w600)),
                 SizedBox(height: 8),
-                Text('Project foundation preview. Authentication, offline storage and synchronization are not connected yet.',
-                    style: TextStyle(color: Colors.white70)),
+                Text(
+                  'Interactive project preview. School sign-in and live records will be enabled after the school approves and connects its secure service.',
+                  style: TextStyle(color: Colors.white70),
+                ),
               ],
             ),
           ),
@@ -88,22 +157,85 @@ class ProjectFoundationScreen extends StatelessWidget {
           const Text('School modules',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
-          ...modules.map((module) => Card(
+          ...schoolModules.map((module) => Card(
                 elevation: 0,
                 child: ListTile(
+                  key: Key('module-${module.title.toLowerCase().replaceAll(' ', '-')}'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
                   leading: CircleAvatar(
                     backgroundColor: const Color(0xFFE9EEF5),
                     child: Icon(module.icon, color: LionSchoolApp.navy),
                   ),
                   title: Text(module.title),
                   subtitle: Text(module.subtitle),
-                  trailing: const Icon(Icons.lock_outline, size: 18),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ModulePreviewScreen(module: module),
+                    ),
+                  ),
                 ),
               )),
           const SizedBox(height: 12),
           const Text(
-            'Next: implement secure sign-in, role permissions, SQLite storage and synchronization. This preview does not yet store or transmit school records.',
+            'Preview only: these screens explain the planned features. They do not create, store or send real school records.',
             style: TextStyle(color: Colors.black54),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ModulePreviewScreen extends StatelessWidget {
+  const ModulePreviewScreen({super.key, required this.module});
+
+  final SchoolModule module;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(module.title)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          CircleAvatar(
+            radius: 34,
+            backgroundColor: const Color(0xFFE9EEF5),
+            child: Icon(module.icon, size: 34, color: LionSchoolApp.navy),
+          ),
+          const SizedBox(height: 20),
+          Text(module.subtitle, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(module.description),
+          const SizedBox(height: 24),
+          const Text('Planned features',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ...module.capabilities.map((item) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.check_circle_outline,
+                    color: LionSchoolApp.navy),
+                title: Text(item),
+              )),
+          const SizedBox(height: 16),
+          const Card(
+            elevation: 0,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'This is an interactive preview, not a live school account. Secure sign-in, approved hosting and school authorization are still required before real records can be used.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
