@@ -258,23 +258,32 @@ components:
   schemas:
     AccountContext:
       type: object
-      required: [accountId, displayName, memberships]
+      required: [user, memberships]
       properties:
-        accountId:
-          type: string
-          format: uuid
-        displayName:
-          type: string
+        user:
+          type: object
+          required: [id, display_name, account_active]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+            account_active:
+              type: boolean
         memberships:
           type: array
           items:
             type: object
-            required: [schoolId, schoolName, role, status]
+            required: [id, school_id, school_name, role, status]
             properties:
-              schoolId:
+              id:
                 type: string
                 format: uuid
-              schoolName:
+              school_id:
+                type: string
+                format: uuid
+              school_name:
                 type: string
               role:
                 type: string
