@@ -27,8 +27,8 @@ export function stripTransactionEnvelope(sql, filename = "migration") {
   ).join("\n").trim();
 
   const executableBody = body
-    .replace(/--[^\\r\\n]*/g, "")
-    .replace(/\\/\\*[\\s\\S]*?\\*\\//g, "")
+    .replace(/--[^\r\n]*/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
     .trim();
   if (!executableBody) {
     throw new Error(`${filename} contains no SQL statements.`);
