@@ -69,35 +69,47 @@ class OfficeSetupScreen extends StatelessWidget {
                 letterSpacing: 1.1,
               )),
           const SizedBox(height: 10),
-          const _ModuleTile(
+          _ModuleTile(
             icon: Icons.people_alt_outlined,
             title: 'Student registration',
             subtitle: 'Enter student details from approved paper records.',
+            status: 'Encrypted offline drafts are implemented, but saving requires a verified staff account. No official student record can be created until the school service is connected.',
+            nextStep: 'Connect approved staff sign-in and the school database; then test encrypted drafts and safe syncing.',
           ),
-          const _ModuleTile(
+          _ModuleTile(
             icon: Icons.class_outlined,
             title: 'Classes and subjects',
             subtitle: 'Organize classes, streams, subjects and school terms.',
+            status: 'Academic setup foundations exist, but this phone has no live school class list.',
+            nextStep: 'The school must approve its class, stream, subject and term structure and connect the shared service.',
           ),
-          const _ModuleTile(
+          _ModuleTile(
             icon: Icons.fact_check_outlined,
             title: 'Attendance',
             subtitle: 'Office staff can enter information from class registers.',
+            status: 'An attendance register and local draft storage exist, but there is no authorized class roster to select from.',
+            nextStep: 'Load the school's approved classes and students, then test saving and syncing attendance.',
           ),
-          const _ModuleTile(
+          _ModuleTile(
             icon: Icons.assessment_outlined,
             title: 'Results',
             subtitle: 'Enter marks and publish them only after school approval.',
+            status: 'Result-entry and review foundations exist, but they need real terms, subjects, authorized classes and staff accounts.',
+            nextStep: 'Configure academic terms and permissions before entering or publishing marks.',
           ),
-          const _ModuleTile(
+          _ModuleTile(
             icon: Icons.account_balance_wallet_outlined,
             title: 'School fees',
             subtitle: 'Record approved payments and balances in Ghana cedis.',
+            status: 'Fee records and manual payment foundations exist, but there is no live school account or payment gateway connected.',
+            nextStep: 'Approve fee categories and payment controls, then connect and test the shared service. Automatic payment collection is not active.',
           ),
-          const _ModuleTile(
+          _ModuleTile(
             icon: Icons.campaign_outlined,
             title: 'Parent communication',
             subtitle: 'Share school notices with verified parent accounts.',
+            status: 'Announcement and homework foundations exist, but parent identities and child links are not configured.',
+            nextStep: 'Approve parent verification and communication rules before sending real notices.',
           ),
           const SizedBox(height: 18),
           Container(
@@ -162,11 +174,15 @@ class _ModuleTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    required this.status,
+    required this.nextStep,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final String status;
+  final String nextStep;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -179,6 +195,38 @@ class _ModuleTile extends StatelessWidget {
           ),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(title),
+              content: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(subtitle),
+                    const SizedBox(height: 14),
+                    const Text('CURRENT STATUS',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(status),
+                    const SizedBox(height: 14),
+                    const Text('WHAT MUST HAPPEN NEXT',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(nextStep),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          ),
         ),
       );
 }
