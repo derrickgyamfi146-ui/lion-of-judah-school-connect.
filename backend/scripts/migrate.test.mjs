@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stripTransactionEnvelope } from "./migrate.mjs";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { listMigrations, stripTransactionEnvelope } from "./migrate.mjs";
 
 test("removes only the outer transaction wrapper and keeps inner PL/pgSQL blocks", () => {
   const sql = [
@@ -51,4 +54,18 @@ test("refuses an empty migration", () => {
     () => stripTransactionEnvelope("BEGIN;\n-- no statements\nCOMMIT;"),
     /contains no SQL statements/,
   );
+});
+
+test("requires a complete numbered migration sequence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "school-migrations-"));
+  try {
+    await writeFile(join(directory, "0001_first.sql"), "BEGIN;\\nSELECT 1;\\nCOMMIT;");
+    await writeFile(join(directory, "0003_third.sql"), "BEGIN;\\nSELECT 3;\\nCOMMIT;");
+    await assert.rejects(
+      listMigrations(directory),
+      /Migration sequence has a gap: expected 0002, found 0003/,
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
