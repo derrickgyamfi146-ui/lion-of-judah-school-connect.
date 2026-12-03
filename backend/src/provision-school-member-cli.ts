@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   const firebaseUid = requiredEnvironment("PROVISION_FIREBASE_UID");
   const displayName = requiredEnvironment("PROVISION_DISPLAY_NAME");
   const roleValue = requiredEnvironment("PROVISION_ROLE");
-  const authorizedAdminFirebaseUid = requiredEnvironment("PROVISION_ADMIN_FIREBASE_UID");
+  const schoolApprovalReference = requiredEnvironment("PROVISION_SCHOOL_APPROVAL_REFERENCE");
   const operatorReference = requiredEnvironment("PROVISION_OPERATOR_REFERENCE");
   const staffNumber = process.env.PROVISION_STAFF_NUMBER?.trim();
 
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
         firebaseUid,
         displayName,
         role: roleValue as SchoolMemberRole,
-        authorizedAdminFirebaseUid,
+        schoolApprovalReference,
         operatorReference,
         ...(staffNumber ? { staffNumber } : {}),
       },
