@@ -24,9 +24,28 @@ test("guardian request is stored against authenticated guardian and never return
   await createGuardianLinkRequest(db, schoolId, guardianId, {
     admissionNumber: "LOJ-001", learnerName: "Ama Mensah",
   });
-  assert.match(sql, /INSERT INTO public.guardian_link_requests/);
+  assert.match(sql, /INSERT INTO public\.guardian_link_requests/);
   assert.match(sql, /ON CONFLICT/);
+  assert.match(sql, /DO NOTHING/);
+  assert.doesNotMatch(sql, /DO UPDATE/);
   assert.deepEqual(values, [schoolId, guardianId, "LOJ-001", "Ama Mensah"]);
+});
+
+test("duplicate pending guardian requests are no-op inserts, not guardian updates", async () => {
+  const statements: string[] = [];
+  const db = { query: async (statement: string) => {
+    statements.push(statement);
+    return { rows: [] };
+  }};
+  const input = { admissionNumber: "LOJ-001", learnerName: "Ama Mensah" };
+  await createGuardianLinkRequest(db, schoolId, guardianId, input);
+  await createGuardianLinkRequest(db, schoolId, guardianId, input);
+  assert.equal(statements.length, 2);
+  for (const sql of statements) {
+    assert.match(sql, /ON CONFLICT \(school_id, guardian_user_id, admission_number\)/);
+    assert.match(sql, /WHERE status = 'pending'\s+DO NOTHING/);
+    assert.doesNotMatch(sql, /DO UPDATE/);
+  }
 });
 
 test("guardian can list only their own request status", async () => {

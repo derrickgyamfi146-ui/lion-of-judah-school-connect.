@@ -23,14 +23,15 @@ export async function createGuardianLinkRequest(
   db: Queryable, schoolId: string, guardianUserId: string,
   input: GuardianLinkRequestInput,
 ): Promise<void> {
+  // Guardians may insert their own requests but cannot update pending rows under RLS.
+  // Treat an exact pending duplicate as a successful no-op instead of attempting an UPDATE.
   await db.query(
     `INSERT INTO public.guardian_link_requests
        (school_id, guardian_user_id, admission_number, learner_name)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (school_id, guardian_user_id, admission_number)
        WHERE status = 'pending'
-     DO UPDATE SET learner_name = EXCLUDED.learner_name,
-                   expires_at = now() + interval '30 days'`,
+     DO NOTHING`,
     [schoolId, guardianUserId, input.admissionNumber, input.learnerName],
   );
 }
