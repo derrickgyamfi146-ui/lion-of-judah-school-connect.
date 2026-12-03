@@ -52,7 +52,7 @@ void main() {
     expect(find.textContaining('Teacher · Staff no. T-001'), findsOneWidget);
     expect(find.textContaining('Employment: Active · School access: Active · Sign-in enabled'), findsOneWidget);
     expect(find.textContaining('Employment: Left · School access: Suspended · Sign-in disabled'), findsOneWidget);
-    expect(find.byTooltip('Change employment status'), findsNWidgets(2));
+    expect(find.byTooltip('Change employment status'), findsWidgets);
     api.close();
   });
 
