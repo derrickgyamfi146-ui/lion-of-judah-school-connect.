@@ -1,0 +1,111 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
+const { doc, getDoc, setDoc, collection, getDocs } = require('firebase/firestore');
+
+const PROJECT_ID = 'lion-of-judah-firestore-rules-test';
+let testEnv;
+
+const schoolDoc = (db, suffix) => doc(db, 'schools/demo-school', suffix);
+const studentDoc = (db, id) => doc(db, 'schools/demo-school/students', id);
+const attendanceDoc = (db, id) => doc(db, 'schools/demo-school/attendance', id);
+
+describe('Firestore Spark rules - isolated synthetic data', function () {
+  before(async function () {
+    testEnv = await initializeTestEnvironment({
+      projectId: PROJECT_ID,
+      firestore: { rules: fs.readFileSync(path.join(__dirname, 'firestore.rules'), 'utf8') }
+    });
+  });
+
+  beforeEach(async function () {
+    await testEnv.clearFirestore();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'schools/demo-school'), { name: 'Synthetic School' });
+      await setDoc(schoolDoc(db, 'members/admin-1'), { uid: 'admin-1', role: 'school_admin', status: 'active' });
+      await setDoc(schoolDoc(db, 'members/teacher-1'), { uid: 'teacher-1', role: 'teacher', status: 'active' });
+      await setDoc(schoolDoc(db, 'members/guardian-1'), { uid: 'guardian-1', role: 'guardian', status: 'active' });
+      await setDoc(schoolDoc(db, 'members/guardian-2'), { uid: 'guardian-2', role: 'guardian', status: 'active' });
+      await setDoc(schoolDoc(db, 'assignments/teacher-1_class-1_subject-1'), {
+        teacherUid: 'teacher-1', classId: 'class-1', subjectId: 'subject-1', status: 'active'
+      });
+      await setDoc(schoolDoc(db, 'guardianLinks/student-1_guardian-1'), {
+        studentId: 'student-1', guardianUid: 'guardian-1', status: 'verified'
+      });
+      await setDoc(schoolDoc(db, 'guardianLinks/student-2_guardian-2'), {
+        studentId: 'student-2', guardianUid: 'guardian-2', status: 'verified'
+      });
+      await setDoc(studentDoc(db, 'student-1'), { displayName: 'Synthetic Student One', classId: 'class-1', subjectId: 'subject-1' });
+      await setDoc(studentDoc(db, 'student-2'), { displayName: 'Synthetic Student Two', classId: 'class-2', subjectId: 'subject-2' });
+      await setDoc(attendanceDoc(db, 'att-1'), {
+        studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+        date: '2026-12-01', status: 'present', operationId: 'op-1', createdBy: 'teacher-1'
+      });
+    });
+  });
+
+  after(async function () { await testEnv.cleanup(); });
+
+  it('denies unauthenticated school and student reads', async function () {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, 'schools/demo-school')));
+    await assertFails(getDoc(studentDoc(db, 'student-1')));
+  });
+
+  it('allows an active admin to read the school and create a student', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'schools/demo-school')));
+    await assertSucceeds(setDoc(studentDoc(db, 'student-3'), { displayName: 'Synthetic Student Three' }));
+  });
+
+  it('denies a guardian access to another guardian child', async function () {
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertSucceeds(getDoc(studentDoc(db, 'student-1')));
+    await assertFails(getDoc(studentDoc(db, 'student-2')));
+  });
+
+  it('denies a guardian creating or verifying their own link', async function () {
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertFails(setDoc(schoolDoc(db, 'guardianLinks/student-3_guardian-1'), {
+      studentId: 'student-3', guardianUid: 'guardian-1', status: 'verified'
+    }));
+  });
+
+  it('allows an assigned teacher to read assigned attendance', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertSucceeds(getDoc(attendanceDoc(db, 'att-1')));
+  });
+
+  it('denies a teacher writing attendance for an unassigned class', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(attendanceDoc(db, 'att-2'), {
+      studentId: 'student-2', classId: 'class-2', subjectId: 'subject-2',
+      date: '2026-12-01', status: 'present', operationId: 'op-2', createdBy: 'teacher-1'
+    }));
+  });
+
+  it('denies a teacher changing their own membership role', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(schoolDoc(db, 'members/teacher-1'), {
+      uid: 'teacher-1', role: 'school_admin', status: 'active'
+    }));
+  });
+
+  it('denies all client-side payment posting in this spike', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(setDoc(doc(db, 'schools/demo-school/payments', 'payment-1'), {
+      studentId: 'student-1', amountPesewas: 1000
+    }));
+  });
+
+  it('denies reads after membership is suspended', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(schoolDoc(context.firestore(), 'members/guardian-1'), {
+        uid: 'guardian-1', role: 'guardian', status: 'suspended'
+      });
+    });
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertFails(getDoc(studentDoc(db, 'student-1')));
+  });
+});
