@@ -271,8 +271,10 @@ class CrashSafeFilePromotion {
       await _checkpoint(PromotionCheckpoint.originalRestored);
     }
 
-    // Rollback is complete. Keep the rejected candidate at the staging path
-    // for inspection; clear only the journal so normal legacy startup can run.
+    // The original may already have been restored before the previous
+    // process stopped. This state is also the final rollback state, so make
+    // recovery idempotent and clear the stale journal on the next launch.
+    // Keep the rejected candidate staged for inspection.
     if (liveExists && stagedExists && !backupExists) {
       await _journalStore.clear();
       return;
