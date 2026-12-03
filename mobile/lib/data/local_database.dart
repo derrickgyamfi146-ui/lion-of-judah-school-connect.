@@ -28,7 +28,15 @@ class LocalDatabase {
   Future<Database> get database async {
     if (_database != null) return _database!;
     final basePath = await getDatabasesPath();
-    final dbPath = _databasePath ?? p.join(basePath, 'lion_school_connect.db');
+    final productionPath = p.join(basePath, 'lion_school_connect.db');
+    if (_databasePath != null &&
+        p.normalize(p.absolute(_databasePath!)) ==
+            p.normalize(p.absolute(productionPath))) {
+      throw StateError(
+        'A test database must use a separate file, not the production database path.',
+      );
+    }
+    final dbPath = _databasePath ?? productionPath;
     _database = await openDatabase(
       dbPath,
       version: schemaVersion,
