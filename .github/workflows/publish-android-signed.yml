@@ -161,7 +161,8 @@ jobs:
 
       - name: Install Android NDK with retry
         run: |
-          set -euo pipefail
+          # Do not enable pipefail here: yes may receive SIGPIPE after sdkmanager succeeds.
+          set -eu
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
