@@ -206,6 +206,8 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0012_guardian_link_requests.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0013_guardian_contact_requests.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0014_academic_record_archiving.sql
 
       - name: Run synthetic integrity tests
         env:
