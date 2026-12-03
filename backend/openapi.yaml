@@ -32,6 +32,40 @@ paths:
                 $ref: '#/components/schemas/AccountContext'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/schools/{schoolId}/members/{memberUserId}:
+    patch:
+      tags: [School]
+      summary: Suspend or revoke a school membership (school administrators only)
+      operationId: updateSchoolMemberStatus
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: memberUserId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [suspended, revoked] }
+      responses:
+        '200':
+          description: Membership status changed or already set to the requested status
+        '400':
+          description: Invalid school/member ID or status
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Member is not in this school
+        '409':
+          description: Own membership, last active administrator, or terminal revoked state
   /v1/schools/{schoolId}/teachers:
     get:
       tags: [School]
