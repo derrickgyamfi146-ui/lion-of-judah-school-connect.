@@ -362,7 +362,7 @@ class _FeeInvoiceCreationScreenState extends State<FeeInvoiceCreationScreen> {
                       ),
                       const SizedBox(height: 16),
                       OutlinedButton.icon(
-                        onPressed: _saving || _students.isEmpty ? null : _chooseStudent,
+                        onPressed: _saving || (_students.isEmpty && _nextStudentCursor == null) ? null : _chooseStudent,
                         icon: const Icon(Icons.person_search_outlined),
                         label: Text(
                           _selectedStudent == null
