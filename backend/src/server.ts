@@ -4,6 +4,14 @@ import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperat
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
 import { FeeBalanceExceededError, FeePaymentConflictError, FeePaymentInputError, parseFeePaymentOperation, recordFeePayment } from "./fee-payments.js";
+import {
+  FeePaymentAlreadyReversedError,
+  FeePaymentNotFoundError,
+  FeePaymentReversalConflictError,
+  FeePaymentReversalInputError,
+  parseFeePaymentReversalOperation,
+  reverseFeePayment,
+} from "./fee-payment-reversals.js";
 import { createFeeInvoice, FeeInvoiceInputError, parseFeeInvoiceInput } from "./fee-invoices.js";
 import { UnknownAccountError, type Queryable, type UserDatabase } from "./database.js";
 import { createPendingGuardianLink, decideGuardianLink, listPendingGuardianLinks, parseGuardianLinkInput } from "./guardian-links.js";
@@ -522,19 +530,133 @@ async function route(
                 fi.student_id::text AS "studentId", st.display_name AS "studentName",
                 fi.academic_year_id::text AS "academicYearId", fi.term_id::text AS "termId",
                 fi.description, fi.amount_due_pesewas::text AS "amountDuePesewas",
-                COALESCE(sum(fp.amount_paid_pesewas), 0)::text AS "amountPaidPesewas",
-                (fi.amount_due_pesewas - COALESCE(sum(fp.amount_paid_pesewas), 0))::text AS "balancePesewas",
+                COALESCE(sum(fp.amount_paid_pesewas - COALESCE(fpr.amount_reversed_pesewas, 0)), 0)::text AS "amountPaidPesewas",
+                (fi.amount_due_pesewas - COALESCE(sum(fp.amount_paid_pesewas - COALESCE(fpr.amount_reversed_pesewas, 0)), 0))::text AS "balancePesewas",
                 fi.currency, fi.due_date::text AS "dueDate", fi.invoice_status AS status
            FROM public.fee_invoices fi
            JOIN public.students st ON st.school_id = fi.school_id AND st.id = fi.student_id
            LEFT JOIN public.fee_payments fp
              ON fp.school_id = fi.school_id AND fp.invoice_id = fi.id
+           LEFT JOIN public.fee_payment_reversals fpr
+             ON fpr.school_id = fp.school_id AND fpr.payment_id = fp.id
           WHERE ${filters.join(" AND ")}
           GROUP BY fi.id, st.display_name
           ORDER BY fi.created_at DESC, fi.id DESC`,
         values,
       );
       return { items: result.rows };
+    });
+    return { status: 200, body };
+  }
+
+
+  const feePaymentsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/payments$/);
+  if (method === "GET" && feePaymentsMatch) {
+    const schoolId = feePaymentsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    const rawLimit = url.searchParams.get("limit");
+    const limit = rawLimit === null ? 50 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new ApiError(400, "INVALID_PAGE_LIMIT", "The payment list limit must be between 1 and 100.");
+    }
+    const rawCursor = url.searchParams.get("cursor");
+    let cursorTime: string | null = null;
+    let cursorId: string | null = null;
+    if (rawCursor !== null) {
+      const separator = rawCursor.lastIndexOf("|");
+      if (separator <= 0) {
+        throw new ApiError(400, "INVALID_PAGE_CURSOR", "The payment list cursor is invalid.");
+      }
+      const time = rawCursor.slice(0, separator);
+      const id = rawCursor.slice(separator + 1);
+      const parsedTime = new Date(time);
+      if (!Number.isFinite(parsedTime.getTime()) || parsedTime.toISOString() !== time || !isUuid(id)) {
+        throw new ApiError(400, "INVALID_PAGE_CURSOR", "The payment list cursor is invalid.");
+      }
+      cursorTime = time;
+      cursorId = id;
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "FEE_PAYMENT_ACCESS_DENIED", "Only school administrators can review recorded payments.");
+      }
+      const values: unknown[] = [schoolId];
+      const filters = ["fp.school_id = $1"];
+      if (cursorTime !== null && cursorId !== null) {
+        values.push(cursorTime, cursorId);
+        filters.push("(fp.server_created_at, fp.id) < ($2::timestamptz, $3::uuid)");
+      }
+      values.push(limit + 1);
+      const result = await db.query(
+        `SELECT fp.id::text AS "paymentId",
+                fp.invoice_id::text AS "invoiceId",
+                fi.invoice_number AS "invoiceNumber",
+                fp.student_id::text AS "studentId",
+                st.display_name AS "studentName",
+                fp.amount_paid_pesewas::text AS "amountPaidPesewas",
+                fp.payment_method AS "paymentMethod",
+                fp.receipt_number AS "receiptNumber",
+                fp.reference_note AS "referenceNote",
+                fp.received_at_device AS "receivedAtDevice",
+                fp.server_created_at AS "serverCreatedAt",
+                fpr.id::text AS "reversalId",
+                fpr.amount_reversed_pesewas::text AS "amountReversedPesewas",
+                fpr.reason AS "reversalReason",
+                fpr.server_created_at AS "reversedAt",
+                (fpr.id IS NOT NULL) AS "isReversed"
+           FROM public.fee_payments fp
+           JOIN public.fee_invoices fi
+             ON fi.school_id = fp.school_id AND fi.id = fp.invoice_id
+           JOIN public.students st
+             ON st.school_id = fp.school_id AND st.id = fp.student_id
+           LEFT JOIN public.fee_payment_reversals fpr
+             ON fpr.school_id = fp.school_id AND fpr.payment_id = fp.id
+          WHERE ${filters.join(" AND ")}
+          ORDER BY fp.server_created_at DESC, fp.id DESC
+          LIMIT ${values.length}`,
+        values,
+      );
+      const hasMore = result.rows.length > limit;
+      const items = hasMore ? result.rows.slice(0, limit) : result.rows;
+      const last = items[items.length - 1];
+      const nextCursor = hasMore && last
+        ? `${new Date(last.serverCreatedAt as string | Date).toISOString()}|${String(last.paymentId)}`
+        : null;
+      return { items, nextCursor };
+    });
+    return { status: 200, body };
+  }
+
+  const feePaymentReversalMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/payments\/([^/]+)\/reversals$/);
+  if (method === "POST" && feePaymentReversalMatch) {
+    const schoolId = feePaymentReversalMatch[1]!;
+    const paymentId = feePaymentReversalMatch[2]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+    if (!isUuid(paymentId)) throw new ApiError(400, "INVALID_PAYMENT_ID", "The payment ID is invalid.");
+    const operation = parseFeePaymentReversalOperation(requestBody);
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "FEE_PAYMENT_REVERSAL_DENIED", "Only school administrators can reverse recorded fee payments.");
+      }
+      try {
+        return await reverseFeePayment(db, schoolId, userId, paymentId, operation);
+      } catch (error) {
+        if (error instanceof FeePaymentReversalInputError) {
+          throw new ApiError(400, "INVALID_FEE_PAYMENT_REVERSAL", error.message);
+        }
+        if (error instanceof FeePaymentNotFoundError) {
+          throw new ApiError(404, "FEE_PAYMENT_NOT_FOUND", error.message);
+        }
+        if (error instanceof FeePaymentAlreadyReversedError) {
+          throw new ApiError(409, "FEE_PAYMENT_ALREADY_REVERSED", error.message);
+        }
+        if (error instanceof FeePaymentReversalConflictError) {
+          throw new ApiError(409, "FEE_PAYMENT_REVERSAL_CONFLICT", error.message);
+        }
+        throw error;
+      }
     });
     return { status: 200, body };
   }
@@ -1890,6 +2012,7 @@ async function handleRequest(
     const needsJsonBody = (request.method === "POST" || request.method === "PATCH") && (
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/fees\/payments\/[^/]+\/reversals$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)
@@ -1919,6 +2042,10 @@ async function handleRequest(
     }
     if (error instanceof FeePaymentInputError) {
       send(response, 400, { code: "INVALID_FEE_PAYMENT", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeePaymentReversalInputError) {
+      send(response, 400, { code: "INVALID_FEE_PAYMENT_REVERSAL", message: error.message }, requestId);
       return;
     }
     if (error instanceof FeeBalanceExceededError) {

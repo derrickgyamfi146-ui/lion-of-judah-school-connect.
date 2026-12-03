@@ -1172,4 +1172,126 @@ void main() {
     );
     client.close();
   });
+
+  test('loads the administrator payment ledger with cursor and reversal status', () async {
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    const paymentId = '20000000-0000-4000-8000-000000000101';
+    var requested = false;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-fee-token',
+      client: MockClient((request) async {
+        requested = true;
+        expect(request.method, 'GET');
+        expect(request.url.path, '/v1/schools/$schoolId/fees/payments');
+        expect(request.url.queryParameters['limit'], '25');
+        expect(request.url.queryParameters['cursor'], 'next|cursor');
+        expect(request.headers['authorization'], 'Bearer admin-fee-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'paymentId': paymentId,
+              'invoiceId': '30000000-0000-4000-8000-000000000101',
+              'invoiceNumber': 'INV-001',
+              'studentId': '40000000-0000-4000-8000-000000000101',
+              'studentName': 'Synthetic Learner',
+              'amountPaidPesewas': '12550',
+              'paymentMethod': 'cash',
+              'receiptNumber': 'RCPT-001',
+              'referenceNote': null,
+              'serverCreatedAt': '2026-12-02T10:00:00.000Z',
+              'reversalId': '50000000-0000-4000-8000-000000000101',
+              'amountReversedPesewas': '12550',
+              'reversalReason': 'Duplicate entry',
+              'reversedAt': '2026-12-02T11:00:00.000Z',
+              'isReversed': true,
+            },
+          ],
+          'nextCursor': null,
+        }), 200);
+      }),
+    );
+
+    final result = await client.fetchFeePayments(
+      schoolId,
+      cursor: 'next|cursor',
+      limit: 25,
+    );
+
+    expect(requested, isTrue);
+    final items = result['items'] as List<Map<String, Object?>>;
+    expect(items.single['paymentId'], paymentId);
+    expect(items.single['isReversed'], isTrue);
+    expect(items.single['reversalReason'], 'Duplicate entry');
+    expect(result['nextCursor'], isNull);
+    client.close();
+  });
+
+  test('sends an authenticated full fee payment reversal with only operation and reason', () async {
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    const paymentId = '20000000-0000-4000-8000-000000000101';
+    const operationId = '60000000-0000-4000-8000-000000000101';
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-fee-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(
+          request.url.path,
+          '/v1/schools/$schoolId/fees/payments/$paymentId/reversals',
+        );
+        expect(request.headers['authorization'], 'Bearer admin-fee-token');
+        expect(jsonDecode(request.body), {
+          'operationId': operationId,
+          'reason': 'Duplicate manual payment entry',
+        });
+        return http.Response(jsonEncode({
+          'status': 'accepted',
+          'reversalId': '50000000-0000-4000-8000-000000000101',
+          'paymentId': paymentId,
+          'invoiceId': '30000000-0000-4000-8000-000000000101',
+          'receiptNumber': 'RCPT-001',
+          'amountReversedPesewas': 12550,
+          'reason': 'Duplicate manual payment entry',
+        }), 200);
+      }),
+    );
+
+    final result = await client.reverseFeePayment(
+      schoolId: schoolId,
+      paymentId: paymentId,
+      operationId: operationId,
+      reason: '  Duplicate manual payment entry  ',
+    );
+
+    expect(result['status'], 'accepted');
+    expect(result['amountReversedPesewas'], 12550);
+    client.close();
+  });
+
+  test('rejects invalid reversal input before contacting the API', () async {
+    var tokenRequested = false;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async {
+        tokenRequested = true;
+        return 'admin-fee-token';
+      },
+      client: MockClient((_) async => http.Response('{}', 500)),
+    );
+
+    Future<void> reverse({String paymentId = '20000000-0000-4000-8000-000000000101', String reason = 'Valid reason'}) =>
+        client.reverseFeePayment(
+          schoolId: '10000000-0000-4000-8000-000000000001',
+          paymentId: paymentId,
+          operationId: '60000000-0000-4000-8000-000000000101',
+          reason: reason,
+        );
+
+    await expectLater(reverse(paymentId: 'bad-id'), throwsArgumentError);
+    await expectLater(reverse(reason: '  '), throwsArgumentError);
+    expect(tokenRequested, isFalse);
+    client.close();
+  });
+
 }

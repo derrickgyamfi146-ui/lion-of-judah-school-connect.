@@ -1,4 +1,4 @@
--- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0006.
+-- RLS integration tests. Synthetic fixtures only; run after migrations 0001 through 0017.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -213,7 +213,67 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Rejected invoice edits must leave the original invoice unchanged';
   END IF;
+
 END $invoice_edit_guard$;
+
+-- Reverse the synthetic payment without updating or deleting its original receipt.
+INSERT INTO public.fee_payment_reversals(
+ id,school_id,payment_id,invoice_id,amount_reversed_pesewas,
+ reason,reversed_by,operation_id
+) VALUES (
+ '10000000-0000-4000-8000-000000000096',
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000092',
+ '10000000-0000-4000-8000-000000000091',
+ 50000,'Synthetic duplicate entry correction',
+ '10000000-0000-4000-8000-000000000011',
+ '10000000-0000-4000-8000-000000000097'
+);
+
+INSERT INTO public.audit_events(
+ school_id,actor_user_id,action,entity_type,entity_id,details
+) VALUES (
+ '10000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000011',
+ 'fee_payment_reversed','fee_payment',
+ '10000000-0000-4000-8000-000000000092',
+ '{"reason":"Synthetic duplicate entry correction"}'::jsonb
+);
+
+DO $fee_reversal_integrity$
+BEGIN
+  IF (SELECT count(*) FROM public.fee_payments
+      WHERE id = '10000000-0000-4000-8000-000000000092'
+        AND receipt_number = 'RLS-REC-001'
+        AND amount_paid_pesewas = 50000) <> 1 THEN
+    RAISE EXCEPTION 'A reversal must preserve the original payment and receipt';
+  END IF;
+  IF (
+    SELECT COALESCE(sum(fp.amount_paid_pesewas - COALESCE(fpr.amount_reversed_pesewas,0)),0)
+      FROM public.fee_payments fp
+      LEFT JOIN public.fee_payment_reversals fpr
+        ON fpr.school_id = fp.school_id AND fpr.payment_id = fp.id
+     WHERE fp.invoice_id = '10000000-0000-4000-8000-000000000091'
+  ) <> 0 THEN
+    RAISE EXCEPTION 'A full reversal must restore the invoice balance to its original amount';
+  END IF;
+  BEGIN
+    INSERT INTO public.fee_payment_reversals(
+      school_id,payment_id,invoice_id,amount_reversed_pesewas,
+      reason,reversed_by,operation_id
+    ) VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000092',
+      '10000000-0000-4000-8000-000000000091',
+      50000,'Second reversal must fail',
+      '10000000-0000-4000-8000-000000000011',
+      '10000000-0000-4000-8000-000000000098'
+    );
+    RAISE EXCEPTION 'A payment must not be reversed more than once';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  -- The app role can insert audit events but intentionally cannot read the audit table directly.
+END $fee_reversal_integrity$;
 
 
 INSERT INTO public.attendance_records(
@@ -412,6 +472,18 @@ BEGIN
   IF (SELECT count(*) FROM public.fee_invoices) <> 1 OR (SELECT count(*) FROM public.fee_payments) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see fees and payments for their verified child';
   END IF;
+  IF (SELECT count(*) FROM public.fee_payment_reversals) <> 1 THEN
+    RAISE EXCEPTION 'Guardian should see reversal entries for the verified child when calculating balances';
+  END IF;
+  IF (
+    SELECT COALESCE(sum(fp.amount_paid_pesewas - COALESCE(fpr.amount_reversed_pesewas,0)),0)
+      FROM public.fee_payments fp
+      LEFT JOIN public.fee_payment_reversals fpr
+        ON fpr.school_id = fp.school_id AND fpr.payment_id = fp.id
+     WHERE fp.invoice_id = '10000000-0000-4000-8000-000000000091'
+  ) <> 0 THEN
+    RAISE EXCEPTION 'Guardian invoice balance must reflect the full payment reversal';
+  END IF;
   IF (SELECT count(*) FROM public.student_results) <> 1
      OR NOT EXISTS (SELECT 1 FROM public.student_results WHERE student_id = '10000000-0000-4000-8000-000000000051' AND result_status = 'published') THEN
     RAISE EXCEPTION 'Guardian should see published results for the verified child only';
@@ -568,6 +640,9 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.fee_invoices) <> 0 OR (SELECT count(*) FROM public.fee_payments) <> 0 THEN
     RAISE EXCEPTION 'Teacher must not see financial records';
+  END IF;
+  IF (SELECT count(*) FROM public.fee_payment_reversals) <> 0 THEN
+    RAISE EXCEPTION 'Teacher must not see financial payment reversals';
   END IF;
 END $teacher_scope$;
 

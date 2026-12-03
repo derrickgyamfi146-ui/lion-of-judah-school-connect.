@@ -1007,7 +1007,122 @@ class SchoolApiClient {
     }
   }
 
-  /// Parent contact requests: guardians see their own; school admins see the inbox.
+
+  /// Fetches the authenticated administrator's school-wide manual payment ledger.
+  Future<Map<String, Object?>> fetchFeePayments(
+    String schoolId, {
+    String? cursor,
+    int limit = 50,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 100.');
+    }
+    if (cursor != null && cursor.trim().isEmpty) {
+      throw ArgumentError.value(cursor, 'cursor');
+    }
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/fees/payments',
+      query: {
+        'limit': limit.toString(),
+        if (cursor != null) 'cursor': cursor,
+      },
+    );
+    final rawItems = body['items'];
+    final nextCursor = body['nextCursor'];
+    if (rawItems is! List || (nextCursor != null && nextCursor is! String)) {
+      throw const SchoolApiException(
+        'invalid_fee_payments_response',
+        'The school payment list could not be understood.',
+      );
+    }
+    try {
+      final items = rawItems.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in [
+          'paymentId',
+          'invoiceId',
+          'invoiceNumber',
+          'studentId',
+          'studentName',
+          'amountPaidPesewas',
+          'paymentMethod',
+          'receiptNumber',
+          'serverCreatedAt',
+        ]) {
+          if (record[key] is! String) throw const FormatException();
+        }
+        if (record['isReversed'] is! bool) throw const FormatException();
+        for (final key in ['referenceNote', 'reversalId', 'amountReversedPesewas', 'reversalReason', 'reversedAt']) {
+          if (record[key] != null && record[key] is! String) {
+            throw const FormatException();
+          }
+        }
+        if (record['isReversed'] == true &&
+            (record['reversalId'] == null ||
+             record['amountReversedPesewas'] == null ||
+             record['reversalReason'] == null ||
+             record['reversedAt'] == null)) {
+          throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+      return {
+        'items': items,
+        'nextCursor': nextCursor as String?,
+      };
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_fee_payments_response',
+        'The school payment list contained an invalid record.',
+      );
+    }
+  }
+
+  /// Performs a full ledger reversal. It does not trigger a refund or money transfer.
+  Future<Map<String, Object?>> reverseFeePayment({
+    required String schoolId,
+    required String paymentId,
+    required String operationId,
+    required String reason,
+  }) async {
+    _requireSchoolId(schoolId);
+    final uuid = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    );
+    if (!uuid.hasMatch(paymentId)) {
+      throw ArgumentError.value(paymentId, 'paymentId', 'Must be a valid UUID.');
+    }
+    if (!uuid.hasMatch(operationId)) {
+      throw ArgumentError.value(operationId, 'operationId', 'Must be a valid UUID.');
+    }
+    final normalizedReason = reason.trim();
+    if (normalizedReason.length < 3 || normalizedReason.length > 500) {
+      throw ArgumentError.value(reason, 'reason', 'Must be 3–500 characters.');
+    }
+    final path = '/v1/schools/' + Uri.encodeComponent(schoolId) +
+        '/fees/payments/' + Uri.encodeComponent(paymentId) + '/reversals';
+    final body = await _postJson(path, {
+      'operationId': operationId,
+      'reason': normalizedReason,
+    });
+    if (!const {'accepted', 'already_applied'}.contains(body['status']) ||
+        body['reversalId'] is! String ||
+        body['paymentId'] != paymentId ||
+        body['invoiceId'] is! String ||
+        body['receiptNumber'] is! String ||
+        body['amountReversedPesewas'] is! int ||
+        body['reason'] != normalizedReason) {
+      throw const SchoolApiException(
+        'invalid_fee_payment_reversal_response',
+        'The server did not confirm the payment reversal.',
+      );
+    }
+    return body;
+  }
+
   Future<List<Map<String, Object?>>> fetchGuardianContactRequests(String schoolId) async {
     _requireSchoolId(schoolId);
     final body = await _getJson('/v1/schools/${Uri.encodeComponent(schoolId)}/contact-requests');
