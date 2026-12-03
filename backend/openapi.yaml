@@ -126,6 +126,51 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/staff/{staffUserId}/employment-status:
+    patch:
+      tags: [School]
+      summary: Change a staff member's employment status without changing school access
+      operationId: updateSchoolStaffEmploymentStatus
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: staffUserId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended, left] }
+      responses:
+        '200':
+          description: Employment status changed or already had the requested value; school membership and sign-in access are not changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [staffUserId, staffProfileId, employmentStatus, previousStatus, changed]
+                properties:
+                  staffUserId: { type: string, format: uuid }
+                  staffProfileId: { type: string, format: uuid }
+                  employmentStatus: { type: string, enum: [active, suspended, left] }
+                  previousStatus: { type: string, enum: [active, suspended, left] }
+                  changed: { type: boolean }
+        '400':
+          description: Invalid school/staff ID, unsupported status, or extra fields
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Staff profile is not in this school
+        '409':
+          description: A teacher still has active teaching assignments
   /v1/schools/{schoolId}/staff:
     get:
       tags: [School]
