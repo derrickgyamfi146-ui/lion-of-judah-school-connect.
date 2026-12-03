@@ -37,6 +37,7 @@ void main() {
             await db.execute('PRAGMA foreign_keys = ON');
           },
           onCreate: (db, version) async {
+            await db.execute('PRAGMA application_id = 1279933267');
             await db.execute('''
               CREATE TABLE students (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -113,12 +114,24 @@ void main() {
         // file is ordinary SQLite. Escape values as SQL string literals.
         final exporter = await cipher.openDatabase(sourcePath);
         try {
+          final sourceUserVersion =
+              (await exporter.rawQuery('PRAGMA user_version')).single.values.single as int;
+          final sourceApplicationId =
+              (await exporter.rawQuery('PRAGMA application_id')).single.values.single as int;
           await exporter.execute(
             "ATTACH DATABASE ${_sqlString(encryptedPath)} "
             "AS encrypted KEY ${_sqlString(testKey)}",
           );
           try {
             await exporter.rawQuery("SELECT sqlcipher_export('encrypted')");
+            // sqlcipher_export copies schema and rows, not SQLite file-header
+            // metadata. Restore both values on the attached target explicitly.
+            await exporter.execute(
+              'PRAGMA encrypted.user_version = $sourceUserVersion',
+            );
+            await exporter.execute(
+              'PRAGMA encrypted.application_id = $sourceApplicationId',
+            );
           } finally {
             await exporter.execute('DETACH DATABASE encrypted');
           }
@@ -131,6 +144,14 @@ void main() {
           password: testKey,
         );
         try {
+          expect(
+            (await target.rawQuery('PRAGMA user_version')).single.values.single,
+            1,
+          );
+          expect(
+            (await target.rawQuery('PRAGMA application_id')).single.values.single,
+            1279933267,
+          );
           final schema = await _schemaObjects(target);
           expect(
             schema.map((row) => '${row['type']}:${row['name']}').toList(),
