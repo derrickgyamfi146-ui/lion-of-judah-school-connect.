@@ -1,8 +1,7 @@
 # Implementation Status
 
-Last reviewed: 2026-12-02
-Working branch: `docs/refresh-implementation-status`
-Base commit: `31887f22e7d251254d5ad914abcc20c826de7304`
+Last reviewed: 2026-12-03
+Working branch: `main`
 
 This document distinguishes implemented code from a deployable school system. A passing CI build is not a production-readiness approval.
 
@@ -15,7 +14,7 @@ This document distinguishes implemented code from a deployable school system. A 
 - Fee invoice and manual payment records, idempotency, balance guards, and actor-scoped local payment history.
 - Guardian-only verified-child access to fees, attendance, and published results.
 - Guardian link requests, school verification, parent-school contact requests, and replies.
-- School announcements and class homework APIs and mobile screens.
+- School announcements and class homework APIs and mobile screens, with separate admin/teacher publishing controls and no publishing controls for general staff.
 - Teacher result entry, offline drafts, synchronization foundations, review, and draft editing/publishing.
 - Result review exposes author identity only to staff. Teachers can edit/publish only their own drafts; other staff drafts and published results are read-only.
 - Class-specific subject options are filtered by active teaching assignments.
@@ -23,6 +22,8 @@ This document distinguishes implemented code from a deployable school system. A 
 - Mobile administrator Academic Setup screen supports date-picker forms and authenticated creation for those academic structures.
 - Teacher assignment API and administrator screen support assigning active teachers to classes, subjects, and academic years.
 - Local sign-out lifecycle checks pending/failed/conflicted work, asks for confirmation when work remains, clears downloaded school snapshots, and preserves queued drafts/outbox records.
+- Encrypted offline student-registration drafts, actor/school isolation, draft review details, and search by student name or admission number.
+- Authenticated workspace keeps permitted administrator tools visible even when no class roster is cached; general staff, platform-owner, and not-yet-enabled student roles do not receive the teacher/administrator workspace.
 - Repository security policy, Dependabot configuration, defensive HTTP response headers, and authenticated request rate limiting.
 
 ## Latest verified attendance-history change
@@ -35,18 +36,25 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 - PostgreSQL schema/security tests
 - Backend API checks
 
+## Latest implementation work (3 December 2026)
+
+- The Firebase email/password adapter is wired into the Android app. It initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied; without that build setting the app shows the honest paper-first office setup screen.
+- The authenticated workspace now keeps permitted admin tools visible when the class cache is empty or unavailable.
+- Sign-in wording now matches the Firebase email-only flow, and the email validator is corrected.
+- General staff, platform-owner and not-yet-enabled student roles are kept out of the teacher/administrator roster workspace. Announcement and homework publishing controls are separated; server-side authorization remains mandatory.
+
 ## Next implementation sequence
 
-1. Add timetable and school-calendar data models, school-scoped API permissions, administrator editing, and read-only staff/guardian views.
-2. Add safe edit/archive workflows for academic years, terms, classes, subjects, and teacher assignments, with server-side checks preventing deletion of records already used by attendance, results, or fees.
+1. Finish a role-aware school administrator dashboard with accurate counts/statuses drawn only from the signed-in user's authorized cache.
+2. Complete safe edit/archive workflows for academic years, terms, classes, subjects, and teacher assignments, with server-side checks preventing deletion of records already used by attendance, results, or fees.
 3. Complete controlled school-admin workflows for admissions, guardian verification, staff assignments, and account provisioning.
-4. Select an identity provider with the school and implement its supported secure flow (browser-based authorization with PKCE if required); do not invent a password system or embed client secrets in the APK.
-5. Configure a real API/database host only after explicit approval, then test deployment, backups, restore, revocation, and school acceptance.
+4. Deploy the HTTPS API/database only after school approval; configure Firebase issuer/JWKS/audience, server secrets, backups, restore and revocation checks.
+5. Complete parent-facing attendance/results/homework/contact screens and test all roles against the deployed service.
 
 ## Not yet production-ready
 
-- `mobile/lib/main.dart` still launches the foundation preview; the authenticated workspace is not the default application entry point.
-- No school-approved identity provider has been selected or configured.
+- Without a build-time HTTPS `SCHOOL_API_BASE_URL`, `mobile/lib/main.dart` opens the paper-first office setup screen. With a valid URL, it initializes Firebase and opens the authenticated sign-in/workspace flow; the school service is still required for real access.
+- Firebase Authentication email/password is the selected and wired identity integration, and Firebase Android client configuration is present. The Email/Password method still needs to be verified/enabled in the Firebase Console, and approved staff accounts must be provisioned.
 - No production HTTPS API or continuously available PostgreSQL host has been provisioned.
 - No production secrets, signing/release pipeline, backup destination, or tested restore process is configured.
 - Real student data must not be entered until the school approves access policies, privacy handling, hosting, backups, and operational responsibilities.
