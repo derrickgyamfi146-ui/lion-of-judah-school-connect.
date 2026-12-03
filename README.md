@@ -37,3 +37,5 @@ The Android app is being developed with Flutter. The repository now contains:
 - An Android attendance sync coordinator that maps local outbox items to the API and preserves pending work on network or response failures.
 
 Still outstanding: choosing and configuring a real identity provider, provisioning accounts, deploying an approved database/API host, connecting the coordinator to a real token provider and connectivity trigger, wiring attendance into the main app navigation, and completing security, backup/restore and real-device upgrade tests. No live server is deployed, and no real student data should be entered.
+
+School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records.
