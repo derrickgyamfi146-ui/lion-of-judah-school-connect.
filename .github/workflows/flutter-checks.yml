@@ -278,3 +278,37 @@ jobs:
 
       - name: Build production API container
         run: docker build --pull --tag lion-of-judah-school-connect-api:ci .
+
+      - name: Smoke-test the API container as an unprivileged user
+        run: |
+          set -euo pipefail
+          container_name=school-connect-api-ci
+          cleanup() {
+            docker logs "$container_name" || true
+            docker rm --force "$container_name" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run --detach --name "$container_name" \
+            --publish 127.0.0.1:18080:8080 \
+            --env DATABASE_URL=postgresql://invalid:invalid@127.0.0.1:5432/not_configured \
+            --env AUTH_JWKS_URL=https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com \
+            --env AUTH_ISSUER=https://securetoken.google.com/lion-of-judah-school-connect \
+            --env AUTH_AUDIENCE=lion-of-judah-school-connect \
+            lion-of-judah-school-connect-api:ci
+
+          test "$(docker exec "$container_name" id -u)" = "1000"
+
+          healthy=0
+          for attempt in $(seq 1 20); do
+            if curl --silent --show-error --fail http://127.0.0.1:18080/health; then
+              healthy=1
+              break
+            fi
+            sleep 1
+          done
+          test "$healthy" = "1"
+
+          ready_status=$(curl --silent --output /dev/null --write-out "%{http_code}" \
+            http://127.0.0.1:18080/ready)
+          test "$ready_status" = "503"
