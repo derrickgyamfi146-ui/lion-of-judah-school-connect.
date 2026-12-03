@@ -304,3 +304,12 @@ Even if the expanded rules suite passes, the following critical requirements rem
 7. **Operational capacity:** no quota forecast has been validated against the school's actual population and use. Spark quotas are finite and can interrupt service when exceeded.
 
 Therefore, passing security tests is only one engineering gate. Do not create the production Firestore database, add Firestore to the live Flutter app, publish a release, or load real school records until these blockers are closed. The draft PR remains a feasibility spike, not an app integration.
+
+
+## Expanded role-scope CI result — 31 scenarios (3 December 2026)
+
+GitHub Actions workflow run 22 (ID `47077464913`) completed successfully for commit `9f212afb05acaf5698a90b20888e28c2580fab89`. The Firestore emulator reported **31 passing (4s), 0 failing**, and the script exited with code 0.
+
+This run verifies the four new scenarios covering explicit teacher subject access, teacher access to students outside assigned classes, guardian invoice access limited to the verified child, and denial of school/student reads after an administrator is suspended. It also exercises the updated subject rule that no longer gives every teacher school-wide subject visibility.
+
+This is still a synthetic emulator suite, not a penetration test or independent security audit. The audit trail, real admin recovery, encrypted backup/restore, offline cache behaviour, complete query/field review, and production data design remain unresolved. The Firestore spike remains non-production and must not be connected to real school records.
