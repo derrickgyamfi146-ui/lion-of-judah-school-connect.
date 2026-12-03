@@ -26,6 +26,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/BACKEND_DATABASE_SECURITY.md` — school-scoped database model, RLS implementation and security tests.
 - `docs/SYNC_PROTOCOL.md` — offline operation, retry, conflict and sync rules.
 - `backend/README.md` — API endpoints, database migrations, runtime configuration and deployment prerequisites.
+- `backend/DEPLOYMENT.md` — container build and secure deployment requirements.
 - `mobile/pubspec.yaml` and `mobile/lib/main.dart` — Flutter Android application entry point.
 
 ## Important hosting limitation
