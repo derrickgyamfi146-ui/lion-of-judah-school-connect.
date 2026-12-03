@@ -244,12 +244,27 @@ jobs:
           ALTER TABLE public.user_accounts OWNER TO bootstrap_operator;
           ALTER TABLE public.school_memberships OWNER TO bootstrap_operator;
           ALTER TABLE public.audit_events OWNER TO bootstrap_operator;
+          ALTER TABLE public.staff_profiles OWNER TO bootstrap_operator;
           SQL
 
       - name: Test initial administrator bootstrap against PostgreSQL
         env:
           BOOTSTRAP_TEST_DATABASE_URL: postgresql://bootstrap_operator:test_bootstrap_password@localhost:5432/school_app_test
         run: npm test --prefix backend
+
+      - name: Verify guardian provisioning does not create a child link
+        env:
+          PGPASSWORD: test_only_password
+        run: |
+          link_count=$(psql -h localhost -U school_app -d school_app_test -Atc "
+            SELECT count(*)
+              FROM public.guardian_student_links gl
+              JOIN public.school_memberships sm
+                ON sm.school_id = gl.school_id AND sm.user_id = gl.guardian_user_id
+              JOIN public.user_accounts ua ON ua.id = sm.user_id
+             WHERE ua.identity_subject = 'ci-synthetic-guardian-uid'
+          ")
+          test "$link_count" = "0"
 
   backend-api-checks:
     runs-on: ubuntu-latest

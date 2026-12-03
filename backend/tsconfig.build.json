@@ -4,10 +4,14 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts"
+  ],
   "exclude": [
     "src/**/*.test.ts",
     "src/bootstrap-initial-admin-cli.ts",
-    "src/initial-admin-bootstrap.ts"
+    "src/initial-admin-bootstrap.ts",
+    "src/provision-school-member-cli.ts",
+    "src/school-member-provisioning.ts"
   ]
 }
