@@ -374,6 +374,28 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+
+  it('denies a signed-in outsider from self-provisioning or reading school data', async function () {
+    const db = testEnv.authenticatedContext('unapproved-user').firestore();
+    await assertFails(getDoc(doc(db, 'schools/demo-school')));
+    await assertFails(setDoc(schoolDoc(db, 'members/unapproved-user'), {
+      uid: 'unapproved-user', role: 'school_admin', status: 'active'
+    }));
+    await assertFails(setDoc(studentDoc(db, 'student-unapproved'), {
+      displayName: 'Unapproved Student', classId: 'class-1'
+    }));
+  });
+
+  it('allows an administrator to provision a non-admin staff membership', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertSucceeds(setDoc(schoolDoc(db, 'members/staff-1'), {
+      uid: 'staff-1', role: 'staff', status: 'active', displayName: 'Synthetic Staff'
+    }));
+    await assertFails(setDoc(schoolDoc(db, 'members/admin-new'), {
+      uid: 'admin-new', role: 'school_admin', status: 'active'
+    }));
+  });
+
   it('denies reads after membership is suspended', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'members/guardian-1'), {
