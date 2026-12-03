@@ -190,9 +190,19 @@ class CrashSafeFilePromotion {
     // Recovery state after the first rename, or normal continuation.
     if (!liveExists && stagedExists && backupExists) {
       if (!await _verifyEncryptedFile(stagedPath)) {
+        // The key may have become unavailable after the original was moved.
+        // Persist rollback intent, restore the original live filename, and
+        // keep the rejected candidate staged for investigation.
+        await _writeJournal(
+          _phaseRollbackPending,
+          livePath,
+          stagedPath,
+          backupPath,
+        );
+        await _checkpoint(PromotionCheckpoint.rollbackJournalCommitted);
+        await _advanceRollback(livePath, stagedPath, backupPath);
         throw StateError(
-          'The staged database key is missing or the encrypted file is invalid; '
-          'the plaintext backup was preserved.',
+          'The staged database could not be verified; the original was restored.',
         );
       }
       await staged.rename(livePath);
