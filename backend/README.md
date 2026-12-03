@@ -49,7 +49,8 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 
 - No production hosting, database, backups or tested restore procedure.
 - A one-time, trusted operator CLI provisions the first school and school administrator; it rejects runtime API credentials and non-empty databases. PostgreSQL CI exercises a successful run, rollback safeguards and a rejected second run. It has not been run against production because no production database exists.
-- No complete staff/guardian invitation lifecycle, routine account provisioning or session-revocation workflow.
+- Additional teacher, guardian and staff mapping now has a separate trusted operator CLI. It requires a school approval reference, a pre-created Firebase UID, an active school and a schema-owner connection. It cannot create school admins, reactivate accounts, verify guardian-child links or assign teachers to classes. PostgreSQL CI exercises teacher and guardian provisioning and a safe retry. This is not a user-facing invitation portal.
+- No production monitoring, incident response, distributed rate limiting or independent security review.
 - No production monitoring, incident response, distributed rate limiting or independent security review.
 - Attendance sync still needs production connectivity integration and real-device offline-to-online tests.
 - Fee invoice/payment backend support exists, but Android fee screens, receipt PDF/print layout, reconciliation and reversal/refund workflow are not complete.
@@ -61,6 +62,31 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 ## First administrator provisioning
 
 See `docs/INITIAL_ADMIN_BOOTSTRAP.md`. The command is `npm run bootstrap:initial-admin`; it requires a separate database-owner/operator connection, a school-approved Firebase UID, explicit confirmation, an empty database and TLS. It is not an HTTP endpoint, must never use the mobile/API runtime database credentials, and must not be run against production until the school authorizes the administrator and hosting.
+
+
+## Additional teacher, guardian and staff provisioning
+
+The operator command is `npm run provision:school-member`. It is separate from the first-school bootstrap and must run from a trusted environment with a temporary database-owner connection. The Firebase account must already have been created and its exact UID copied from Firebase Authentication.
+
+Required environment variables:
+
+- `PROVISION_DATABASE_URL`: protected owner/operator PostgreSQL connection with verified TLS.
+- `PROVISION_SCHOOL_ID`: UUID of the active school.
+- `PROVISION_FIREBASE_UID`: exact UID of the pre-created Firebase identity.
+- `PROVISION_DISPLAY_NAME`: school-approved display name.
+- `PROVISION_ROLE`: only `teacher`, `guardian`, or `staff`; this command refuses `school_admin` and `student`.
+- `PROVISION_SCHOOL_APPROVAL_REFERENCE`: reference to the school's written/recorded authorization, verified by the operator outside the CLI.
+- `PROVISION_OPERATOR_REFERENCE`: accountable operator or work-ticket reference.
+- `PROVISION_STAFF_NUMBER`: required for teachers and staff; omit for guardians.
+- `PROVISION_CONFIRMATION=PROVISION_LION_OF_JUDAH_SCHOOL_MEMBER`: explicit confirmation.
+
+Then run `npm run provision:school-member`.
+
+The CLI records the approval and operator references in the audit event but **does not cryptographically validate an approval document or prove who typed the command**. The operator must verify the school authorization using the school's own process before running it. The operation refuses the runtime API database role, requires ownership of the school/account/membership/staff/audit tables, uses a transaction and per-school/UID advisory lock, and never changes a conflicting, disabled, suspended or revoked account. Matching active retries do not duplicate audit records.
+
+It creates no password or Firebase account and sends no invitation. A guardian membership does not create or verify a child link. A teacher membership does not assign a class or subject. Those require separate school-approved workflows. It does not provide routine account disablement, membership revocation or session revocation.
+
+The operator utility and its implementation are excluded from the production API bundle and Docker image. Do not put Firebase service-account credentials or database URLs into source code, the APK or chat.
 
 ## JWT validation and revocation
 
