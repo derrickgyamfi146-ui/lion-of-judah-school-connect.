@@ -56,7 +56,7 @@ jobs:
               if plugin not in source:
                   if marker not in source:
                       raise SystemExit(f"Gradle plugins block not found: {path}")
-                  path.write_text(source.replace(marker, marker + "\\n" + plugin, 1))
+                  path.write_text(source.replace(marker, marker + "\n" + plugin, 1))
           PY
 
       - name: Set Android minimum SDK
