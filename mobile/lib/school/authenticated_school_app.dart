@@ -8,6 +8,7 @@ import '../auth/sign_in_screen.dart';
 import '../data/authenticated_roster_refresher.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
 import '../data/fee_payment_sync_coordinator.dart';
+import '../data/encrypted_student_registration_draft_repository.dart';
 import '../data/school_cache_repository.dart';
 import '../data/local_data_lifecycle_repository.dart';
 import 'school_workspace_screen.dart';
@@ -27,6 +28,7 @@ class AuthenticatedSchoolApp extends StatefulWidget {
     this.feeInvoiceRefresher,
     this.feePaymentSyncCoordinator,
     this.guardianApi,
+    this.studentRegistrationDraftRepository,
   });
 
   final AuthSessionController session;
@@ -36,6 +38,7 @@ class AuthenticatedSchoolApp extends StatefulWidget {
   final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
   final FeePaymentSyncCoordinator? feePaymentSyncCoordinator;
   final SchoolApiClient? guardianApi;
+  final EncryptedStudentRegistrationDraftRepository? studentRegistrationDraftRepository;
 
   @override
   State<AuthenticatedSchoolApp> createState() => _AuthenticatedSchoolAppState();
@@ -176,6 +179,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
               feeInvoiceRefresher: widget.feeInvoiceRefresher,
               feePaymentSyncCoordinator: widget.feePaymentSyncCoordinator,
               guardianApi: widget.guardianApi,
+              studentRegistrationDraftRepository: widget.studentRegistrationDraftRepository,
               onSignOut: _signOut,
             )
           : SignInScreen(
