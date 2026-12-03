@@ -56,6 +56,23 @@ void main() {
     });
 
     testWidgets(
+      'rejects the production database path in the test-only constructor',
+      (tester) async {
+        final productionPath = p.join(
+          await plain.getDatabasesPath(),
+          'lion_school_connect.db',
+        );
+        final unsafeTestDatabase =
+            LocalDatabase.forTestingAtPath(productionPath);
+        await expectLater(
+          unsafeTestDatabase.database,
+          throwsA(isA<StateError>()),
+        );
+        await unsafeTestDatabase.close();
+      },
+    );
+
+    testWidgets(
       'preserves every current v16 table, index, row and pending operation',
       (tester) async {
         expect(LocalDatabase.schemaVersion, 16);
