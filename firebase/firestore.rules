@@ -132,6 +132,8 @@ service cloud.firestore {
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['studentId', 'classId', 'subjectId', 'date', 'status', 'operationId', 'createdBy'])
           && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.operationId is string
+          && attendanceId == request.resource.data.operationId
           && request.resource.data.status in ['present', 'absent', 'late', 'excused']
           && studentBelongsToClass(schoolId, request.resource.data.studentId, request.resource.data.classId)
           && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
