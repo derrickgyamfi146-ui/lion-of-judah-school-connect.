@@ -1,6 +1,6 @@
 # Firebase email/password authentication setup
 
-Status: a Firebase Flutter adapter has been added behind the existing provider-neutral authentication boundary. It is not active in the app yet. No Firebase project, Android app registration, school API endpoint, account, or production secret is configured in this repository.
+Status: the Firebase Android project configuration is present and the Firebase email/password adapter is wired into `main.dart`. Firebase initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied at build time. The normal build without that setting intentionally opens the paper-first setup screen. The shared school API is not deployed, and no school staff accounts or production backend secrets have been configured.
 
 ## Selected authentication method
 
@@ -26,17 +26,17 @@ Firebase's no-cost plan and quotas can change. Check the current Firebase pricin
 - Sign-out clears the Firebase session; the existing secure repository clears the app's stored token.
 - Firebase identity is not a school role. The server resolves the verified Firebase `sub` to an existing `user_accounts.identity_subject` and checks active membership and row-level permissions.
 
-The adapter is deliberately not wired into `main.dart` until a real Firebase project and approved HTTPS school API endpoint exist.
+The adapter is wired into `main.dart`, but it is reached only after a valid HTTPS `SCHOOL_API_BASE_URL` is supplied. Without that setting, the app stays on the clearly labelled office setup screen.
 
 ## Firebase Console steps
 
-1. Open the Firebase Console and create a project for Lion of Judah School Connect.
+1. Open the existing Firebase project `lion-of-judah-school-connect` in the Firebase Console and verify its settings.
 2. Keep the project on the Spark no-cost plan. Do not add billing.
-3. Register the Android application using the exact Android application ID from the Flutter Android project.
+3. Verify that the registered Android application ID is `gh.lionofjudah.lion_of_judah_school_connect`.
 4. Enable only **Email/Password** under Authentication → Sign-in method.
 5. Do not enable Phone, SMS, or public self-service sign-up.
 6. Create accounts only for people approved by the school. Record each Firebase UID for secure server-side provisioning.
-7. Use FlutterFire's documented Android configuration process to generate the app configuration. Keep project configuration public client identifiers out of private server-secret stores only where the official Firebase guidance classifies them as client config; never include service-account credentials.
+7. The Android client configuration is already stored at `mobile/firebase/google-services.json`; do not replace it unless the Firebase Android app registration changes. Never include service-account credentials.
 8. Do not activate real school data until the API host, account mapping, backups, and authorization tests are approved.
 
 The Android Firebase client configuration is stored at `mobile/firebase/google-services.json`. The CI Android build copies it to the generated `mobile/android/app/google-services.json` location and applies the Google Services Gradle plugin. The configured package name must remain exactly `gh.lionofjudah.lion_of_judah_school_connect`; do not change it without registering a matching Android app in Firebase.
@@ -55,9 +55,8 @@ The backend must provision the verified Firebase UID as `user_accounts.identity_
 
 ## Remaining work before real sign-in
 
-- Confirm the Android application ID and create the Firebase Android app.
-- Add generated Firebase client configuration and initialize Firebase before constructing the adapter.
-- Configure a real HTTPS API base URL and deploy the API/database with server-side secrets.
+- Verify the existing Firebase project, Android app registration, and Email/Password sign-in method in the Firebase Console.
+- Deploy the API/database and configure a real HTTPS `SCHOOL_API_BASE_URL` plus server-side secrets.
 - Add an approved administrator-only account invitation/provisioning workflow.
 - Verify the Firebase ID token against the Firebase issuer, audience and JWKS in a deployed API, and review the one-hour maximum token age against the school's session-revocation requirements.
 - Test expired/disabled accounts, token refresh, network failure, role restrictions, cross-school isolation, logout and device-loss procedures.
