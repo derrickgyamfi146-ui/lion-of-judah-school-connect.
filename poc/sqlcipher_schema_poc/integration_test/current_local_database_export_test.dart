@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
@@ -216,6 +218,8 @@ void main() {
         expect(sourceTables.toSet(), expectedTables.toSet());
         final sourceCounts = await _rowCounts(source, expectedTables);
         final sourceIndexes = await _indexNames(source);
+        final sourceSchemaObjects = await _schemaObjects(source);
+        final sourceRows = await _tableRows(source, expectedTables);
         final userVersion = (await source.rawQuery('PRAGMA user_version'))
             .single.values.single as int;
         await source.rawQuery('PRAGMA wal_checkpoint(FULL)');
@@ -246,6 +250,8 @@ void main() {
           expect(await _tableNames(encrypted), sourceTables);
           expect(await _rowCounts(encrypted, expectedTables), sourceCounts);
           expect(await _indexNames(encrypted), sourceIndexes);
+          expect(await _schemaObjects(encrypted), equals(sourceSchemaObjects));
+          expect(await _tableRows(encrypted, expectedTables), equals(sourceRows));
           expect(
             (await encrypted.rawQuery('PRAGMA user_version')).single.values.single,
             userVersion,
@@ -282,6 +288,11 @@ void main() {
           try {
             expect(await _tableNames(original), sourceTables);
             expect(await _rowCounts(original, expectedTables), sourceCounts);
+            expect(await _tableRows(original, expectedTables), equals(sourceRows));
+            expect(
+              await _schemaObjects(original),
+              equals(sourceSchemaObjects),
+            );
           } finally {
             await original.close();
           }
@@ -355,6 +366,58 @@ Future<List<String>> _indexNames(plain.Database db) async {
     ORDER BY name
   ''');
   return rows.map((row) => row['name']! as String).toList(growable: false);
+}
+
+Future<List<Map<String, Object?>>> _schemaObjects(plain.Database db) async {
+  final rows = await db.rawQuery('''
+    SELECT type, name, tbl_name, sql
+    FROM sqlite_master
+    WHERE name NOT LIKE 'sqlite_%'
+      AND sql IS NOT NULL
+      AND type IN ('table', 'index', 'trigger', 'view')
+    ORDER BY type, name
+  ''');
+  return rows
+      .map(
+        (row) => <String, Object?>{
+          'type': row['type'],
+          'name': row['name'],
+          'tbl_name': row['tbl_name'],
+          'sql': row['sql'],
+        },
+      )
+      .toList(growable: false);
+}
+
+Future<Map<String, List<Map<String, Object?>>>> _tableRows(
+  plain.Database db,
+  List<String> tables,
+) async {
+  final contents = <String, List<Map<String, Object?>>>{};
+  for (final table in tables) {
+    final rows = await db.query(table);
+    final normalized = rows.map((row) {
+      final columns = row.keys.toList()..sort();
+      return <String, Object?>{
+        for (final column in columns)
+          column: _normalizeSqlValue(row[column]),
+      };
+    }).toList();
+    normalized.sort(
+      (left, right) => jsonEncode(left).compareTo(jsonEncode(right)),
+    );
+    contents[table] = normalized;
+  }
+  return contents;
+}
+
+Object? _normalizeSqlValue(Object? value) {
+  // sqflite exposes SQLite BLOB values as integer byte lists. Convert them to
+  // ordinary lists so JSON ordering and deep equality are deterministic.
+  if (value is List<int>) {
+    return value.toList(growable: false);
+  }
+  return value;
 }
 
 String _sqlString(String value) => "'${value.replaceAll("'", "''")}'";
