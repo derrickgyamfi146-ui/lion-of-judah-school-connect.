@@ -73,6 +73,10 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
       );
       return;
     }
+    if (![SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role)) {
+      _classesFuture = Future.value(const <SchoolClassRecord>[]);
+      return;
+    }
     _classesFuture = widget.cache.classesForSchool(
       schoolId: membership.schoolId,
     );
@@ -161,7 +165,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
       );
     }
 
-    if (membership.role.name == 'parentGuardian') {
+    if (membership.role == SchoolRole.parentGuardian) {
       final api = widget.guardianApi;
       if (api == null) {
         return Scaffold(
@@ -178,6 +182,27 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
         schoolId: membership.schoolId,
         userId: widget.session.account!.user.id,
         api: api,
+      );
+    }
+
+    if ([SchoolRole.platformOwner, SchoolRole.staff, SchoolRole.student].contains(membership.role)) {
+      final message = switch (membership.role) {
+        SchoolRole.platformOwner =>
+          'Platform accounts do not receive routine access to school student records.',
+        SchoolRole.staff =>
+          'This staff account has dashboard-only access. Ask the school administrator if you need additional duties.',
+        SchoolRole.student =>
+          'Student access has not been enabled for this school yet. Contact the school office.',
+        _ => 'This account does not have access to this workspace.',
+      };
+      return Scaffold(
+        appBar: AppBar(title: Text(membership.schoolName)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+        ),
       );
     }
 
@@ -237,7 +262,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                   ),
                 ),
               if (widget.guardianApi != null &&
-                  [SchoolRole.schoolAdmin, SchoolRole.teacher, SchoolRole.staff].contains(membership.role))
+                  [SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
                 Card(
                   child: ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.campaign_outlined)),
@@ -250,7 +275,8 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           schoolId: membership.schoolId,
                           userId: widget.session.account!.user.id,
                           api: widget.guardianApi!,
-                          canPublish: true,
+                          canPublishAnnouncements: [SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role),
+                          canPublishHomework: [SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role),
                           isSchoolAdmin: membership.role == SchoolRole.schoolAdmin,
                         ),
                       ),
