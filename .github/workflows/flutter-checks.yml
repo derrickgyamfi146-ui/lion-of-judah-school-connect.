@@ -316,3 +316,9 @@ jobs:
 
       - name: Run API tests
         run: npm test
+
+      - name: Build production TypeScript output
+        run: npm run build
+
+      - name: Build production API container
+        run: docker build --tag lion-school-connect-api:ci .
