@@ -15,7 +15,7 @@ The Node.js 22 + TypeScript service is in `src/`.
 - School-scoped attendance history and offline attendance submission with idempotency receipts.
 - GHS fee invoice listing/creation and manual payment recording with balance guards and idempotent receipts.
 - Guardian child-link requests, administrator verification and parent-to-school contact requests/replies.
-- Foundational results, staff-directory and teaching-assignment endpoints; these do not constitute complete school administration modules.
+- Foundational results and teaching-assignment endpoints; the administrator-only staff directory shows teacher and non-teaching staff profiles with employment, membership and sign-in status, but does not constitute a complete HR module.
 - Administrator-only minimal school-member directory and membership suspension/revocation with an audit event and last-active-administrator protection; reactivation and full invitation/session lifecycle are not provided.
 
 Authentication validates bearer JWTs against a configured JWKS endpoint, issuer and audience. The API takes the identity subject from the validated token, resolves it to an internal account, and establishes a transaction-scoped PostgreSQL role and user context. It never accepts a user ID from the request as identity.
