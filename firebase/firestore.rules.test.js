@@ -37,8 +37,8 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
       await setDoc(schoolDoc(db, 'guardianLinks/student-2_guardian-2'), {
         studentId: 'student-2', guardianUid: 'guardian-2', status: 'verified'
       });
-      await setDoc(studentDoc(db, 'student-1'), { displayName: 'Synthetic Student One', classId: 'class-1', subjectId: 'subject-1' });
-      await setDoc(studentDoc(db, 'student-2'), { displayName: 'Synthetic Student Two', classId: 'class-2', subjectId: 'subject-2' });
+      await setDoc(studentDoc(db, 'student-1'), { displayName: 'Synthetic Student One', classId: 'class-1', studentStatus: 'active' });
+      await setDoc(studentDoc(db, 'student-2'), { displayName: 'Synthetic Student Two', classId: 'class-2', studentStatus: 'active' });
       await setDoc(attendanceDoc(db, 'att-1'), {
         studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
         date: '2026-12-01', status: 'present', operationId: 'op-1', createdBy: 'teacher-1'
@@ -57,7 +57,30 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
   it('allows an active admin to read the school and create a student', async function () {
     const db = testEnv.authenticatedContext('admin-1').firestore();
     await assertSucceeds(getDoc(doc(db, 'schools/demo-school')));
-    await assertSucceeds(setDoc(studentDoc(db, 'student-3'), { displayName: 'Synthetic Student Three' }));
+    await assertSucceeds(setDoc(studentDoc(db, 'student-3'), { displayName: 'Synthetic Student Three', classId: 'class-1', studentStatus: 'active' }));
+  });
+
+  it('rejects private identity and contact fields in the shared student directory', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(setDoc(studentDoc(db, 'student-private-leak'), {
+      displayName: 'Synthetic Student', classId: 'class-1', studentStatus: 'active',
+      guardianPhone: '+233000000000'
+    }));
+  });
+
+  it('allows only administrators to read private student details', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'schools/demo-school/studentPrivate/student-1'), {
+        legalName: 'Synthetic Legal Name', guardianPhone: '+233000000000'
+      });
+    });
+    const guardianDb = testEnv.authenticatedContext('guardian-1').firestore();
+    const teacherDb = testEnv.authenticatedContext('teacher-1').firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1').firestore();
+    const privateDoc = (db) => doc(db, 'schools/demo-school/studentPrivate/student-1');
+    await assertFails(getDoc(privateDoc(guardianDb)));
+    await assertFails(getDoc(privateDoc(teacherDb)));
+    await assertSucceeds(getDoc(privateDoc(adminDb)));
   });
 
   it('denies a guardian access to another guardian child', async function () {
