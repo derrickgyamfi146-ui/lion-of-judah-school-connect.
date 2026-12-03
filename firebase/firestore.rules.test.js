@@ -417,8 +417,12 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
 
   it('keeps staff data access denied until a separate staff permission matrix is approved', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
-      await setDoc(schoolDoc(context.firestore(), 'members/staff-1'), {
+      const db = context.firestore();
+      await setDoc(schoolDoc(db, 'members/staff-1'), {
         uid: 'staff-1', role: 'staff', status: 'active'
+      });
+      await setDoc(doc(db, 'schools/demo-school/invoices/invoice-1'), {
+        studentId: 'student-1', balancePesewas: 12000
       });
     });
     const db = testEnv.authenticatedContext('staff-1').firestore();
