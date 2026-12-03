@@ -30,7 +30,16 @@ ALTER TABLE public.fee_payment_reversals ENABLE ROW LEVEL SECURITY;
 CREATE POLICY fee_payment_reversals_read_admin
   ON public.fee_payment_reversals
   FOR SELECT TO school_app_api
-  USING (public.has_school_role(school_id, ARRAY['school_admin']));
+  USING (
+    public.has_school_role(school_id, ARRAY['school_admin'])
+    OR EXISTS (
+      SELECT 1
+        FROM public.fee_payments fp
+       WHERE fp.school_id = fee_payment_reversals.school_id
+         AND fp.id = fee_payment_reversals.payment_id
+         AND public.is_verified_guardian(fp.school_id, fp.student_id)
+    )
+  );
 
 CREATE POLICY fee_payment_reversals_insert_admin
   ON public.fee_payment_reversals
