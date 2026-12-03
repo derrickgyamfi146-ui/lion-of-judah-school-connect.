@@ -18,6 +18,9 @@ INSERT INTO school_memberships(school_id,user_id,role) VALUES
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000013','teacher'),
  ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000021','school_admin'),
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000014','school_admin');
+INSERT INTO staff_profiles (school_id, user_id, staff_number, employment_status)
+VALUES ('10000000-0000-4000-8000-000000000001',
+        '10000000-0000-4000-8000-000000000013', 'RLS-T-001', 'active');
 INSERT INTO academic_years(id,school_id,name,start_date,end_date) VALUES
  ('10000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000001','RLS Year A','2026-09-01','2027-07-31'),
  ('20000000-0000-4000-8000-000000000032','20000000-0000-4000-8000-000000000002','RLS Year B','2026-09-01','2027-07-31');
@@ -111,6 +114,16 @@ BEGIN
       AND account_active = false
   ) THEN
     RAISE EXCEPTION 'School administrator directory must identify disabled account state';
+  END IF;
+  IF (SELECT count(*) FROM public.list_school_staff('10000000-0000-4000-8000-000000000001')) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM public.list_school_staff('10000000-0000-4000-8000-000000000001')
+       WHERE user_id = '10000000-0000-4000-8000-000000000013'
+         AND role = 'teacher' AND staff_number = 'RLS-T-001'
+         AND employment_status = 'active' AND membership_status = 'active'
+         AND account_active = true
+     ) THEN
+    RAISE EXCEPTION 'School administrator staff directory must return only its teacher profile and status fields';
   END IF;
 END $admin_count$;
 INSERT INTO public.fee_invoices(
@@ -451,6 +464,9 @@ END $guardian_scope$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000013',true);
 DO $teacher_scope$
 BEGIN
+  IF (SELECT count(*) FROM public.list_school_staff('10000000-0000-4000-8000-000000000001')) <> 0 THEN
+    RAISE EXCEPTION 'Teachers must not read the administrator staff directory';
+  END IF;
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'Teacher must see only students in assigned classes';
   END IF;
@@ -535,6 +551,9 @@ END $teacher_scope$;
 SELECT set_config('app.user_id','20000000-0000-4000-8000-000000000021',true);
 DO $$
 BEGIN
+  IF (SELECT count(*) FROM public.list_school_staff('10000000-0000-4000-8000-000000000001')) <> 0 THEN
+    RAISE EXCEPTION 'School B admin must not read School A staff directory';
+  END IF;
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'School B admin can see another school student';
   END IF;
