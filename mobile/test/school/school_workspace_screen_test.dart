@@ -34,15 +34,24 @@ void main() {
     ));
     await session.signIn(identifier: 'staff@example.com', password: 'test');
     final cache = _EmptySchoolCacheRepository();
+    var signedOut = false;
 
     await tester.pumpWidget(MaterialApp(
-      home: SchoolWorkspaceScreen(session: session, cache: cache),
+      home: SchoolWorkspaceScreen(
+        session: session,
+        cache: cache,
+        onSignOut: () async => signedOut = true,
+      ),
     ));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('dashboard-only access'), findsOneWidget);
     expect(find.text('School fees'), findsNothing);
     expect(find.text('No classes loaded yet'), findsNothing);
+    expect(find.byTooltip('Sign out'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pump();
+    expect(signedOut, isTrue);
   });
 }
 
