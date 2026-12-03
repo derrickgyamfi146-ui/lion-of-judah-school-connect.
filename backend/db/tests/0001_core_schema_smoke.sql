@@ -8,6 +8,7 @@ DECLARE
   year_a uuid := gen_random_uuid();
   year_b uuid := gen_random_uuid();
   class_a uuid := gen_random_uuid();
+  term_a uuid := gen_random_uuid();
   user_a uuid := gen_random_uuid();
   guardian_a uuid := gen_random_uuid();
   student_a uuid := gen_random_uuid();
@@ -22,6 +23,31 @@ BEGIN
   INSERT INTO academic_years(id,school_id,name,start_date,end_date)
     VALUES (year_a,school_a,'2026/27','2026-09-01','2027-07-31'),
            (year_b,school_b,'2026/27','2026-09-01','2027-07-31');
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'academic_years'
+       AND column_name = 'archived_at' AND data_type = 'timestamp with time zone'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'terms'
+       AND column_name = 'archived_at' AND data_type = 'timestamp with time zone'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'terms'
+       AND column_name = 'is_active' AND data_type = 'boolean'
+       AND column_default = 'true' AND is_nullable = 'NO'
+  ) THEN
+    RAISE EXCEPTION 'Academic record archival migration 0014 was not fully applied';
+  END IF;
+
+  INSERT INTO terms(id,school_id,academic_year_id,name,start_date,end_date)
+    VALUES (term_a,school_a,year_a,'Term 1','2026-09-01','2026-12-31');
+  IF (SELECT is_active FROM terms WHERE id = term_a) IS DISTINCT FROM true
+     OR (SELECT archived_at FROM terms WHERE id = term_a) IS NOT NULL
+     OR (SELECT archived_at FROM academic_years WHERE id = year_a) IS NOT NULL THEN
+    RAISE EXCEPTION 'New academic records must start active and unarchived';
+  END IF;
+
   INSERT INTO school_classes(id,school_id,academic_year_id,name)
     VALUES (class_a,school_a,year_a,'JHS 1');
   INSERT INTO students(id,school_id,admission_number,display_name,class_id)
