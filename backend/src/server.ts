@@ -137,6 +137,19 @@ async function route(
       if (role !== "school_admin") {
         throw new ApiError(403, "FEE_INVOICE_CREATE_DENIED", "Only school administrators can issue fee invoices.");
       }
+      const activePeriod = await db.query(
+        `SELECT 1 AS academic_period_is_active
+           FROM public.terms t
+           JOIN public.academic_years ay
+             ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+          WHERE t.school_id = $1 AND t.id = $2 AND t.academic_year_id = $3
+            AND t.archived_at IS NULL AND ay.archived_at IS NULL
+          LIMIT 1`,
+        [schoolId, input.termId, input.academicYearId],
+      );
+      if (!activePeriod.rows[0]) {
+        throw new ApiError(409, "ACADEMIC_PERIOD_ARCHIVED", "Fee invoices can only be issued for a term in an active academic year.");
+      }
       try {
         return await createFeeInvoice(db, schoolId, userId, input);
       } catch (error) {
@@ -572,6 +585,26 @@ async function route(
       const role = await assertSchoolMembership(db, userId, schoolId);
       if (role !== "school_admin" && role !== "teacher") {
         throw new ApiError(403, "RESULT_CREATE_DENIED", "Only school administrators and assigned teachers can enter results.");
+      }
+      const activePeriod = await db.query(
+        `SELECT 1 AS academic_period_is_active
+           FROM public.terms t
+           JOIN public.academic_years ay
+             ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+           JOIN public.school_classes sc
+             ON sc.school_id = t.school_id AND sc.id = $3
+            AND sc.academic_year_id = t.academic_year_id AND sc.is_active = true
+           JOIN public.subjects sub
+             ON sub.school_id = t.school_id AND sub.id = $4 AND sub.is_active = true
+           JOIN public.students st
+             ON st.school_id = t.school_id AND st.id = $2 AND st.class_id = sc.id
+          WHERE t.school_id = $1 AND t.id = $5
+            AND t.archived_at IS NULL AND ay.archived_at IS NULL
+          LIMIT 1`,
+        [schoolId, studentId, classId, subjectId, termId],
+      );
+      if (!activePeriod.rows[0]) {
+        throw new ApiError(409, "ACADEMIC_RECORD_INACTIVE", "Results can only be entered for an active term, academic year, class, subject and student-class relationship.");
       }
       try {
         const inserted = await db.query(
@@ -1074,6 +1107,13 @@ async function route(
         }
       }
       if (archived && recordType === "classes") {
+        const activeStudents = await db.query(
+          "SELECT 1 FROM public.students WHERE school_id = $1 AND class_id = $2 AND student_status = 'active' LIMIT 1",
+          [schoolId, recordId],
+        );
+        if (activeStudents.rows.length > 0) {
+          throw new ApiError(409, "CLASS_HAS_ACTIVE_STUDENTS", "Move active students to another class before archiving this class.");
+        }
         const assignments = await db.query(
           "SELECT 1 FROM public.teaching_assignments WHERE school_id = $1 AND class_id = $2 AND assignment_status = 'active' LIMIT 1",
           [schoolId, recordId],
