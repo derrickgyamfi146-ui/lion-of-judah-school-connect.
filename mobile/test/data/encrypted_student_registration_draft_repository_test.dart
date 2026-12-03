@@ -97,9 +97,9 @@ void main() {
       admissionNumber: 'LOJ-004', displayName: 'Esi Example',
     );
     secureStorage.values.clear();
-    final locked = await repository.pendingDrafts(
-      schoolId: 'school-1', actorUserId: 'staff-1',
+    await expectLater(
+      repository.pendingDrafts(schoolId: 'school-1', actorUserId: 'staff-1'),
+      throwsA(anything),
     );
-    expect(locked, isEmpty);
   });
 }
