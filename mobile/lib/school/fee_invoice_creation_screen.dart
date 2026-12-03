@@ -140,11 +140,14 @@ class _FeeInvoiceCreationScreenState extends State<FeeInvoiceCreationScreen> {
     }
   }
 
-  Future<void> _loadMoreStudents(StateSetter? updateDialog) async {
+  Future<void> _loadMoreStudents(
+    BuildContext dialogContext,
+    StateSetter updateDialog,
+  ) async {
     final cursor = _nextStudentCursor;
     if (cursor == null || _loadingMoreStudents) return;
     setState(() => _loadingMoreStudents = true);
-    updateDialog?.call(() {});
+    if (dialogContext.mounted) updateDialog(() {});
     try {
       final page = await widget.api.fetchStudentsPage(
         schoolId: widget.schoolId,
@@ -166,7 +169,7 @@ class _FeeInvoiceCreationScreenState extends State<FeeInvoiceCreationScreen> {
       }
     } finally {
       if (mounted) setState(() => _loadingMoreStudents = false);
-      updateDialog?.call(() {});
+      if (dialogContext.mounted) updateDialog(() {});
     }
   }
 
@@ -218,7 +221,7 @@ class _FeeInvoiceCreationScreenState extends State<FeeInvoiceCreationScreen> {
                     TextButton.icon(
                       onPressed: _loadingMoreStudents
                           ? null
-                          : () => _loadMoreStudents(setDialogState),
+                          : () => _loadMoreStudents(dialogContext, setDialogState),
                       icon: _loadingMoreStudents
                           ? const SizedBox(
                               width: 16,
