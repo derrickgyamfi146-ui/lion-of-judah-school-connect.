@@ -1274,13 +1274,17 @@ async function route(
       if (role !== "school_admin" && role !== "teacher") {
         throw new ApiError(403, "SUBJECT_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the subject list.");
       }
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_SUBJECT_LIST_DENIED", "Only school administrators can view archived subjects.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, code, is_active AS "isActive"
            FROM public.subjects
-          WHERE school_id = $1 AND ($2 = 'school_admin' OR is_active = true)
+          WHERE school_id = $1 AND (is_active = true OR ($2 = 'school_admin' AND $3::boolean))
           ORDER BY name, code, id`,
-        [schoolId, role],
+        [schoolId, role, includeArchived],
       );
       return { items: result.rows };
     });
@@ -1296,13 +1300,17 @@ async function route(
       if (role !== "school_admin" && role !== "teacher") {
         throw new ApiError(403, "CLASS_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the class roster.");
       }
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_CLASS_LIST_DENIED", "Only school administrators can view archived classes.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, stream_name AS "streamName", is_active AS "isActive"
            FROM public.school_classes
-          WHERE school_id = $1 AND ($2 = 'school_admin' OR is_active = true)
+          WHERE school_id = $1 AND (is_active = true OR ($2 = 'school_admin' AND $3::boolean))
           ORDER BY name, stream_name, id`,
-        [schoolId, role],
+        [schoolId, role, includeArchived],
       );
       return { items: result.rows };
     });
