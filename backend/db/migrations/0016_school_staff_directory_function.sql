@@ -20,10 +20,10 @@ SET search_path = pg_catalog
 AS $$
   SELECT sm.user_id,
          ua.display_name,
-         sm.role,
+         sm.role::text,
          sp.staff_number,
          sp.employment_status,
-         sm.status,
+         sm.status::text,
          ua.account_active
     FROM public.school_memberships sm
     JOIN public.user_accounts ua
