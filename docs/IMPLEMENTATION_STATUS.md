@@ -20,7 +20,7 @@ This document distinguishes implemented code from a deployable school system. A 
 - Class-specific subject options are filtered by active teaching assignments.
 - School administrators can create academic years, terms within a year, classes within a year, and subjects through school-scoped API endpoints.
 - Mobile administrator Academic Setup screen supports date-picker forms and authenticated creation for those academic structures.
-- Teacher assignment API and administrator screen support assigning active teachers to classes, subjects, and academic years.
+- Teacher assignment API and administrator screen support assigning active teachers to classes, subjects, and academic years. Administrators can archive or reactivate an assignment without deleting it; historical attendance and results remain intact.
 - Local sign-out lifecycle checks pending/failed/conflicted work, asks for confirmation when work remains, clears downloaded school snapshots, and preserves queued drafts/outbox records.
 - Encrypted offline student-registration drafts, actor/school isolation, draft review details, and search by student name or admission number.
 - Authenticated workspace keeps permitted administrator tools visible even when no class roster is cached; general staff, platform-owner, and not-yet-enabled student roles do not receive the teacher/administrator workspace.
