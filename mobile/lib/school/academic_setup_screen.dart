@@ -68,7 +68,7 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
       _loadError = null;
     });
     try {
-      final years = await widget.api.fetchAcademicYears(widget.schoolId);
+      final years = await widget.api.fetchAcademicYears(widget.schoolId, includeArchived: true);
       final selected = _selectedYearId != null &&
               years.any((year) => year['id'] == _selectedYearId)
           ? _selectedYearId
@@ -76,6 +76,7 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
       final terms = await widget.api.fetchSchoolTerms(
         widget.schoolId,
         academicYearId: selected,
+        includeArchived: true,
       );
       final subjects = await widget.api.fetchSchoolSubjects(widget.schoolId, includeArchived: true);
       final classes = await widget.api.fetchSchoolClasses(widget.schoolId, includeArchived: true);
@@ -229,6 +230,7 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
                 final terms = await widget.api.fetchSchoolTerms(
                   widget.schoolId,
                   academicYearId: value,
+                  includeArchived: true,
                 );
                 if (mounted) setState(() => _terms = terms);
               } catch (_) {
