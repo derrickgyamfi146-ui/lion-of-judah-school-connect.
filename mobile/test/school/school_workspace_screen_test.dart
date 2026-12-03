@@ -27,7 +27,7 @@ void main() {
     expect(find.text('School overview'), findsOneWidget);
     expect(find.text('Cached classes'), findsOneWidget);
     expect(find.text('Cached students'), findsOneWidget);
-    expect(find.text('0'), findsOneWidget);
+    expect(find.text('0'), findsNWidgets(2));
     expect(find.textContaining('You can still open the school tools'), findsNothing);
   });
 
