@@ -1108,7 +1108,7 @@ async function route(
       // Lock the profile row so a concurrent assignment cannot be added while
       // employment is being suspended or ended.
       const target = await db.query(
-        \`SELECT sp.id::text AS "staffProfileId",
+        `SELECT sp.id::text AS "staffProfileId",
                 sp.employment_status AS "employmentStatus",
                 sm.role::text AS role
            FROM public.staff_profiles sp
@@ -1116,7 +1116,7 @@ async function route(
              ON sm.school_id = sp.school_id AND sm.user_id = sp.user_id
           WHERE sp.school_id = $1 AND sp.user_id = $2
             AND sm.role IN ('teacher', 'staff')
-          FOR UPDATE OF sp\`,
+          FOR UPDATE OF sp`,
         [schoolId, staffUserId],
       );
       const staff = target.rows[0];
@@ -1137,10 +1137,10 @@ async function route(
 
       if (status !== "active" && staffRole === "teacher") {
         const activeAssignments = await db.query(
-          \`SELECT count(*)::int AS count
+          `SELECT count(*)::int AS count
              FROM public.teaching_assignments
             WHERE school_id = $1 AND staff_user_id = $2
-              AND assignment_status = 'active'\`,
+              AND assignment_status = 'active'`,
           [schoolId, staffUserId],
         );
         const activeCount = Number(activeAssignments.rows[0]?.count ?? 0);
@@ -1154,21 +1154,21 @@ async function route(
       }
 
       const updated = await db.query(
-        \`UPDATE public.staff_profiles
+        `UPDATE public.staff_profiles
             SET employment_status = $3
           WHERE school_id = $1 AND user_id = $2
           RETURNING id::text AS "staffProfileId",
-                    employment_status AS "employmentStatus"\`,
+                    employment_status AS "employmentStatus"`,
         [schoolId, staffUserId, status],
       );
       if (!updated.rows[0]) {
         throw new ApiError(404, "SCHOOL_STAFF_NOT_FOUND", "The staff profile was not found in this school.");
       }
       await db.query(
-        \`INSERT INTO public.audit_events
+        `INSERT INTO public.audit_events
            (school_id, actor_user_id, action, entity_type, entity_id, details)
          VALUES ($1, $2, 'staff_employment_status_changed',
-                 'staff_profile', $3, $4::jsonb)\`,
+                 'staff_profile', $3, $4::jsonb)`,
         [
           schoolId,
           userId,
