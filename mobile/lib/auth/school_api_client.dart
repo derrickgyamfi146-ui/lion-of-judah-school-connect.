@@ -1007,6 +1007,410 @@ class SchoolApiClient {
     }
   }
 
+
+  /// Fetches the authenticated administrator's school-wide manual payment ledger.
+  Future<Map<String, Object?>> fetchFeePayments(
+    String schoolId, {
+    String? cursor,
+    int limit = 50,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 100.');
+    }
+    if (cursor != null && cursor.trim().isEmpty) {
+      throw ArgumentError.value(cursor, 'cursor');
+    }
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/fees/payments',
+      query: {
+        'limit': limit.toString(),
+        if (cursor != null) 'cursor': cursor,
+      },
+    );
+    final rawItems = body['items'];
+    final nextCursor = body['nextCursor'];
+    if (rawItems is! List || (nextCursor != null && nextCursor is! String)) {
+      throw const SchoolApiException(
+        'invalid_fee_payments_response',
+        'The school payment list could not be understood.',
+      );
+    }
+    try {
+      final items = rawItems.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in [
+          'paymentId',
+          'invoiceId',
+          'invoiceNumber',
+          'studentId',
+          'studentName',
+          'amountPaidPesewas',
+          'paymentMethod',
+          'receiptNumber',
+          'serverCreatedAt',
+        ]) {
+          if (record[key] is! String) throw const FormatException();
+        }
+        if (record['isReversed'] is! bool) throw const FormatException();
+        for (final key in ['referenceNote', 'reversalId', 'amountReversedPesewas', 'reversalReason', 'reversedAt']) {
+          if (record[key] != null && record[key] is! String) {
+            throw const FormatException();
+          }
+        }
+        if (record['isReversed'] == true &&
+            (record['reversalId'] == null ||
+             record['amountReversedPesewas'] == null ||
+             record['reversalReason'] == null ||
+             record['reversedAt'] == null)) {
+          throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+      return {
+        'items': items,
+        'nextCursor': nextCursor as String?,
+      };
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_fee_payments_response',
+        'The school payment list contained an invalid record.',
+      );
+    }
+  }
+
+  /// Performs a full ledger reversal. It does not trigger a refund or money transfer.
+  Future<Map<String, Object?>> reverseFeePayment({
+    required String schoolId,
+    required String paymentId,
+    required String operationId,
+    required String reason,
+  }) async {
+    _requireSchoolId(schoolId);
+    final uuid = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+  Future<List<Map<String, Object?>>> fetchGuardianContactRequests(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson('/v1/schools/${Uri.encodeComponent(schoolId)}/contact-requests');
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException('invalid_contact_requests_response', 'The school contact request list could not be understood.');
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in ['requestId', 'subject', 'message', 'status', 'createdAt']) {
+          if (record[key] == null) throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException('invalid_contact_requests_response', 'The school contact request list contained an invalid record.');
+    }
+  }
+
+  Future<Map<String, Object?>> createGuardianContactRequest({
+    required String schoolId,
+    required String subject,
+    required String message,
+    String? studentId,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/contact-requests',
+      {
+        'subject': subject,
+        'message': message,
+        if (studentId != null) 'studentId': studentId,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> replyToGuardianContactRequest({
+    required String schoolId,
+    required String requestId,
+    required String staffReply,
+    String status = 'responded',
+  }) async {
+    _requireSchoolId(schoolId);
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(requestId)) {
+      throw const SchoolApiException(
+        'invalid_contact_request_id',
+        'The contact request ID is invalid.',
+      );
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/contact-requests/${Uri.encodeComponent(requestId)}',
+      {'staffReply': staffReply, 'status': status},
+    );
+  }
+
+  /// Returns announcements visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchAnnouncements(String schoolId) =>
+      _fetchCommunicationItems(
+
+        schoolId,
+        'announcements',
+        requiredKeys: const ['id', 'title', 'body', 'publishedAt'],
+      );
+
+  /// Returns homework visible under the signed-in member's RLS scope.
+  Future<List<Map<String, Object?>>> fetchHomework(String schoolId) =>
+      _fetchCommunicationItems(
+        schoolId,
+        'homework',
+        requiredKeys: const ['id', 'classId', 'title', 'instructions', 'publishedAt'],
+      );
+
+  Future<List<Map<String, Object?>>> _fetchCommunicationItems(
+    String schoolId,
+    String resource, {
+    required List<String> requiredKeys,
+  }) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/$resource',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in requiredKeys) {
+          if (record[key] == null) throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw SchoolApiException(
+        'invalid_${resource}_response',
+        'The school $resource list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> publishAnnouncement({
+    required String schoolId,
+    required String title,
+    required String body,
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/announcements',
+      {
+        'title': title,
+        'body': body,
+        if (classId != null) 'classId': classId,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> publishHomework({
+    required String schoolId,
+    required String classId,
+    required String title,
+    required String instructions,
+    String? dueDate,
+  }) async {
+    _requireSchoolId(schoolId);
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/homework',
+      {
+        'classId': classId,
+        'title': title,
+        'instructions': instructions,
+        if (dueDate != null) 'dueDate': dueDate,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> _postJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException(
+        'authentication_required',
+        'Sign in again to continue.',
+      );
+    }
+    final response = await _client.post(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'The school record could not be published.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException(
+        'invalid_api_response',
+        'The school server returned an invalid response.',
+      );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  Future<Map<String, Object?>> _patchJson(
+    String path,
+    Map<String, Object?> payload,
+  ) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException('authentication_required', 'Sign in again to continue.');
+    }
+    final response = await _client.patch(
+      baseUri.resolve(path),
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : 'school_api_error';
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'This draft could not be updated. It may have been published or your access may have changed.',
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is! Map) {
+      throw const SchoolApiException('invalid_api_response', 'The school server returned an invalid response.');
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  Future<Map<String, Object?>> _getJson(
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    final token = (await accessTokenProvider()).trim();
+    if (token.isEmpty) {
+      throw const SchoolApiException(
+        'authentication_required',
+        'Sign in again to continue.',
+      );
+    }
+    final uri = baseUri.resolve(path).replace(queryParameters: query);
+    final response = await _client.get(
+      uri,
+      headers: {
+        'authorization': 'Bearer $token',
+        'accept': 'application/json',
+      },
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      var code = 'school_api_error';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['code'] is String) {
+          code = decoded['code'] as String;
+        }
+      } catch (_) {}
+      throw SchoolApiException(
+        code,
+        response.statusCode == 401
+            ? 'Your session has expired. Sign in again.'
+            : 'The school records could not be loaded.',
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw const SchoolApiException(
+        'invalid_api_response',
+        'The school server returned an invalid response.',
+      );
+    }
+    return decoded.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  void _requireSchoolId(String schoolId) {
+    if (schoolId.trim().isEmpty) {
+      throw ArgumentError.value(schoolId, 'schoolId');
+    }
+  }
+
+  void close() => _client.close();
+}
+
+class SchoolStudentPage {
+  const SchoolStudentPage({
+    required this.students,
+    required this.nextCursor,
+  });
+
+  final List<CachedStudentRecord> students;
+  final String? nextCursor;
+
+  bool get hasMore => nextCursor != null;
+}
+,
+      caseSensitive: false,
+    );
+    if (!uuid.hasMatch(paymentId)) {
+      throw ArgumentError.value(paymentId, 'paymentId', 'Must be a valid UUID.');
+    }
+    if (!uuid.hasMatch(operationId)) {
+      throw ArgumentError.value(operationId, 'operationId', 'Must be a valid UUID.');
+    }
+    final normalizedReason = reason.trim();
+    if (normalizedReason.length < 3 || normalizedReason.length > 500) {
+      throw ArgumentError.value(reason, 'reason', 'Must be 3–500 characters.');
+    }
+    final body = await _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/fees/payments/${Uri.encodeComponent(paymentId)}/reversals',
+      {
+        'operationId': operationId,
+        'reason': normalizedReason,
+      },
+    );
+    if (!const {'accepted', 'already_applied'}.contains(body['status']) ||
+        body['reversalId'] is! String ||
+        body['paymentId'] != paymentId ||
+        body['invoiceId'] is! String ||
+        body['receiptNumber'] is! String ||
+        body['amountReversedPesewas'] is! int ||
+        body['reason'] != normalizedReason) {
+      throw const SchoolApiException(
+        'invalid_fee_payment_reversal_response',
+        'The server did not confirm the payment reversal.',
+      );
+    }
+    return body;
+  }
+
   /// Parent contact requests: guardians see their own; school admins see the inbox.
   Future<List<Map<String, Object?>>> fetchGuardianContactRequests(String schoolId) async {
     _requireSchoolId(schoolId);
