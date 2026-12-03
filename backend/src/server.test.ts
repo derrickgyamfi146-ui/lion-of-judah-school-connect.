@@ -1188,6 +1188,65 @@ test("only school administrators can create teaching assignments", async () => {
   assert.equal(inserted, true);
 });
 
+test("only school administrators can archive or reactivate teaching assignments", async () => {
+  let updateSql = "";
+  let updateValues: unknown[] = [];
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const assignmentId = "20000000-0000-4000-8000-000000000091";
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("UPDATE public.teaching_assignments")) {
+        updateSql = sql;
+        updateValues = values ?? [];
+        return { rows: [{ id: assignmentId, status: "inactive" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/teaching-assignments/${assignmentId}`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ status: "inactive" }),
+    },
+  );
+  assert.equal(response.status, 200);
+  assert.match(updateSql, /SET assignment_status = \$3/);
+  assert.match(updateSql, /WHERE school_id = \$1 AND id = \$2/);
+  assert.deepEqual(updateValues, [schoolId, assignmentId, "inactive"]);
+  assert.deepEqual(await response.json().then((body) => {
+    const { requestId: _requestId, ...result } = body as Record<string, unknown>;
+    return result;
+  }), { id: assignmentId, status: "inactive" });
+});
+
+test("non-administrators cannot change teaching assignment status", async () => {
+  let updateCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const assignmentId = "20000000-0000-4000-8000-000000000091";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("UPDATE public.teaching_assignments")) updateCalled = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/teaching-assignments/${assignmentId}`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ status: "inactive" }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(updateCalled, false);
+});
+
 test("guardians cannot create or list teaching assignments", async () => {
   let assignmentQuery = false;
   const schoolId = "10000000-0000-4000-8000-000000000001";
