@@ -29,7 +29,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Use the account details provided by your school.'),
+    expect(find.text('Sign in with the email address provided by your school.'),
         findsOneWidget);
     expect(repository.signInCalls, 0);
     expect(find.text('Lion of Judah School Connect'), findsOneWidget);
