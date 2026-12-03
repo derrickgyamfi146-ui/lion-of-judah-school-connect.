@@ -26,14 +26,14 @@ void main() {
       const operationId = 'operation-promotion-synthetic-1';
 
       final directory = await plain.getDatabasesPath();
-      final livePath = p.join(directory, 'lion_school_connect.db');
-      final stagedPath = p.join(directory, 'lion_school_connect.promotion.tmp');
+      final livePath = p.join(directory, 'lion_school_connect.recovery.poc.db');
+      final stagedPath = p.join(directory, 'lion_school_connect.recovery.poc.tmp');
       final backupPath = p.join(directory, 'lion_school_connect.plaintext.poc.bak');
       final storage = FlutterSecureStorage(
         aOptions: AndroidOptions(resetOnError: false),
       );
 
-      await LocalDatabase.instance.close();
+      final testDatabase = LocalDatabase.forTestingAtPath(livePath);
       await storage.delete(key: databaseKeyName);
       await storage.delete(key: journalKeyName);
       await plain.deleteDatabase(livePath);
@@ -43,7 +43,7 @@ void main() {
       }
 
       try {
-        final source = await LocalDatabase.instance.database;
+        final source = await testDatabase.database;
         await source.transaction((txn) async {
           await txn.insert('cached_students', {
             'id': studentId,
@@ -96,7 +96,7 @@ void main() {
         final checkpoint = await source.rawQuery('PRAGMA wal_checkpoint(FULL)');
         expect(checkpoint, isNotEmpty);
         expect((checkpoint.single['busy'] as num).toInt(), 0);
-        await LocalDatabase.instance.close();
+        await testDatabase.close();
 
         final exporter = await cipher.openDatabase(livePath);
         try {
@@ -260,7 +260,7 @@ void main() {
           throwsA(anything),
         );
       } finally {
-        await LocalDatabase.instance.close();
+        await testDatabase.close();
         await storage.delete(key: databaseKeyName);
         await storage.delete(key: journalKeyName);
         await plain.deleteDatabase(livePath);
