@@ -1,3 +1,7 @@
+// Flutter 3.50 still requires this SDK library; its replacement package is not
+// available to this app's declared dependencies.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/main.dart';
