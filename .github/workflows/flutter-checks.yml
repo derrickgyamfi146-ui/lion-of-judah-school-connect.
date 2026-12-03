@@ -6,12 +6,12 @@ on:
     paths:
       - "mobile/**"
       - "backend/**"
-      - ".github/workflows/flutter-checks.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "mobile/**"
       - "backend/**"
-      - ".github/workflows/flutter-checks.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -272,3 +272,7 @@ jobs:
 
       - name: Run API tests
         run: npm test
+
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          ruby -e 'require "yaml"; Dir.glob("../.github/workflows/*.yml").each { |file| YAML.parse_file(file); puts "Valid YAML: #{file}" }'
