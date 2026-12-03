@@ -18,7 +18,7 @@ void main() {
       ),
     ));
 
-    await tester.enterText(find.byType(TextFormField).at(0), 'teacher');
+    await tester.enterText(find.byType(TextFormField).at(0), 'teacher@lionofjudah.edu.gh');
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
@@ -65,7 +65,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pump();
 
-    expect(find.text('Enter your email or username.'), findsOneWidget);
+    expect(find.text('Enter your school email address.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
     expect(repository.signInCalls, 0);
   });
