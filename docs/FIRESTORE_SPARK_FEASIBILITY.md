@@ -336,3 +336,22 @@ A further test now checks that teacher subject list queries must include the exp
 
 
 Clarification: active staff members may read the top-level school document, which is intended for basic school metadata. The deny-by-default staff role applies to student, attendance, results, invoice, payment and other operational records until a specific staff permission matrix is approved.
+
+
+## Latest rules verification — 39 scenarios (3 December 2026)
+
+GitHub Actions pull-request workflow run 47078377235 completed successfully for commit `f55871c0bee3a1c19c51c5903c9550a3f5cf1e26`. The Firestore emulator reported **39 passing (5s), 0 failing**, and the test script exited with code 0.
+
+The final two scenarios verify that teachers must use an assignment-scoped subject query and that the `staff` role has no access to learner or finance records until a separate permission matrix is approved. Active members can read the basic school metadata document. The test also confirms the subject rule can evaluate the scoped list query in the emulator.
+
+This remains a prototype rules test only. It does not certify production security, a full data schema, or an operational school deployment.
+
+## Existing Android offline-cache review (3 December 2026)
+
+A separate read-only review of the current Flutter app found an existing sign-out lifecycle:
+- the app checks for pending/failed/conflicted work before sign-out;
+- it clears downloaded roster, class, invoice, communications, guardian and result-option snapshots in a database transaction;
+- it preserves queued drafts and outbox records so sign-out does not silently destroy unsent work;
+- the lifecycle repository has tests for account-owned pending-work counts, cache clearing, draft preservation and rollback if cleanup fails.
+
+However, the current local database is standard SQLite, not an app-level encrypted SQLCipher database. Some student-registration drafts are AES-GCM encrypted with a key in Android secure storage, but other offline caches and queued attendance/fee/result payloads are stored as ordinary SQLite values. Android's app sandbox is useful protection, but it is not a substitute for protecting sensitive school data at rest on shared or lost devices. A reviewed database-encryption/key-recovery design and physical Android shared-device tests remain production blockers. Do not load real school records into this app yet.
