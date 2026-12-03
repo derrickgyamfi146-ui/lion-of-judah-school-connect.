@@ -14,9 +14,11 @@ import 'guardian_link_management_screen.dart';
 import 'student_admissions_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
+import '../attendance/attendance_sync_tile.dart';
 import '../fees/fee_management_screen.dart';
 import '../data/fee_repository.dart';
 import '../data/attendance_repository.dart';
+import '../data/attendance_sync_coordinator.dart';
 import '../data/school_cache_repository.dart';
 import '../data/authenticated_roster_refresher.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
@@ -33,6 +35,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     required this.session,
     required this.cache,
     this.attendanceRepository,
+    this.attendanceSyncCoordinator,
     this.onSignOut,
     this.rosterRefresher,
     this.feeInvoiceRefresher,
@@ -44,6 +47,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
   final AuthSessionController session;
   final SchoolCacheRepository cache;
   final AttendanceRepository? attendanceRepository;
+  final AttendanceSyncCoordinator? attendanceSyncCoordinator;
   final Future<void> Function()? onSignOut;
   final AuthenticatedRosterRefresher? rosterRefresher;
   final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
@@ -154,6 +158,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
           students: roster,
           studentNames: names,
           repository: widget.attendanceRepository,
+          syncCoordinator: widget.attendanceSyncCoordinator,
         ),
       ),
     );
@@ -540,6 +545,7 @@ class _ClassAttendanceHub extends StatelessWidget {
     required this.students,
     required this.studentNames,
     required this.repository,
+    required this.syncCoordinator,
   });
 
   final String schoolId;
@@ -548,6 +554,7 @@ class _ClassAttendanceHub extends StatelessWidget {
   final List<AttendanceStudent> students;
   final Map<String, String> studentNames;
   final AttendanceRepository? repository;
+  final AttendanceSyncCoordinator? syncCoordinator;
 
   @override
   Widget build(BuildContext context) {
@@ -597,6 +604,13 @@ class _ClassAttendanceHub extends StatelessWidget {
               ),
             ),
           ),
+          if (syncCoordinator != null)
+            AttendanceSyncTile(
+              onSync: () => syncCoordinator!.syncPending(
+                schoolId: schoolId,
+                actorUserId: actorUserId,
+              ),
+            ),
         ],
       ),
     );
