@@ -81,7 +81,7 @@ class OfficeSetupScreen extends StatelessWidget {
             title: 'Classes and subjects',
             subtitle: 'Organize classes, streams, subjects and school terms.',
             status: 'Academic setup foundations exist, but this phone has no live school class list.',
-            nextStep: 'The school must approve its class, stream, subject and term structure and connect the shared service.',
+            nextStep: 'Connect the shared school service, then enter the school's real classes, streams, subjects and terms.',
           ),
           _ModuleTile(
             icon: Icons.fact_check_outlined,
@@ -102,14 +102,14 @@ class OfficeSetupScreen extends StatelessWidget {
             title: 'School fees',
             subtitle: 'Record approved payments and balances in Ghana cedis.',
             status: 'Fee records and manual payment foundations exist, but there is no live school account or payment gateway connected.',
-            nextStep: 'Approve fee categories and payment controls, then connect and test the shared service. Automatic payment collection is not active.',
+            nextStep: 'Set up the school's fee categories and payment controls in the shared service. Automatic payment collection is not active.',
           ),
           _ModuleTile(
             icon: Icons.campaign_outlined,
             title: 'Parent communication',
             subtitle: 'Share school notices with verified parent accounts.',
             status: 'Announcement and homework foundations exist, but parent identities and child links are not configured.',
-            nextStep: 'Approve parent verification and communication rules before sending real notices.',
+            nextStep: 'Set up verified parent accounts and child links before sending real notices.',
           ),
           const SizedBox(height: 18),
           Container(
@@ -151,15 +151,16 @@ class OfficeSetupScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const _StatusLine('App screens and school workflows', 'Prepared'),
+          const _StatusLine('Owner permission to develop', 'Received'),
           const _StatusLine('Secure shared school database', 'Not connected'),
-          const _StatusLine('School-approved staff accounts', 'Not created'),
+          const _StatusLine('School staff accounts', 'Not created'),
           const _StatusLine('Real school records', 'Not loaded'),
           const SizedBox(height: 12),
           const Text(
-            'This is the setup screen, not a live school database. No student '
-            'or parent records are stored here. Before real use, school management '
-            'must approve the system and its data process, and a secure shared service '
-            'must be configured.',
+            'The school owner has authorised this project. This is still the '
+            'setup screen, not a live school database. No student or parent records '
+            'are stored here. The secure shared service, staff access and backups '
+            'must be configured before live school records can be entered.',
             style: TextStyle(fontSize: 12, color: Colors.black54),
           ),
           const SizedBox(height: 24),
