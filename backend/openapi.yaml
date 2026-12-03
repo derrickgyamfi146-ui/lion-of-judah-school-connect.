@@ -126,6 +126,49 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: Duplicate assignment or invalid school reference
+  /v1/schools/{schoolId}/academic-records/{recordType}/{recordId}:
+    patch:
+      tags: [School]
+      summary: Archive or reactivate an academic record (school administrators only)
+      operationId: setAcademicRecordArchived
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: recordType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [academic-years, terms, classes, subjects]
+        - name: recordId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [archived]
+              properties:
+                archived:
+                  type: boolean
+      responses:
+        '200':
+          description: Academic record archive state updated and audited
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Academic record not found in this school
+        '409':
+          description: Active dependent terms, classes, or teaching assignments prevent archiving
+
   /v1/schools/{schoolId}/academic-years:
     post:
       tags:
