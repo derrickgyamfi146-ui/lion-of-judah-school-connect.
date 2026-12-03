@@ -94,6 +94,7 @@ void main() {
         // required precondition, not a test of concurrent/WAL-live migration.
         final checkpoint = await source.rawQuery('PRAGMA wal_checkpoint(FULL)');
         expect(checkpoint, isNotEmpty);
+        expect((checkpoint.single['busy'] as num).toInt(), 0);
         await LocalDatabase.instance.close();
 
         final exporter = await cipher.openDatabase(livePath);
@@ -117,7 +118,7 @@ void main() {
         Future<bool> verifyEncryptedFile(String path) async {
           final key = await storage.read(key: databaseKeyName);
           if (key == null || key != databaseKey) return false;
-          cipher.Database? candidate;
+          plain.Database? candidate;
           try {
             candidate = await cipher.openDatabase(path, password: key);
             final integrity = await candidate.rawQuery('PRAGMA integrity_check');
