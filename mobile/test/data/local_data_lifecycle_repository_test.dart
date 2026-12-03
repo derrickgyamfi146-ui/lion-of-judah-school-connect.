@@ -91,6 +91,11 @@ void main() {
     ]) {
       await rawDatabase.insert(table, {'id': 'row-$table'});
     }
+    await rawDatabase.insert('encrypted_student_registration_drafts', {
+      'id': 'queued-student-draft',
+      'actor_user_id': 'user-a',
+      'sync_state': 'pending',
+    });
     await rawDatabase.insert('sync_outbox', {
       'operation_id': 'queued-work',
       'actor_user_id': 'user-a',
@@ -109,6 +114,7 @@ void main() {
     ]) {
       expect(await rawDatabase.query(table), isEmpty, reason: table);
     }
+    expect(await rawDatabase.query('encrypted_student_registration_drafts'), hasLength(1));
     for (final table in [
       'attendance_drafts',
       'fee_payment_drafts',
