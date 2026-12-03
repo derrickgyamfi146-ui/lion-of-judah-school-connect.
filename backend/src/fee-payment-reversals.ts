@@ -94,6 +94,9 @@ export async function reverseFeePayment(
   amountReversedPesewas: number;
   reason: string;
 }> {
+  if (!UUID.test(schoolId) || !UUID.test(actorUserId) || !UUID.test(paymentId)) {
+    throw new FeePaymentReversalInputError("School, administrator and payment IDs must be valid UUIDs.");
+  }
   const payloadHash = createHash("sha256")
     .update(JSON.stringify({ operationId: operation.operationId, paymentId, reason: operation.reason }))
     .digest("hex");
