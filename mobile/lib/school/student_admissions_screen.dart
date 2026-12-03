@@ -32,12 +32,16 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
   String? _classId;
   bool _loading = true;
   bool _saving = false;
+  bool _loadingDrafts = false;
+  List<StudentRegistrationDraft> _pendingDrafts = [];
+  String? _draftError;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _loadClasses();
+    if (widget.draftRepository != null) _loadPendingDrafts();
   }
 
   @override
@@ -90,6 +94,7 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
         displayName: _displayName.text,
         classId: _classId,
       );
+      await _loadPendingDrafts();
       if (!mounted) return;
       _admissionNumber.clear();
       _displayName.clear();
@@ -106,6 +111,31 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
       );
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _loadPendingDrafts() async {
+    final drafts = widget.draftRepository;
+    if (drafts == null) return;
+    setState(() {
+      _loadingDrafts = true;
+      _draftError = null;
+    });
+    try {
+      final items = await drafts.pendingDrafts(
+        schoolId: widget.schoolId,
+        actorUserId: widget.actorUserId,
+      );
+      if (!mounted) return;
+      setState(() => _pendingDrafts = items);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _draftError =
+            'Saved drafts could not be unlocked. Keep this account and phone secure; do not clear app data.';
+      });
+    } finally {
+      if (mounted) setState(() => _loadingDrafts = false);
     }
   }
 
@@ -251,9 +281,64 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
                           label: const Text('Save encrypted offline draft'),
                         ),
                       ],
+                      if (widget.draftRepository != null) ...[
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Saved offline drafts',
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Refresh saved drafts',
+                              onPressed: _loadingDrafts ? null : _loadPendingDrafts,
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          ],
+                        ),
+                        const Text(
+                          'Encrypted entries waiting on this phone. They are not official student records.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_loadingDrafts)
+                          const LinearProgressIndicator()
+                        else if (_draftError != null)
+                          ListTile(
+                            leading: const Icon(Icons.lock_outline),
+                            title: const Text('Drafts are locked'),
+                            subtitle: Text(_draftError!),
+                            trailing: IconButton(
+                              tooltip: 'Try again',
+                              onPressed: _loadPendingDrafts,
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          )
+                        else if (_pendingDrafts.isEmpty)
+                          const ListTile(
+                            leading: Icon(Icons.inbox_outlined),
+                            title: Text('No pending drafts'),
+                            subtitle: Text('New encrypted drafts will appear here.'),
+                          )
+                        else
+                          for (final draft in _pendingDrafts)
+                            Card(
+                              child: ListTile(
+                                leading: const CircleAvatar(child: Icon(Icons.lock_outline)),
+                                title: Text(draft.displayName),
+                                subtitle: Text(
+                                  'Admission: ${draft.admissionNumber}\n'
+                                  'Saved: ${draft.createdAt.toLocal().toString().split('.').first}',
+                                ),
+                                isThreeLine: true,
+                              ),
+                            ),
+                      ],
                       const SizedBox(height: 16),
                       const Text(
-                        'Only school administrators can register students. '
+                        'Only school administrators can register students.'
                         'Do not enter real learner information until the school has approved the live service and data-handling arrangements.',
                         style: TextStyle(fontSize: 12),
                       ),
