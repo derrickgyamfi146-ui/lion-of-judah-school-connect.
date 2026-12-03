@@ -226,6 +226,22 @@ class SchoolApiClient {
         },
       );
 
+  Future<Map<String, Object?>> setAcademicRecordArchived({
+    required String schoolId,
+    required String recordType,
+    required String recordId,
+    required bool archived,
+  }) {
+    const allowed = {'academic-years', 'terms', 'classes', 'subjects'};
+    if (!allowed.contains(recordType)) {
+      throw ArgumentError.value(recordType, 'recordType', 'Unsupported academic record type.');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/academic-records/$recordType/${Uri.encodeComponent(recordId)}',
+      {'archived': archived},
+    );
+  }
+
   Future<Map<String, Object?>> createSchoolSubject({
     required String schoolId,
     required String name,
