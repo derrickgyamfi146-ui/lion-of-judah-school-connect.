@@ -23,6 +23,7 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
         BOOTSTRAP_SCHOOL_NAME: "Synthetic Bootstrap Test School",
         BOOTSTRAP_ADMIN_DISPLAY_NAME: "Synthetic Approved Admin",
         BOOTSTRAP_FIREBASE_UID: "ci-synthetic-firebase-uid",
+        BOOTSTRAP_OPERATOR_REFERENCE: "CI synthetic operator",
         BOOTSTRAP_CONFIRMATION: confirmation,
         BOOTSTRAP_DB_SSL: "false",
       },
@@ -69,6 +70,10 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
     assert.equal(
       (result.rows[0]?.details as Record<string, unknown>).provisioning_method,
       "trusted_operator_cli",
+    );
+    assert.equal(
+      (result.rows[0]?.details as Record<string, unknown>).operator_reference,
+      "CI synthetic operator",
     );
 
     const beforeRetry = await client.query(
