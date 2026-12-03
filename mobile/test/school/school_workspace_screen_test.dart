@@ -47,7 +47,9 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Staff directory'), 500);
     expect(find.text('Staff directory'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('School accounts'), 500);
     expect(find.text('School accounts'), findsOneWidget);
     api.close();
   });
