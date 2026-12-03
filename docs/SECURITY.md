@@ -40,4 +40,4 @@ Until a complete encrypted-database migration is implemented and tested:
 - Do not fix this by deleting the existing database or requiring users to uninstall. Any migration must preserve the current database filename, Android application ID, signing identity, all tables, indexes, pending outbox operations and local drafts.
 - Require a random key protected by Android secure storage, a verified migration/rollback process, crash/power-loss tests, backup and restore tests, and key-loss recovery planning before approval.
 
-The isolated SQLCipher proof of concept is not a production migration and does not close this gate. Review `mobile/tooling/sqlcipher_poc/README.md` and `docs/ANDROID_ENCRYPTED_DATABASE_MIGRATION.md` before making any encryption implementation decision.
+The isolated SQLCipher proof of concept remains separate from the production app and does not close this gate. See `docs/OFFLINE_STUDENT_RECORDS_DESIGN.md` for the offline student-record requirements; do not treat the separate prototype as production encryption.
