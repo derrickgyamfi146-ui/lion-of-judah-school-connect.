@@ -2,6 +2,11 @@
 -- The original payment and receipt remain immutable; the reversal restores invoice balance.
 BEGIN;
 
+-- A composite foreign key keeps the reversal payment in the same school.
+-- The existing UUID primary key guarantees this pair is unique in practice.
+ALTER TABLE public.fee_payments
+  ADD CONSTRAINT fee_payments_school_id_id_unique UNIQUE (school_id, id);
+
 CREATE TABLE public.fee_payment_reversals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL,
