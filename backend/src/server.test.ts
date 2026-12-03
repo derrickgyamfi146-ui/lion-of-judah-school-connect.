@@ -11,6 +11,7 @@ async function startApi(options?: {
   authenticated?: boolean;
   query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
   rateLimitMaxRequests?: number;
+  guardianLinkRequestRateLimitMaxRequests?: number;
 }) {
   const database: UserDatabase = {
     async withUser<T>(
@@ -36,6 +37,9 @@ async function startApi(options?: {
     ...(options?.rateLimitMaxRequests === undefined
       ? {}
       : { rateLimitMaxRequests: options.rateLimitMaxRequests }),
+    ...(options?.guardianLinkRequestRateLimitMaxRequests === undefined
+      ? {}
+      : { guardianLinkRequestRateLimitMaxRequests: options.guardianLinkRequestRateLimitMaxRequests }),
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -94,6 +98,27 @@ test("authenticated API requests are rate limited per verified account", async (
   assert.equal(second.status, 200);
   assert.equal(third.status, 429);
   assert.equal((await third.json() as { code: string }).code, "RATE_LIMITED");
+  assert.ok(Number(third.headers.get("retry-after")) >= 1);
+});
+
+test("guardian child-link submissions have a stricter per-account rate limit", async () => {
+  const api = await startApi({ guardianLinkRequestRateLimitMaxRequests: 2 });
+  const url = `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/guardians/link-requests`;
+  const headers = {
+    authorization: "Bearer valid-test-token",
+    "content-type": "application/json",
+  };
+  const send = () => fetch(url, { method: "POST", headers, body: "{}" });
+  const first = await send();
+  const second = await send();
+  const third = await send();
+  assert.equal(first.status, 400);
+  assert.equal(second.status, 400);
+  assert.equal(third.status, 429);
+  assert.equal(
+    (await third.json() as { code: string }).code,
+    "GUARDIAN_LINK_REQUEST_RATE_LIMITED",
+  );
   assert.ok(Number(third.headers.get("retry-after")) >= 1);
 });
 
