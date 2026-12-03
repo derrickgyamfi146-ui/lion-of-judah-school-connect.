@@ -41,7 +41,9 @@ void main() {
     }) {
       return CrashSafeFilePromotion(
         journalStore: FlutterSecureMigrationJournalStore(
-          storage: storage,
+          storage: FlutterSecureStorage(
+            aOptions: AndroidOptions(resetOnError: false),
+          ),
           key: journalKey,
         ),
         verifyEncryptedFile: verify ??
@@ -96,7 +98,7 @@ void main() {
       );
       await expectOriginalAndCandidatePreserved();
 
-      // Use a new adapter object, as after a process restart.
+      // A fresh storage adapter represents a new process reading the journal.
       final recovered = await coordinator().recover();
       expect(recovered, isTrue);
       expect(await File(livePath).readAsString(), encryptedMarker);
@@ -206,8 +208,7 @@ void main() {
       final migration = coordinator(
         verify: (path) async {
           verificationCount++;
-          // Promotion checks the staged file before and during the switch;
-          // make the post-rename verification fail to exercise rollback.
+          // Fail only the post-rename verification to exercise rollback.
           return verificationCount < 3 &&
               await File(path).exists() &&
               await File(path).readAsString() == encryptedMarker;
@@ -226,7 +227,44 @@ void main() {
       expect(await File(livePath).readAsString(), 'synthetic-plaintext-original');
       expect(await File(stagedPath).readAsString(), encryptedMarker);
       expect(await File(backupPath).exists(), isFalse);
-      expect(await storage.read(key: journalKey), isNotNull);
+      expect(await storage.read(key: journalKey), isNull);
+    });
+
+    testWidgets('resumes rollback if the process stops after rollback is journaled', (_) async {
+      var verificationCount = 0;
+      final migration = coordinator(
+        verify: (path) async {
+          verificationCount++;
+          return verificationCount < 3 &&
+              await File(path).exists() &&
+              await File(path).readAsString() == encryptedMarker;
+        },
+        onCheckpoint: (checkpoint) async {
+          if (checkpoint == PromotionCheckpoint.rollbackJournalCommitted) {
+            throw const SimulatedProcessStop();
+          }
+        },
+      );
+
+      await expectLater(
+        migration.promote(
+          liveDatabasePath: livePath,
+          stagedEncryptedPath: stagedPath,
+          plaintextBackupPath: backupPath,
+        ),
+        throwsA(isA<SimulatedProcessStop>()),
+      );
+      expect(await File(livePath).readAsString(), encryptedMarker);
+      expect(await File(backupPath).readAsString(), 'synthetic-plaintext-original');
+      expect(await File(stagedPath).exists(), isFalse);
+      expect(await storage.read(key: journalKey), contains('rollback_pending'));
+
+      final recovered = await coordinator().recover();
+      expect(recovered, isTrue);
+      expect(await File(livePath).readAsString(), 'synthetic-plaintext-original');
+      expect(await File(stagedPath).readAsString(), encryptedMarker);
+      expect(await File(backupPath).exists(), isFalse);
+      expect(await storage.read(key: journalKey), isNull);
     });
 
     testWidgets('rejects file paths on different directories before changing anything', (_) async {
