@@ -225,7 +225,7 @@ void main() {
 
 String _sqlString(String value) => "'${value.replaceAll("'", "''")}'";
 
-Future<List<Map<String, Object?>>> _schemaObjects(cipher.Database db) async {
+Future<List<Map<String, Object?>>> _schemaObjects(plain.Database db) async {
   return db.rawQuery('''
     SELECT type, name
     FROM sqlite_master
