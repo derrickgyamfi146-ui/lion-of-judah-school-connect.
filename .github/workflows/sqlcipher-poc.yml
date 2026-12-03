@@ -1,0 +1,49 @@
+name: SQLCipher Android proof of concept
+
+on:
+  push:
+    branches: ["spike/sqlcipher-android-poc"]
+    paths:
+      - "mobile/tooling/sqlcipher_poc/**"
+      - ".github/workflows/sqlcipher-poc.yml"
+  pull_request:
+    paths:
+      - "mobile/tooling/sqlcipher_poc/**"
+      - ".github/workflows/sqlcipher-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-sqlcipher-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mobile/tooling/sqlcipher_poc
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Record toolchain
+        run: |
+          flutter --version
+          dart --version
+      - name: Run SQLCipher tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          working-directory: mobile/tooling/sqlcipher_poc
+          script: flutter pub get && flutter test integration_test/sqlcipher_smoke_test.dart -d emulator-5554
