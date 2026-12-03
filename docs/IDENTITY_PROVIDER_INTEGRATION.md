@@ -1,6 +1,10 @@
 # Identity Provider Integration and Release Gate
 
-Status: provider-neutral mobile adapter implemented and CI-tested. No identity provider has been selected, configured, or deployed. Real sign-in is not available yet.
+Status: Firebase Authentication email/password adapter is implemented and wired in the Android app. The Firebase project configuration is present, but production sign-in is not ready until Email/Password is enabled in Firebase, approved staff accounts are provisioned, and a compatible HTTPS school API is deployed and configured.
+
+## Selected identity provider
+
+The mobile app currently uses the official Firebase Authentication Android SDK with email/password sign-in. The app does not offer public account creation. School staff accounts must be created and approved by an authorized school administrator. Firebase proves the user's identity; the school API remains responsible for school membership and permissions. Before launch, verify Firebase Authentication Email/Password is enabled for the configured Firebase project and review the free-plan quotas and terms.
 
 ## Components already implemented
 
@@ -10,7 +14,7 @@ Status: provider-neutral mobile adapter implemented and CI-tested. No identity p
 - Startup restoration revalidates the account with the school API; it does not trust a locally cached role.
 - Unit tests cover token persistence, token rotation, server account validation, sign-out cleanup, and missing sessions.
 
-These components are not a provider implementation. There are no real client IDs, issuer URLs, JWKS URLs, secrets, credentials, or production endpoints in the app.
+These components are not a provider implementation. The Firebase Android app configuration is included, but no production school API endpoint, issuer/JWKS/audience configuration, backend secrets, or approved staff credentials are configured.
 
 ## Mandatory provider evaluation
 
