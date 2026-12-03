@@ -89,12 +89,13 @@ test("forbids school-admin and student membership grants", () => {
 });
 
 test("requires a staff number for teachers and staff but not guardians", () => {
+  const { staffNumber: _staffNumber, ...withoutStaffNumber } = baseInput;
   assert.throws(
-    () => validateProvisionSchoolMemberInput({ ...baseInput, staffNumber: undefined }),
+    () => validateProvisionSchoolMemberInput(withoutStaffNumber),
     /staff number is required/,
   );
   assert.equal(validateProvisionSchoolMemberInput({
-    ...baseInput, role: "guardian", staffNumber: undefined,
+    ...withoutStaffNumber, role: "guardian",
   }).role, "guardian");
   assert.throws(
     () => validateProvisionSchoolMemberInput({ ...baseInput, role: "guardian", staffNumber: "STAFF-1" }),
@@ -140,10 +141,12 @@ test("creates teacher membership, staff profile and audit in one transaction", a
 
 test("creates guardian membership without creating or verifying child link", async () => {
   const db = new FakeDatabase();
+  const { staffNumber: _staffNumber, ...withoutStaffNumber } = baseInput;
   const result = await provisionSchoolMember(db, {
-    ...baseInput, displayName: "Synthetic Guardian",
+    ...withoutStaffNumber,
+    displayName: "Synthetic Guardian",
     firebaseUid: "synthetic-guardian-firebase-uid",
-    role: "guardian", staffNumber: undefined,
+    role: "guardian",
   });
   assert.equal(result.role, "guardian");
   assert.equal(result.staffProfileCreated, false);
@@ -156,7 +159,7 @@ test("safe matching retry makes no new writes", async () => {
   const db = new FakeDatabase({
     account: { id: "existing-user-id", display_name: baseInput.displayName, account_active: true },
     membership: { id: "existing-membership-id", role: "teacher", status: "active" },
-    staffNumber: baseInput.staffNumber,
+    staffNumber: baseInput.staffNumber ?? null,
   });
   const result = await provisionSchoolMember(db, baseInput);
   assert.equal(result.alreadyProvisioned, true);
