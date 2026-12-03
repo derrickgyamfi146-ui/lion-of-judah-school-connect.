@@ -1714,7 +1714,7 @@ test("only school administrators can register students in their school", async (
   assert.deepEqual(insertedValues, [schoolId, "LOJ-2027-001", "Synthetic Learner", "20000000-0000-4000-8000-000000000041"]);
   assert.deepEqual(auditValues, [
     schoolId,
-    "30000000-0000-4000-8000-000000000001",
+    schoolId,
     "20000000-0000-4000-8000-000000000051",
     JSON.stringify({ classAssigned: true }),
   ]);
