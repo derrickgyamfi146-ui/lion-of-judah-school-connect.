@@ -1710,6 +1710,7 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/academic-records\/(academic-years|terms|classes|subjects)\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/members\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)
