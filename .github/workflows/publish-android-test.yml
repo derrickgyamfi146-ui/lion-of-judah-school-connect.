@@ -1,0 +1,95 @@
+name: Publish Android test download
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (for example v0.1.0-test)"
+        required: true
+        default: "v0.1.0-test"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform wrapper
+        working-directory: mobile
+        run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
+
+      - name: Configure Firebase Android client
+        working-directory: mobile
+        run: |
+          set -e
+          test -f firebase/google-services.json
+          mkdir -p android/app
+          cp firebase/google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          marker = 'plugins {'
+          settings = Path("android/settings.gradle.kts")
+          app = Path("android/app/build.gradle.kts")
+          for path, plugin in [
+              (settings, '    id("com.google.gms.google-services") version "4.4.4" apply false'),
+              (app, '    id("com.google.gms.google-services")'),
+          ]:
+              source = path.read_text()
+              if plugin not in source:
+                  if marker not in source:
+                      raise SystemExit(f"Gradle plugins block not found: {path}")
+                  path.write_text(source.replace(marker, marker + "\\n" + plugin, 1))
+          PY
+
+      - name: Set Android minimum SDK
+        working-directory: mobile
+        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
+
+      - name: Install Android NDK with retry
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          for attempt in 1 2 3; do
+            if yes | "$SDKMANAGER" --install "ndk;28.2.13676358"; then exit 0; fi
+            rm -rf "$SDK_ROOT/ndk/28.2.13676358" "$SDK_ROOT/.temp"
+            sleep 5
+          done
+          echo "Android NDK installation failed." >&2
+          exit 1
+
+      - name: Build debug APK
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter build apk --debug
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "Lion of Judah School Connect ${{ inputs.release_tag }}"
+          target_commitish: main
+          generate_release_notes: true
+          prerelease: true
+          files: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          fail_on_unmatched_files: true
