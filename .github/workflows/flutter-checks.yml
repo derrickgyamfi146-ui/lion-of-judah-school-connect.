@@ -36,6 +36,10 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Record Flutter and Dart toolchain versions
+        run: |
+          flutter --version
+          dart --version
 
       - name: Install dependencies
         run: flutter pub get
@@ -67,6 +71,10 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Record Flutter and Dart toolchain versions
+        run: |
+          flutter --version
+          dart --version
 
       - name: Generate Android platform wrapper
         run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
