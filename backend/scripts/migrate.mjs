@@ -36,7 +36,7 @@ export function stripTransactionEnvelope(sql, filename = "migration") {
   return body;
 }
 
-async function listMigrations(directory) {
+export async function listMigrations(directory) {
   const names = (await readdir(directory))
     .filter((name) => /^\d{4}_[a-z0-9_-]+\.sql$/i.test(name))
     .sort((left, right) => left.localeCompare(right));
@@ -52,6 +52,12 @@ async function listMigrations(directory) {
       throw new Error(`Duplicate migration number ${prefix}.`);
     }
     seenPrefixes.add(prefix);
+    const expected = String(seenPrefixes.size).padStart(4, "0");
+    if (prefix !== expected) {
+      throw new Error(
+        `Migration sequence has a gap: expected ${expected}, found ${prefix}.`,
+      );
+    }
   }
   return names;
 }
