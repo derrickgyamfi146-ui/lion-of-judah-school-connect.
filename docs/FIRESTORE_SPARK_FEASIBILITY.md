@@ -260,3 +260,8 @@ Three more negative tests were added after the 23-test successful CI run:
 - a teacher cannot publish or edit a draft result.
 
 The test source now contains 26 scenarios. No successful workflow result has yet been observed for this latest three-test addition. The verified CI count therefore remains 23 until the next run completes.
+
+
+## CI trigger repair (3 December 2026)
+
+The workflow file was initially present only on the feature branch. GitHub uses the base branch's workflow definitions for pull-request events, so a workflow newly introduced only in the PR branch may not run for that same PR. A minimal copy of the Firestore rules test workflow has now been added to `main` at `.github/workflows/firestore-rules.yml`, with pull-request path filters and a manual dispatch trigger. The feature branch still carries its matching workflow file. The next PR synchronization should now cause GitHub to evaluate the 26-scenario suite. The three newer scenarios remain unverified until the actual run completes successfully.
