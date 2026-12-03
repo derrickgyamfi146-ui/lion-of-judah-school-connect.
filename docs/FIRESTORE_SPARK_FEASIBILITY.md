@@ -160,3 +160,31 @@ If any critical gate fails, keep the current PostgreSQL/API design as the securi
 ## Current result
 
 **Not yet proven.** The existing repository does not yet contain Firestore rules, Firestore indexes, a Firestore client, or emulator security tests. This document defines the spike; it does not claim the Firestore design works.
+
+
+## Prototype slice added (3 December 2026)
+
+The spike branch now contains an initial Firestore Security Rules file and Emulator Suite tests:
+
+- `firebase/firestore.rules` uses school membership documents to resolve active roles.
+- Guardian reads require a verified guardian-link document tied to the signed-in UID and student ID.
+- Teacher attendance writes require an active exact class/subject assignment and verify that the student belongs to the submitted class.
+- Attendance document IDs must equal the operation ID to provide a first idempotency guard.
+- Teacher result writes are create-only drafts; only an administrator can update/publish them.
+- Fee payment documents are deliberately read-only from clients. This preserves the current PostgreSQL design's stronger row-lock/trigger overpayment protection rather than pretending Firestore rules can safely reproduce it.
+- `firebase/firestore.rules.test.js` contains synthetic emulator tests for unauthenticated access, role escalation, cross-parent access, guardian self-verification, teacher scope, attendance idempotency key, cross-class attendance, suspended membership, and blocked client-side payment posting.
+- `.github/workflows/firestore-rules.yml` runs the Firestore emulator tests on relevant pull requests and main-branch changes.
+
+## Prototype limitations and review warnings
+
+This is an initial rules prototype, **not approved for production**. The rules and tests have not yet been executed in GitHub Actions at the time this update was written. The current rules still need a full pass for Firestore query compatibility, class/subject document design, result publication workflow, admin bootstrap, audit-event creation, and the full security matrix.
+
+In particular:
+- The first administrator provisioning process is not implemented.
+- The class roster helper expects an administrator-maintained `assignedTeacherUids` array on each class document; this must be kept consistent with subject-level assignment documents by trusted admin workflows.
+- Firestore rules cannot enforce uniqueness of an arbitrary field across a collection. The attendance document-ID convention is only safe if all clients use the operation ID as the document ID and rules validate it consistently.
+- Client-side payment posting remains disabled. A trusted server-side transaction would be required to safely support payment acceptance, concurrent balance checks, reversals, and immutable receipts.
+- Firestore offline cache may retain data on a device after remote membership revocation until the device reconnects; rules cannot remotely erase an offline device's cache.
+- No Firestore dependency has been added to the production Flutter app, no production database has been created, and no real student information has been entered.
+
+The prototype must pass CI and receive a further rules review before any app integration is considered.
