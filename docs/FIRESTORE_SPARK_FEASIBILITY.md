@@ -1,0 +1,162 @@
+# Firebase Spark / Firestore Feasibility Spike
+
+Date: 2026-12-03
+Status: design spike only; no Firestore database or production rules deployed.
+
+## Purpose
+
+Test whether this project can provide shared school records without a paid API server, while preserving the security and data integrity already designed into the PostgreSQL backend.
+
+This is not a production architecture decision. It is not permission to use real student data.
+
+## Repository facts verified for this spike
+
+- The Flutter app currently depends on `firebase_core` and `firebase_auth`, but not `cloud_firestore`.
+- `main.dart` still requires a configured HTTPS `SCHOOL_API_BASE_URL` before it opens the authenticated workspace.
+- The current trusted API is Node.js/TypeScript and uses PostgreSQL.
+- The PostgreSQL model uses school-scoped memberships and row-level security.
+- The API resolves the account from a verified identity token; clients cannot choose their own user ID.
+- Guardian-to-student links remain pending until school staff verify them.
+- Teachers are restricted by active teaching assignments.
+- Fee payments are append-only, idempotent, and protected by a database trigger that locks an invoice and rejects overpayment, including concurrent attempts.
+- The app has offline SQLite storage and an outbox, but its shared sync flow expects the trusted API.
+
+## Important conclusion
+
+A direct Firestore client is not a drop-in replacement for the current API. Firestore Security Rules become the main security boundary if there is no trusted server. Every document path, read, create, update, delete, query, and multi-document transaction must be designed around rules that can independently verify the caller.
+
+A feature is not considered secure merely because the Flutter interface hides a button.
+
+## Proposed document layout for a disposable prototype
+
+Use a single school namespace even though the first deployment is intended for one school:
+
+- `schools/{schoolId}`
+- `schools/{schoolId}/members/{uid}`
+- `schools/{schoolId}/academicYears/{yearId}`
+- `schools/{schoolId}/terms/{termId}`
+- `schools/{schoolId}/classes/{classId}`
+- `schools/{schoolId}/subjects/{subjectId}`
+- `schools/{schoolId}/students/{studentId}`
+- `schools/{schoolId}/assignments/{assignmentId}`
+- `schools/{schoolId}/guardianLinks/{linkId}`
+- `schools/{schoolId}/attendance/{attendanceId}`
+- `schools/{schoolId}/results/{resultId}`
+- `schools/{schoolId}/invoices/{invoiceId}`
+- `schools/{schoolId}/payments/{paymentId}`
+- `schools/{schoolId}/auditEvents/{eventId}`
+
+Do not put all student personal information in a broadly readable document. Separate minimum directory fields from restricted personal/financial fields where the rules need different access.
+
+## Identity and role bootstrap
+
+Firebase Authentication proves who signed in; it does not prove that the person is a school administrator, teacher, or guardian.
+
+For a no-server design, the prototype must prove a safe one-time administrator bootstrap process. The first administrator must be provisioned out-of-band by the project owner, not by an open sign-up screen or a client-created role field.
+
+After bootstrap:
+- only an existing active school administrator can invite or activate school members;
+- users cannot write their own role, active status, school ID, or verified status;
+- public account creation must not create a school membership;
+- suspended/revoked membership must deny new reads and writes after rules are re-evaluated;
+- account recovery and lost-device behaviour must be documented.
+
+If safe bootstrap cannot be demonstrated without a trusted admin service, this architecture fails the zero-server test.
+
+## Required authorization matrix
+
+| Action | School admin | Teacher | Guardian |
+|---|---:|---:|---:|
+| Manage memberships/roles | Yes | No | No |
+| Create or edit student master record | Yes | No | No |
+| Read student records | School scope | Assigned class only | Verified child only |
+| Manage teaching assignments | Yes | No | No |
+| Verify guardian-child link | Yes | No | No |
+| Submit attendance | Yes | Assigned class only | No |
+| Read attendance | School scope | Assigned class only | Verified child only |
+| Enter marks | Yes / delegated policy | Assigned subject only | No |
+| Publish results | Explicit admin permission | No by default | No |
+| Read published results | School scope | Assigned scope | Verified child only |
+| Create invoices / record cash entries | Yes | No | No |
+| Read fee records | School scope | No | Verified child only |
+
+Rules must validate both the caller and the referenced documents. A client-supplied `schoolId`, `studentId`, `classId`, role, or guardian UID is never proof of permission.
+
+## Critical data-integrity risks
+
+### Guardian verification
+
+A pending link must reveal no student record or result. Only a school administrator can move a link to verified, and the verified actor and server timestamp must be recorded. A guardian must not be able to update their own link status or create an equivalent verified link.
+
+### Teacher assignment
+
+A teacher must not be able to create or update an assignment for themselves. Every attendance or mark write must check a current active assignment for the exact class, subject, and academic year.
+
+### Fees
+
+The PostgreSQL implementation currently relies on a database trigger and row lock to prevent concurrent overpayment. Firestore has no equivalent SQL trigger or general server transaction authority when the client is untrusted.
+
+The prototype must demonstrate that a malicious modified client cannot:
+- increase an invoice's paid amount without a matching payment;
+- create a payment larger than the remaining balance;
+- replay an operation to create a second receipt;
+- edit or delete a posted payment;
+- race two devices to overpay one invoice;
+- change the student, school, or invoice referenced by an existing payment.
+
+If the Firestore Rules and transaction model cannot prove all of these properties, fee posting must remain disabled in the Spark-only design. We must not weaken the existing financial protections to claim feature parity.
+
+### Results
+
+Draft marks, corrections, and publication must be separate states. Guardians may read only published results for verified children. A teacher cannot publish results by editing a status field unless a tested permission explicitly allows it.
+
+### Offline access and revocation
+
+Firestore's offline cache is not a security boundary. The prototype must assess shared-phone behaviour, sign-out, account switching, revoked membership, and data already cached while offline. We must not promise immediate removal of data from a device that is disconnected.
+
+## Test plan (synthetic records only)
+
+Use the Firebase Emulator Suite in CI or a disposable local test environment. No real student or parent records, no production Firebase project, and no billing account.
+
+1. Unauthenticated read and write are denied.
+2. A signed-in user without membership cannot read school records.
+3. A parent cannot read another parent's child by guessing document IDs.
+4. A pending guardian link grants no access.
+5. A guardian cannot verify their own link.
+6. A teacher cannot read or write outside active class/subject assignments.
+7. A teacher cannot assign themselves to a class.
+8. A user cannot change their own role, school, or membership status.
+9. School A cannot read or write School B documents.
+10. Only authorized staff can create attendance, and duplicate operation IDs do not duplicate records.
+11. A parent can read only published results for a verified child.
+12. A parent cannot read fee records for another child.
+13. Fee tests cover concurrent writes, duplicate retries, overpayment, tampering, and immutable posted payments.
+14. Revoked memberships are denied on the next online rule evaluation.
+15. Every sensitive mutation has a traceable audit event.
+16. Export and restore preserve document relationships and counts.
+
+The prototype must include automated positive and negative tests. A rules file without tests is not accepted.
+
+## Backup and provider-exit requirement
+
+Spark-only cannot rely on paid managed Firestore backup or point-in-time recovery. Before production, demonstrate a school-admin-controlled encrypted export to storage independent of Firebase and a successful restore into a clean disposable project. The export must include all collections, relationships, and required metadata, not only currently visible screen data.
+
+A manual export is not the same as automatic backup. A named school operator, backup schedule, second safe copy, and restore drill would be required. If that operational process cannot be maintained, do not put the school's authoritative records on this design.
+
+## Decision gates
+
+Do not add Firestore to the production Flutter app until:
+
+- the admin bootstrap is safe without a paid trusted server;
+- every authorization test above passes in the emulator;
+- the fee invariants are proven or fee posting is explicitly excluded;
+- offline cache and revocation limits are documented;
+- encrypted export and restore are demonstrated;
+- Spark quota limits are acceptable for the expected school population;
+- a migration/export path exists if Firebase changes its free plan.
+
+If any critical gate fails, keep the current PostgreSQL/API design as the security reference and leave the shared service undeployed. Do not use a trial host or paid service to hide the gap.
+
+## Current result
+
+**Not yet proven.** The existing repository does not yet contain Firestore rules, Firestore indexes, a Firestore client, or emulator security tests. This document defines the spike; it does not claim the Firestore design works.
