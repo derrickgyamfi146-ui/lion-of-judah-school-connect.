@@ -40,7 +40,7 @@ jobs:
           flutter --version
           dart --version
       - name: Generate Android runner project
-        run: flutter create --platforms=android --org gh.lionofjudah sqlcipher_android_poc .
+        run: flutter create --platforms=android --org gh.lionofjudah .
       - name: Run SQLCipher tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
