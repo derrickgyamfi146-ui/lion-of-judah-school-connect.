@@ -1033,6 +1033,53 @@ async function route(
     return { status: 200, body };
   }
 
+  const academicRecordArchiveMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-records\/(academic-years|terms|classes|subjects)\/([^/]+)$/);
+  if (method === "PATCH" && academicRecordArchiveMatch) {
+    const schoolId = academicRecordArchiveMatch[1]!;
+    const recordType = academicRecordArchiveMatch[2]!;
+    const recordId = academicRecordArchiveMatch[3]!;
+    if (!isUuid(schoolId) || !isUuid(recordId)) {
+      throw new ApiError(400, "INVALID_ACADEMIC_RECORD_ID", "The school or academic record ID is invalid.");
+    }
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody) ||
+        typeof (requestBody as Record<string, unknown>).archived !== "boolean") {
+      throw new ApiError(400, "INVALID_ARCHIVE_STATE", "Provide archived as true or false.");
+    }
+    const archived = (requestBody as Record<string, unknown>).archived as boolean;
+    const config = {
+      "academic-years": { table: "academic_years", column: "archived_at", value: archived ? "now()" : "NULL", activeOnly: false },
+      "terms": { table: "terms", column: "archived_at", value: archived ? "now()" : "NULL", activeOnly: false },
+      "classes": { table: "school_classes", column: "is_active", value: archived ? "false" : "true", activeOnly: true },
+      "subjects": { table: "subjects", column: "is_active", value: archived ? "false" : "true", activeOnly: true },
+    } as const;
+    const selected = config[recordType];
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "ACADEMIC_RECORD_ARCHIVE_DENIED", "Only school administrators can archive or reactivate academic records.");
+      }
+      const updated = await db.query(
+        `UPDATE public.${selected.table}
+            SET ${selected.column} = ${selected.value}
+          WHERE school_id = $1 AND id = $2
+          RETURNING id::text AS id`,
+        [schoolId, recordId],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "ACADEMIC_RECORD_NOT_FOUND", "The academic record was not found in this school.");
+      }
+      await db.query(
+        `INSERT INTO public.audit_events
+           (school_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+        [schoolId, userId, archived ? "academic_record_archived" : "academic_record_reactivated",
+          recordType, recordId, JSON.stringify({ archived })],
+      );
+      return { id: recordId, type: recordType, archived };
+    });
+    return { status: 200, body };
+  }
+
   const academicYearsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
   if (method === "POST" && academicYearsPostMatch) {
     const schoolId = academicYearsPostMatch[1]!;
