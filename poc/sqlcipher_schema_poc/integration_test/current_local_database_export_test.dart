@@ -18,6 +18,7 @@ void main() {
     late String databaseDirectory;
     late String sourcePath;
     late String encryptedPath;
+    late LocalDatabase testDatabase;
 
     const expectedTables = <String>[
       'android_metadata',
@@ -40,16 +41,16 @@ void main() {
     ];
 
     setUp(() async {
-      await LocalDatabase.instance.close();
       databaseDirectory = await plain.getDatabasesPath();
-      sourcePath = p.join(databaseDirectory, 'lion_school_connect.db');
+      sourcePath = p.join(databaseDirectory, 'lion_school_connect.sqlcipher-source.poc.db');
       encryptedPath = p.join(databaseDirectory, 'lion_school_connect.sqlcipher.poc.db');
       await plain.deleteDatabase(sourcePath);
       await plain.deleteDatabase(encryptedPath);
+      testDatabase = LocalDatabase.forTestingAtPath(sourcePath);
     });
 
     tearDown(() async {
-      await LocalDatabase.instance.close();
+      await testDatabase.close();
       await plain.deleteDatabase(sourcePath);
       await plain.deleteDatabase(encryptedPath);
     });
@@ -58,7 +59,7 @@ void main() {
       'preserves every current v16 table, index, row and pending operation',
       (tester) async {
         expect(LocalDatabase.schemaVersion, 16);
-        final source = await LocalDatabase.instance.database;
+        final source = await testDatabase.database;
 
         await source.transaction((txn) async {
           await txn.insert('cached_students', {
@@ -223,7 +224,7 @@ void main() {
         final userVersion = (await source.rawQuery('PRAGMA user_version'))
             .single.values.single as int;
         await source.rawQuery('PRAGMA wal_checkpoint(FULL)');
-        await LocalDatabase.instance.close();
+        await testDatabase.close();
 
         // Attach a new encrypted target and export the real production schema.
         final exporter = await cipher.openDatabase(sourcePath);
