@@ -27,10 +27,16 @@ void main() {
       'attendance_drafts',
       'fee_payment_drafts',
       'student_result_drafts',
-      'encrypted_student_registration_drafts',
     ]) {
       await rawDatabase.execute('CREATE TABLE $table (id TEXT PRIMARY KEY)');
     }
+    await rawDatabase.execute('''
+      CREATE TABLE encrypted_student_registration_drafts (
+        id TEXT PRIMARY KEY,
+        actor_user_id TEXT NOT NULL,
+        sync_state TEXT NOT NULL
+      )
+    ''');
     repository = LocalDataLifecycleRepository(
       database: LocalDatabase.forTesting(rawDatabase),
     );
