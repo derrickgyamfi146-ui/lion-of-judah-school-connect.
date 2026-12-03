@@ -159,7 +159,7 @@ If any critical gate fails, keep the current PostgreSQL/API design as the securi
 
 ## Current result
 
-**Not yet proven.** The existing repository does not yet contain Firestore rules, Firestore indexes, a Firestore client, or emulator security tests. This document defines the spike; it does not claim the Firestore design works.
+**Not yet proven.** The spike branch contains a Firestore rules prototype and emulator tests, but no Firestore database has been created, no production Firestore client has been added, and no real school records have been entered. The test workflow must complete successfully before the rules can be treated as passing.
 
 
 ## Prototype slice added (3 December 2026)
@@ -188,3 +188,20 @@ In particular:
 - No Firestore dependency has been added to the production Flutter app, no production database has been created, and no real student information has been entered.
 
 The prototype must pass CI and receive a further rules review before any app integration is considered.
+
+
+## Security hardening update (3 December 2026)
+
+The prototype was tightened after reviewing the first rules and test pass:
+
+- Membership reads now use explicit parentheses around self-read versus administrator-read authorization.
+- An administrator cannot change their own membership role or status through the client rules; another active administrator must make that change.
+- Guardian-link creation is limited to pending requests. Only an administrator can change a link, and the student/guardian identities cannot be swapped during an update.
+- Teacher result creation now checks required identity fields, restricts the allowed field set, verifies that the student belongs to the submitted class, and permits only draft creation.
+- Administrator result updates preserve the student, class, and subject identity and restrict the state to draft or published.
+- Added regression tests for pending guardian links, cross-class result attempts, teacher draft-only result entry, administrator self-role changes, and teacher access to fee invoices.
+- Added a manual workflow trigger so the rules suite can be run deliberately as well as on pull requests and main-branch changes.
+
+The expanded suite now contains 16 test cases. GitHub Actions run 6 was observed starting for the latest workflow commit; its job was still running when this document was updated. No passing result is claimed yet.
+
+These changes reduce specific risks but do not solve the outstanding admin bootstrap, query-scope, audit, backup/restore, offline-cache, and payment-processing gates. This remains a non-production prototype.
