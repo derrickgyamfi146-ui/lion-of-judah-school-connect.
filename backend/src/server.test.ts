@@ -408,6 +408,195 @@ test("guardians cannot record fee payments", async () => {
   assert.equal(attemptedInsert, false);
 });
 
+
+test("school administrator can review recorded fee payments with pagination", async () => {
+  let capturedSql = "";
+  let capturedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.fee_payments fp") && sql.includes('AS "paymentId"')) {
+        capturedSql = sql;
+        capturedValues = values ?? [];
+        return { rows: [
+          {
+            paymentId: "20000000-0000-4000-8000-000000000101",
+            invoiceId: "30000000-0000-4000-8000-000000000101",
+            invoiceNumber: "INV-001",
+            studentId: "40000000-0000-4000-8000-000000000101",
+            studentName: "Synthetic Learner",
+            amountPaidPesewas: "12550",
+            paymentMethod: "cash",
+            receiptNumber: "RCPT-001",
+            referenceNote: null,
+            serverCreatedAt: new Date("2026-12-02T10:00:00.000Z"),
+            reversalId: null,
+            amountReversedPesewas: null,
+            reversalReason: null,
+            reversedAt: null,
+            isReversed: false,
+          },
+          {
+            paymentId: "20000000-0000-4000-8000-000000000102",
+            invoiceId: "30000000-0000-4000-8000-000000000101",
+            invoiceNumber: "INV-001",
+            studentId: "40000000-0000-4000-8000-000000000101",
+            studentName: "Synthetic Learner",
+            amountPaidPesewas: "5000",
+            paymentMethod: "cash",
+            receiptNumber: "RCPT-002",
+            referenceNote: null,
+            serverCreatedAt: new Date("2026-12-02T09:00:00.000Z"),
+            reversalId: "50000000-0000-4000-8000-000000000101",
+            amountReversedPesewas: "5000",
+            reversalReason: "Duplicate entry",
+            reversedAt: new Date("2026-12-02T11:00:00.000Z"),
+            isReversed: true,
+          },
+        ] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/fees/payments?limit=1&cursor=2026-12-01T09%3A00%3A00.000Z%7C20000000-0000-4000-8000-000000000099`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as {
+    items: Array<{ paymentId: string; isReversed: boolean }>;
+    nextCursor: string | null;
+  };
+  assert.equal(body.items.length, 1);
+  assert.equal(body.items[0]?.paymentId, "20000000-0000-4000-8000-000000000101");
+  assert.equal(body.items[0]?.isReversed, false);
+  assert.ok(body.nextCursor?.endsWith("|20000000-0000-4000-8000-000000000101"));
+  assert.match(capturedSql, /LEFT JOIN public\.fee_payment_reversals/);
+  assert.deepEqual(capturedValues, [
+    schoolId,
+    "2026-12-01T09:00:00.000Z",
+    "20000000-0000-4000-8000-000000000099",
+    2,
+  ]);
+});
+
+test("guardians cannot review the school-wide fee payment ledger", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 403);
+  assert.equal((await response.json() as { code: string }).code, "FEE_PAYMENT_ACCESS_DENIED");
+});
+
+test("school administrator can reverse a payment with a required reason and audit record", async () => {
+  const statements: string[] = [];
+  let auditValues: unknown[] | undefined;
+  const api = await startApi({
+    query: async (sql, values) => {
+      statements.push(sql);
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.sync_operation_receipts")) return { rows: [] };
+      if (sql.includes("FROM public.fee_payments fp")) {
+        return { rows: [{
+          invoiceId: "30000000-0000-4000-8000-000000000101",
+          amountPaidPesewas: "12550",
+          receiptNumber: "RCPT-ORIGINAL-001",
+        }] };
+      }
+      if (sql.includes("FROM public.fee_payment_reversals")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.fee_payment_reversals")) {
+        return { rows: [{ reversalId: "50000000-0000-4000-8000-000000000101" }] };
+      }
+      if (sql.includes("INSERT INTO public.audit_events")) auditValues = values ?? [];
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments/20000000-0000-4000-8000-000000000101/reversals`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: "60000000-0000-4000-8000-000000000101",
+        reason: "Duplicate manual entry",
+      }),
+    },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { status: string; amountReversedPesewas: number; receiptNumber: string };
+  assert.equal(body.status, "accepted");
+  assert.equal(body.amountReversedPesewas, 12550);
+  assert.equal(body.receiptNumber, "RCPT-ORIGINAL-001");
+  assert.ok(statements.some((sql) => sql.includes("INSERT INTO public.fee_payment_reversals")));
+  assert.ok(statements.some((sql) => sql.includes("INSERT INTO public.sync_operation_receipts")));
+  assert.equal(auditValues?.[2], "20000000-0000-4000-8000-000000000101");
+});
+
+test("guardians cannot reverse a recorded fee payment", async () => {
+  let attemptedMutation = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "guardian" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("fee_payment_reversals")) attemptedMutation = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/payments/20000000-0000-4000-8000-000000000101/reversals`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: "60000000-0000-4000-8000-000000000101",
+        reason: "Duplicate manual entry",
+      }),
+    },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(attemptedMutation, false);
+});
+
+test("invoice balances are calculated net of full payment reversals", async () => {
+  let invoiceSql = "";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.fee_invoices")) {
+        invoiceSql = sql;
+        return { rows: [{
+          invoiceNumber: "INV-001",
+          amountDuePesewas: "125000",
+          amountPaidPesewas: "0",
+          balancePesewas: "125000",
+        }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Array<{ balancePesewas: string }> };
+  assert.equal(body.items[0]?.balancePesewas, "125000");
+  assert.match(invoiceSql, /fee_payment_reversals/);
+  assert.match(invoiceSql, /fp\.amount_paid_pesewas - COALESCE\(fpr\.amount_reversed_pesewas, 0\)/);
+});
+
 test("school administrator can view invoice balances", async () => {
   const api = await startApi({
     query: async (sql) => {
