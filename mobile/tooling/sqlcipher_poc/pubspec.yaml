@@ -1,5 +1,5 @@
 name: sqlcipher_android_poc
-description: Isolated Android-only SQLCipher proof of concept; not used by the school app.
+description: Isolated Android-only SQLCipher and secure key-storage proof of concept; not used by the school app.
 publish_to: "none"
 version: 0.0.1
 
@@ -12,6 +12,7 @@ dependencies:
   sqflite_sqlcipher: 3.3.0
   sqflite: ^2.4.2
   path: ^1.9.1
+  flutter_secure_storage: 10.3.4
 
 dev_dependencies:
   flutter_test:
