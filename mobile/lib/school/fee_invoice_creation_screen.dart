@@ -270,7 +270,7 @@ class _FeeInvoiceCreationScreenState extends State<FeeInvoiceCreationScreen> {
 
   int? _amountInPesewas(String value) {
     final normalized = value.trim();
-    if (!RegExp(r'^\\d+(?:\\.\\d{1,2})?$').hasMatch(normalized)) return null;
+    if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(normalized)) return null;
     final parts = normalized.split('.');
     final whole = int.tryParse(parts.first);
     if (whole == null || whole > 90071992547409) return null;
