@@ -59,14 +59,13 @@ The coordinator is not yet connected to a real identity provider, configured API
 The Android local database stores an authorized cache of issued fee invoices and pending manual payment drafts. A payment draft and its generic sync-outbox operation are written in one SQLite transaction. The client checks the last cached invoice balance and reserves the sum of locally pending drafts to reduce accidental over-entry while offline. This is only a convenience check: the server revalidates the signed-in administrator, invoice status, operation ID and authoritative remaining balance before accepting the payment. A successful sync stores the server receipt number locally. Failed or conflicting operations remain visible in local storage for review; network/server failures leave pending operations queued. The fee sync coordinator is implemented as a data-layer component but is not yet connected to a finished fee screen or automatic background scheduler.
 
 
-## Timetable and calendar preview persistence
+## Empty school-data sections
 
-SQLite schema version 12 adds two isolated local tables:
-- `preview_timetable_lessons` stores fictional lesson examples and edits.
-- `preview_calendar_events` stores fictional event examples and edits.
+The timetable, calendar, homework, communication and results screens display empty states until Lion of Judah provides and approves the real records. The screens do not seed sample classes, teachers, dates, assignments, messages, pupils, marks or grades.
 
-The preview repository seeds examples only when both preview tables are empty, then preserves user additions across screen exits, app restarts and additive app upgrades. These rows have no school ID, are never written to the sync outbox, and must not be treated as authorized school records. The preview screen labels the data as device-only demo content. Real timetable/calendar records require authenticated school-scoped APIs and role authorization before they can be introduced.
+Legacy local preview tables remain isolated from school-scoped caches and the synchronization outbox. SQLite schema version 15 removes only the exact built-in example rows previously inserted by older app versions. It does not clear unrelated local records or user-created drafts. No new example rows are inserted.
 
+Live records require authenticated school-scoped APIs, verified guardian/student links, role-based server authorization and an approved synchronization process. Never treat local preview data as an official school record.
 
 ## Homework preview persistence
 

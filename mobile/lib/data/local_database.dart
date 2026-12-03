@@ -12,7 +12,7 @@ class LocalDatabase {
   LocalDatabase.forTesting(Database database) : _database = database;
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 14;
+  static const int schemaVersion = 15;
 
   Database? _database;
 
@@ -567,6 +567,72 @@ class LocalDatabase {
       await db.insert(
         'app_metadata',
         {'key': 'schema_version', 'value': '14'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+
+    if (oldVersion < 15 && newVersion >= 15) {
+      // Remove only the exact built-in examples inserted by earlier preview
+      // screens. Do not clear user-created drafts or unrelated local records.
+      await db.delete(
+        'preview_timetable_lessons',
+        where: "subject = ? AND school_class = ? AND teacher = ? AND day = ? AND start_time = ? AND end_time = ?",
+        whereArgs: ['Mathematics', 'JHS 1', 'Mr. Mensah', 'Monday', '8:00', '8:40'],
+      );
+      await db.delete(
+        'preview_timetable_lessons',
+        where: "subject = ? AND school_class = ? AND teacher = ? AND day = ? AND start_time = ? AND end_time = ?",
+        whereArgs: ['English Language', 'JHS 1', 'Mrs. Owusu', 'Monday', '8:40', '9:20'],
+      );
+      await db.delete(
+        'preview_timetable_lessons',
+        where: "subject = ? AND school_class = ? AND teacher = ? AND day = ? AND start_time = ? AND end_time = ?",
+        whereArgs: ['Integrated Science', 'JHS 1', 'Mr. Boateng', 'Tuesday', '9:20', '10:00'],
+      );
+      await db.delete(
+        'preview_timetable_lessons',
+        where: "subject = ? AND school_class = ? AND teacher = ? AND day = ? AND start_time = ? AND end_time = ?",
+        whereArgs: ['Social Studies', 'JHS 2', 'Mrs. Asare', 'Monday', '10:20', '11:00'],
+      );
+      await db.delete(
+        'preview_calendar_events',
+        where: 'title = ? AND event_date = ? AND details = ?',
+        whereArgs: ['Term begins', '2027-01-05T00:00:00.000', 'First day of the new term'],
+      );
+      await db.delete(
+        'preview_calendar_events',
+        where: 'title = ? AND event_date = ? AND details = ?',
+        whereArgs: ['Mid-term break', '2027-02-15T00:00:00.000', 'School closes for the break'],
+      );
+      await db.delete(
+        'preview_calendar_events',
+        where: 'title = ? AND event_date = ? AND details = ?',
+        whereArgs: ['End-of-term examinations', '2027-03-22T00:00:00.000', 'Examination week'],
+      );
+      await db.delete(
+        'preview_homework_assignments',
+        where: 'title = ? AND subject = ? AND school_class = ? AND instructions = ?',
+        whereArgs: ['Write a short composition', 'English Language', 'JHS 1', 'Write about your favourite school subject.'],
+      );
+      await db.delete(
+        'preview_homework_assignments',
+        where: 'title = ? AND subject = ? AND school_class = ? AND instructions = ?',
+        whereArgs: ['Practise fractions', 'Mathematics', 'JHS 1', 'Complete five practice questions in your exercise book.'],
+      );
+      await db.delete(
+        'preview_communication_items',
+        where: "item_type = 'notice' AND title = ? AND body = ?",
+        whereArgs: ['Parent meeting', 'A parent meeting is planned for Friday at 2:00 pm. Please confirm the date with the school office.'],
+      );
+      await db.delete(
+        'preview_communication_items',
+        where: "item_type = 'notice' AND title = ? AND body = ?",
+        whereArgs: ['Awofo nhyiam', 'Wɔahyɛ awofo nhyiam ama Fida awia 2:00. Yɛsrɛ mo, monhwɛ da no mu den wɔ sukuu adwumayɛbea.'],
+      );
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '15'},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
