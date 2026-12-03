@@ -14,7 +14,7 @@
 
 The app declares Dart `>=3.6.0 <4.0.0` and currently depends on `sqflite: ^2.4.2`.
 
-The `sqflite_sqlcipher` package offers an sqflite-like API and SQLCipher 4.x. The newest 3.4.1 release requires Dart 3.9 and Flutter 3.35. The 3.3.0 release line supports Dart 3.3+, but the app's actual CI Flutter version and Android build must be checked before choosing any version. The package is MIT-licensed. Its documentation also requires an Android ProGuard keep rule for `net.sqlcipher.**` in release builds.
+The `sqflite_sqlcipher` package offers an sqflite-like API and SQLCipher 4.x. Versions 3.3.0, 3.4.0, and 3.4.1 are listed with a Dart 3.3 minimum for 3.3.0 and Dart 3.9 for 3.4.x. The 3.4.0 changelog raises the minimum Flutter version to 3.35 to support Android SDK 36. The app's CI uses the moving Flutter stable channel, so the exact CI Flutter/Dart/Android SDK versions must be pinned or recorded before choosing a package version. The 3.3.0 line may fit the declared Dart floor, but it must not be assumed to work with the generated Android SDK/Gradle setup. The package is MIT-licensed. Its documentation also requires an Android ProGuard keep rule for `net.sqlcipher.**` in release builds.
 
 References:
 - https://pub.dev/packages/sqflite_sqlcipher
