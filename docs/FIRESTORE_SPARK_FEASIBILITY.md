@@ -364,3 +364,16 @@ A separate read-only review of the current Flutter app found an existing sign-ou
 - the lifecycle repository has tests for account-owned pending-work counts, cache clearing, draft preservation and rollback if cleanup fails.
 
 However, the current local database is standard SQLite, not an app-level encrypted SQLCipher database. Some student-registration drafts are AES-GCM encrypted with a key in Android secure storage, but other offline caches and queued attendance/fee/result payloads are stored as ordinary SQLite values. Android's app sandbox is useful protection, but it is not a substitute for protecting sensitive school data at rest on shared or lost devices. A reviewed database-encryption/key-recovery design and physical Android shared-device tests remain production blockers. Do not load real school records into this app yet.
+
+
+## Latest emulator verification — 41 scenarios (3 December 2026)
+
+GitHub Actions workflow run 34 (ID `47081482052`) completed successfully for commit `b03c85e79a9fec3740b5226a0bf9a4caaae0f857`. The `firestore-rules` job completed successfully and the Firestore Emulator test output reported **41 passing (4s), 0 failing**.
+
+The four additional regression scenarios cover:
+- rejecting private identity/contact fields in the shared student directory;
+- preventing guardians and teachers from reading the restricted private student collection;
+- allowing the active administrator to read the private student collection;
+- maintaining the restricted student directory field boundary.
+
+This updates the verified synthetic emulator test count from 39 to 41. It does not close the outstanding production blockers: no Firestore database or client integration exists, the first-admin bootstrap/recovery is not rehearsed, trusted audit events are not implemented, payments remain blocked, export/restore is not demonstrated, and offline cached data cannot be remotely erased while a device is disconnected. Keep this branch as a draft feasibility prototype.
