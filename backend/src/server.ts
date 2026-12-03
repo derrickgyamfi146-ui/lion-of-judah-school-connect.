@@ -1541,13 +1541,20 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
 export function createApiServer(dependencies: ApiDependencies & {
   rateLimitMaxRequests?: number;
   rateLimitWindowMs?: number;
+  guardianLinkRequestRateLimitMaxRequests?: number;
+  guardianLinkRequestRateLimitWindowMs?: number;
 }): Server {
   const rateLimiter = new AuthenticatedRequestRateLimiter(
     dependencies.rateLimitMaxRequests ?? 600,
     dependencies.rateLimitWindowMs ?? 60_000,
   );
+  // A smaller per-account limit protects the school review queue from spam.
+  const guardianLinkRequestRateLimiter = new AuthenticatedRequestRateLimiter(
+    dependencies.guardianLinkRequestRateLimitMaxRequests ?? 10,
+    dependencies.guardianLinkRequestRateLimitWindowMs ?? 60_000,
+  );
   return createServer((request, response) => {
-    void handleRequest(request, response, dependencies, rateLimiter);
+    void handleRequest(request, response, dependencies, rateLimiter, guardianLinkRequestRateLimiter);
   });
 }
 
@@ -1556,6 +1563,7 @@ async function handleRequest(
   response: ServerResponse,
   dependencies: ApiDependencies,
   rateLimiter: AuthenticatedRequestRateLimiter,
+  guardianLinkRequestRateLimiter: AuthenticatedRequestRateLimiter,
 ): Promise<void> {
   const requestId = randomUUID();
   try {
@@ -1578,6 +1586,18 @@ async function handleRequest(
         message: "Too many requests. Wait briefly and try again.",
       }, requestId);
       return;
+    }
+    if (request.method === "POST" &&
+        /^\\/v1\\/schools\\/[^/]+\\/guardians\\/link-requests$/.test(url.pathname)) {
+      const guardianRequestLimit = guardianLinkRequestRateLimiter.consume(identitySubject);
+      if (!guardianRequestLimit.allowed) {
+        response.setHeader("retry-after", String(guardianRequestLimit.retryAfterSeconds));
+        send(response, 429, {
+          code: "GUARDIAN_LINK_REQUEST_RATE_LIMITED",
+          message: "Too many child-link requests. Wait briefly before sending another.",
+        }, requestId);
+        return;
+      }
     }
     const needsJsonBody = (request.method === "POST" || request.method === "PATCH") && (
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
