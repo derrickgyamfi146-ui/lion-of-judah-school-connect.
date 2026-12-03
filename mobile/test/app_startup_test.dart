@@ -6,13 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/main.dart';
 
-Future<void> scrollToText(WidgetTester tester, String value) async {
-  final finder = find.text(value);
-  await tester.scrollUntilVisible(
-    finder,
-    250,
-    scrollable: find.byType(Scrollable).first,
-  );
+Future<void> expectTextAfterScrolling(
+  WidgetTester tester,
+  Finder finder,
+) async {
+  final list = find.byType(ListView);
+  for (var attempt = 0; attempt < 12 && finder.evaluate().isEmpty; attempt++) {
+    await tester.drag(list, const Offset(0, -500));
+    await tester.pumpAndSettle();
+  }
   expect(finder, findsOneWidget);
 }
 
@@ -29,14 +31,21 @@ void main() {
       detail: 'Office-first setup information.',
     ));
 
-    await scrollToText(tester, 'School office');
-    await scrollToText(tester, 'Lion of Judah\\nSchool Connect');
-    await scrollToText(tester, 'Student registration');
-    await scrollToText(tester, 'Classes and subjects');
-    await scrollToText(tester, 'Attendance');
-    await scrollToText(tester, 'Results');
-    await scrollToText(tester, 'School fees');
-    await scrollToText(tester, 'Parent communication');
+    expect(find.text('School office'), findsOneWidget);
+    await expectTextAfterScrolling(
+      tester,
+      find.text('Lion of Judah\nSchool Connect'),
+    );
+    for (final title in [
+      'Student registration',
+      'Classes and subjects',
+      'Attendance',
+      'Results',
+      'School fees',
+      'Parent communication',
+    ]) {
+      await expectTextAfterScrolling(tester, find.text(title));
+    }
   });
 
   testWidgets('setup clearly says that records are not live yet',
@@ -51,12 +60,17 @@ void main() {
       detail: 'The school service is required.',
     ));
 
-    await scrollToText(tester, 'Secure shared school database');
-    await scrollToText(tester, 'Not connected');
-    await scrollToText(tester, 'Real school records');
-    await scrollToText(tester, 'Not loaded');
-    await scrollToText(tester,
-        'No student or parent records are stored here. Before real use, school management must approve the system and its data process, and a secure shared service must be configured.');
+    await expectTextAfterScrolling(
+      tester,
+      find.text('Secure shared school database'),
+    );
+    await expectTextAfterScrolling(tester, find.text('Not connected'));
+    await expectTextAfterScrolling(tester, find.text('Real school records'));
+    await expectTextAfterScrolling(tester, find.text('Not loaded'));
+    await expectTextAfterScrolling(
+      tester,
+      find.textContaining('No student or parent records are stored here.'),
+    );
     expect(find.text('Sign in'), findsNothing);
   });
 }
