@@ -88,7 +88,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
         schoolId: membership.schoolId,
       );
       return students.length;
-    });
+    }).catchError((_) => 0);
   }
 
   Future<void> _refreshRoster() async {
