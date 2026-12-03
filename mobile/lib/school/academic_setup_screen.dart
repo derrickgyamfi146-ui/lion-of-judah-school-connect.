@@ -34,6 +34,7 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
   List<Map<String, Object?>> _years = [];
   List<Map<String, Object?>> _terms = [];
   List<Map<String, Object?>> _subjects = [];
+  List<SchoolClassRecord> _classes = [];
   String? _selectedYearId;
   bool _loading = true;
   bool _saving = false;
@@ -76,12 +77,14 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
         academicYearId: selected,
       );
       final subjects = await widget.api.fetchSchoolSubjects(widget.schoolId);
+      final classes = await widget.api.fetchSchoolClasses(widget.schoolId);
       if (!mounted) return;
       setState(() {
         _years = years;
         _selectedYearId = selected;
         _terms = terms;
         _subjects = subjects;
+        _classes = classes;
         _loading = false;
       });
     } catch (error) {
@@ -94,6 +97,60 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
       });
     }
   }
+
+  Future<void> _toggleArchive({
+    required String type,
+    required String id,
+    required bool archived,
+    required String label,
+  }) async {
+    final action = archived ? 'reactivate' : 'archive';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${archived ? 'Reactivate' : 'Archive'} $label?'),
+        content: Text(
+          archived
+              ? 'This record will become available for new school work again. Historical records remain unchanged.'
+              : 'This record will be hidden from normal active lists. Historical attendance, results and fee records will remain intact.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(archived ? 'Reactivate' : 'Archive'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _save(() => widget.api.setAcademicRecordArchived(
+          schoolId: widget.schoolId,
+          recordType: type,
+          recordId: id,
+          archived: !archived,
+        ));
+  }
+
+  Widget _archiveAction({
+    required String type,
+    required String id,
+    required bool archived,
+    required String label,
+  }) => TextButton(
+        onPressed: _saving
+            ? null
+            : () => _toggleArchive(
+                  type: type,
+                  id: id,
+                  archived: archived,
+                  label: label,
+                ),
+        child: Text(archived ? 'Reactivate' : 'Archive'),
+      );
 
   Future<void> _pickDate(TextEditingController controller) async {
     final initial = DateTime.tryParse(controller.text) ?? DateTime.now();
@@ -240,6 +297,18 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
                         const SizedBox(height: 10),
                         _dateField('End date', _yearEnd),
                         const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                        ..._years.map((year) {
+                          final archived = year['archivedAt'] != null;
+                          final id = year['id'] as String;
+                          final name = year['name'] as String? ?? 'Academic year';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(name),
+                            subtitle: Text(archived ? 'Archived' : (year['status'] as String? ?? 'Recorded')),
+                            trailing: _archiveAction(type: 'academic-years', id: id, archived: archived, label: name),
+                          );
+                        }),
                         FilledButton.icon(
                           onPressed: _saving
                               ? null
@@ -274,6 +343,18 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
                         const SizedBox(height: 10),
                         _dateField('End date', _termEnd),
                         const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                        ..._terms.map((term) {
+                          final archived = term['archivedAt'] != null || term['isActive'] == false;
+                          final id = term['id'] as String;
+                          final name = term['name'] as String? ?? 'Term';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(name),
+                            subtitle: Text(archived ? 'Archived' : 'Active'),
+                            trailing: _archiveAction(type: 'terms', id: id, archived: archived, label: name),
+                          );
+                        }),
                         FilledButton.icon(
                           onPressed: _saving || _selectedYearId == null
                               ? null
@@ -312,6 +393,19 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                        ..._classes.map((schoolClass) {
+                          final archived = !schoolClass.isActive;
+                          final name = schoolClass.streamName == null || schoolClass.streamName!.isEmpty
+                              ? schoolClass.name
+                              : '${schoolClass.name} - ${schoolClass.streamName}';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(name),
+                            subtitle: Text(archived ? 'Archived' : 'Active'),
+                            trailing: _archiveAction(type: 'classes', id: schoolClass.id, archived: archived, label: name),
+                          );
+                        }),
                         FilledButton.icon(
                           onPressed: _saving || _selectedYearId == null
                               ? null
@@ -349,6 +443,18 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                        ..._subjects.map((subject) {
+                          final archived = subject['isActive'] == false;
+                          final id = subject['id'] as String;
+                          final name = subject['name'] as String? ?? 'Subject';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(name),
+                            subtitle: Text('${subject['code'] ?? ''} • ${archived ? 'Archived' : 'Active'}'),
+                            trailing: _archiveAction(type: 'subjects', id: id, archived: archived, label: name),
+                          );
+                        }),
                         FilledButton.icon(
                           onPressed: _saving
                               ? null
