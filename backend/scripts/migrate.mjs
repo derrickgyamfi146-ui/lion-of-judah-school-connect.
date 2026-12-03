@@ -26,7 +26,13 @@ export function stripTransactionEnvelope(sql, filename = "migration") {
     index !== beginLines[0] && index !== commitLines[0],
   ).join("\n").trim();
 
-  if (!body) throw new Error(`${filename} contains no SQL statements.`);
+  const executableBody = body
+    .replace(/--[^\\r\\n]*/g, "")
+    .replace(/\\/\\*[\\s\\S]*?\\*\\//g, "")
+    .trim();
+  if (!executableBody) {
+    throw new Error(`${filename} contains no SQL statements.`);
+  }
   return body;
 }
 
@@ -51,7 +57,7 @@ async function listMigrations(directory) {
 }
 
 export async function applyMigrations(client, directory) {
-  await client.query("SELECT pg_advisory_lock(hashtext($1))", [LOCK_NAME]);
+  await client.query("SELECT pg_advisory_lock(hashtext($1)::bigint)", [LOCK_NAME]);
   try {
     const state = await client.query(
       "SELECT to_regclass('public.schools') AS schools, " +
@@ -118,7 +124,7 @@ export async function applyMigrations(client, directory) {
       process.stdout.write(`Applied: ${filename}\n`);
     }
   } finally {
-    await client.query("SELECT pg_advisory_unlock(hashtext($1))", [LOCK_NAME]);
+    await client.query("SELECT pg_advisory_unlock(hashtext($1)::bigint)", [LOCK_NAME]);
   }
 }
 
