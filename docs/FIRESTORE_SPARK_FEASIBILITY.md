@@ -205,3 +205,22 @@ The prototype was tightened after reviewing the first rules and test pass:
 The expanded suite now contains 16 test cases. GitHub Actions run 6 was observed starting for the latest workflow commit; its job was still running when this document was updated. No passing result is claimed yet.
 
 These changes reduce specific risks but do not solve the outstanding admin bootstrap, query-scope, audit, backup/restore, offline-cache, and payment-processing gates. This remains a non-production prototype.
+
+
+## First emulator CI result (3 December 2026)
+
+GitHub Actions run 6 completed successfully for the initial expanded rules suite:
+
+- Firestore Emulator started successfully.
+- Dependency installation completed.
+- **16 tests passed; 0 failed.**
+- The job and workflow concluded with success.
+
+This confirms the rules syntax and the 16 test scenarios in that run execute successfully in the emulator. It does **not** certify the complete system or production readiness.
+
+After that successful run, three additional test areas were added to the test file:
+- isolation between different school namespaces;
+- denial of an unfiltered teacher roster query and allowance of an assigned-class query;
+- guardian access to published results but denial of draft results.
+
+Those three newer tests have not yet been confirmed by a subsequent CI run. They must not be counted as passing until a new workflow run reports success.
