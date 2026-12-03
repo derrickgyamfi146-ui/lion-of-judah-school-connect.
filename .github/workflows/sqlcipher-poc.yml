@@ -73,18 +73,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 2048 -cores 2
           disable-animations: true
           working-directory: mobile/tooling/sqlcipher_poc
+          # The action starts the emulator and waits for boot. Keep each command
+          # on its own line; this action executes script lines individually.
           script: |
-            set -eux
-            adb wait-for-device
-            for attempt in $(seq 1 90); do
-              booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$booted" = "1" ]; then
-                break
-              fi
-              sleep 2
-            done
-            test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb devices -l
             flutter pub get
             flutter test integration_test/sqlcipher_smoke_test.dart -d emulator-5554
 
