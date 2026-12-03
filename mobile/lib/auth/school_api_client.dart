@@ -137,23 +137,36 @@ class SchoolApiClient {
     );
   }
 
-  Future<List<Map<String, Object?>>> fetchAcademicYears(String schoolId) =>
-      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years');
+  Future<List<Map<String, Object?>>> fetchAcademicYears(
+    String schoolId, {
+    bool includeArchived = false,
+  }) => _fetchSchoolItems(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years${includeArchived ? '?includeArchived=true' : ''}',
+      );
 
   Future<List<Map<String, Object?>>> fetchSchoolTerms(
     String schoolId, {
     String? academicYearId,
+    bool includeArchived = false,
   }) {
-    final query = academicYearId == null
-        ? ''
-        : '?academicYearId=${Uri.encodeQueryComponent(academicYearId)}';
+    final parameters = <String, String>{
+      if (academicYearId != null) 'academicYearId': academicYearId,
+      if (includeArchived) 'includeArchived': 'true',
+    };
+    final query = parameters.isEmpty ? '' : '?'
+        + parameters.entries.map((entry) =>
+            '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}').join('&');
     return _fetchSchoolItems(
       '/v1/schools/${Uri.encodeComponent(schoolId)}/terms$query',
     );
   }
 
-  Future<List<Map<String, Object?>>> fetchSchoolSubjects(String schoolId) =>
-      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/subjects');
+  Future<List<Map<String, Object?>>> fetchSchoolSubjects(
+    String schoolId, {
+    bool includeArchived = false,
+  }) => _fetchSchoolItems(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/subjects${includeArchived ? '?includeArchived=true' : ''}',
+      );
 
   Future<List<Map<String, Object?>>> _fetchSchoolItems(String path) async {
     final body = await _getJson(path);
@@ -226,6 +239,22 @@ class SchoolApiClient {
         },
       );
 
+  Future<Map<String, Object?>> setAcademicRecordArchived({
+    required String schoolId,
+    required String recordType,
+    required String recordId,
+    required bool archived,
+  }) {
+    const allowed = {'academic-years', 'terms', 'classes', 'subjects'};
+    if (!allowed.contains(recordType)) {
+      throw ArgumentError.value(recordType, 'recordType', 'Unsupported academic record type.');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/academic-records/$recordType/${Uri.encodeComponent(recordId)}',
+      {'archived': archived},
+    );
+  }
+
   Future<Map<String, Object?>> createSchoolSubject({
     required String schoolId,
     required String name,
@@ -236,10 +265,13 @@ class SchoolApiClient {
         {'name': name, 'code': code},
       );
 
-  Future<List<SchoolClassRecord>> fetchSchoolClasses(String schoolId) async {
+  Future<List<SchoolClassRecord>> fetchSchoolClasses(
+    String schoolId, {
+    bool includeArchived = false,
+  }) async {
     _requireSchoolId(schoolId);
     final body = await _getJson(
-      '/v1/schools/${Uri.encodeComponent(schoolId)}/classes',
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/classes${includeArchived ? '?includeArchived=true' : ''}',
     );
     final items = body['items'];
     if (items is! List) {

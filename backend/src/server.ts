@@ -137,6 +137,19 @@ async function route(
       if (role !== "school_admin") {
         throw new ApiError(403, "FEE_INVOICE_CREATE_DENIED", "Only school administrators can issue fee invoices.");
       }
+      const activePeriod = await db.query(
+        `SELECT 1 AS academic_period_is_active
+           FROM public.terms t
+           JOIN public.academic_years ay
+             ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+          WHERE t.school_id = $1 AND t.id = $2 AND t.academic_year_id = $3
+            AND t.archived_at IS NULL AND ay.archived_at IS NULL
+          LIMIT 1`,
+        [schoolId, input.termId, input.academicYearId],
+      );
+      if (!activePeriod.rows[0]) {
+        throw new ApiError(409, "ACADEMIC_PERIOD_ARCHIVED", "Fee invoices can only be issued for a term in an active academic year.");
+      }
       try {
         return await createFeeInvoice(db, schoolId, userId, input);
       } catch (error) {
@@ -573,6 +586,26 @@ async function route(
       if (role !== "school_admin" && role !== "teacher") {
         throw new ApiError(403, "RESULT_CREATE_DENIED", "Only school administrators and assigned teachers can enter results.");
       }
+      const activePeriod = await db.query(
+        `SELECT 1 AS academic_period_is_active
+           FROM public.terms t
+           JOIN public.academic_years ay
+             ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+           JOIN public.school_classes sc
+             ON sc.school_id = t.school_id AND sc.id = $3
+            AND sc.academic_year_id = t.academic_year_id AND sc.is_active = true
+           JOIN public.subjects sub
+             ON sub.school_id = t.school_id AND sub.id = $4 AND sub.is_active = true
+           JOIN public.students st
+             ON st.school_id = t.school_id AND st.id = $2 AND st.class_id = sc.id
+          WHERE t.school_id = $1 AND t.id = $5
+            AND t.archived_at IS NULL AND ay.archived_at IS NULL
+          LIMIT 1`,
+        [schoolId, studentId, classId, subjectId, termId],
+      );
+      if (!activePeriod.rows[0]) {
+        throw new ApiError(409, "ACADEMIC_RECORD_INACTIVE", "Results can only be entered for an active term, academic year, class, subject and student-class relationship.");
+      }
       try {
         const inserted = await db.query(
           `INSERT INTO public.student_results
@@ -802,6 +835,7 @@ async function route(
            JOIN public.academic_years ay
              ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
           WHERE t.school_id = $1
+            AND t.archived_at IS NULL AND ay.archived_at IS NULL
           ORDER BY t.start_date DESC, t.id DESC LIMIT 50`,
         [schoolId],
       );
@@ -1033,6 +1067,92 @@ async function route(
     return { status: 200, body };
   }
 
+  const academicRecordArchiveMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-records\/(academic-years|terms|classes|subjects)\/([^/]+)$/);
+  if (method === "PATCH" && academicRecordArchiveMatch) {
+    const schoolId = academicRecordArchiveMatch[1]!;
+    const recordType = academicRecordArchiveMatch[2]! as "academic-years" | "terms" | "classes" | "subjects";
+    const recordId = academicRecordArchiveMatch[3]!;
+    if (!isUuid(schoolId) || !isUuid(recordId)) {
+      throw new ApiError(400, "INVALID_ACADEMIC_RECORD_ID", "The school or academic record ID is invalid.");
+    }
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody) ||
+        typeof (requestBody as Record<string, unknown>).archived !== "boolean") {
+      throw new ApiError(400, "INVALID_ARCHIVE_STATE", "Provide archived as true or false.");
+    }
+    const archived = (requestBody as Record<string, unknown>).archived as boolean;
+    const config = {
+      "academic-years": { table: "academic_years", column: "archived_at", value: archived ? "now()" : "NULL", activeOnly: false },
+      "terms": { table: "terms", column: "archived_at", value: archived ? "now()" : "NULL", activeOnly: false },
+      "classes": { table: "school_classes", column: "is_active", value: archived ? "false" : "true", activeOnly: true },
+      "subjects": { table: "subjects", column: "is_active", value: archived ? "false" : "true", activeOnly: true },
+    } as const;
+    const selected = config[recordType];
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "ACADEMIC_RECORD_ARCHIVE_DENIED", "Only school administrators can archive or reactivate academic records.");
+      }
+      if (archived && recordType === "academic-years") {
+        const children = await db.query(
+          `SELECT
+             (SELECT count(*) FROM public.terms
+               WHERE school_id = $1 AND academic_year_id = $2 AND archived_at IS NULL) +
+             (SELECT count(*) FROM public.school_classes
+               WHERE school_id = $1 AND academic_year_id = $2 AND is_active = true)
+             AS active_children`,
+          [schoolId, recordId],
+        );
+        if (Number(children.rows[0]?.active_children ?? 0) > 0) {
+          throw new ApiError(409, "ACADEMIC_YEAR_HAS_ACTIVE_RECORDS", "Archive the year's active terms and classes first. No historical records will be deleted.");
+        }
+      }
+      if (archived && recordType === "classes") {
+        const activeStudents = await db.query(
+          "SELECT 1 FROM public.students WHERE school_id = $1 AND class_id = $2 AND student_status = 'active' LIMIT 1",
+          [schoolId, recordId],
+        );
+        if (activeStudents.rows.length > 0) {
+          throw new ApiError(409, "CLASS_HAS_ACTIVE_STUDENTS", "Move active students to another class before archiving this class.");
+        }
+        const assignments = await db.query(
+          "SELECT 1 FROM public.teaching_assignments WHERE school_id = $1 AND class_id = $2 AND assignment_status = 'active' LIMIT 1",
+          [schoolId, recordId],
+        );
+        if (assignments.rows.length > 0) {
+          throw new ApiError(409, "CLASS_HAS_ACTIVE_ASSIGNMENTS", "Archive or reassign this class's active teacher assignments first.");
+        }
+      }
+      if (archived && recordType === "subjects") {
+        const assignments = await db.query(
+          "SELECT 1 FROM public.teaching_assignments WHERE school_id = $1 AND subject_id = $2 AND assignment_status = 'active' LIMIT 1",
+          [schoolId, recordId],
+        );
+        if (assignments.rows.length > 0) {
+          throw new ApiError(409, "SUBJECT_HAS_ACTIVE_ASSIGNMENTS", "Archive or reassign this subject's active teacher assignments first.");
+        }
+      }
+      const updated = await db.query(
+        `UPDATE public.${selected.table}
+            SET ${selected.column} = ${selected.value}
+          WHERE school_id = $1 AND id = $2
+          RETURNING id::text AS id`,
+        [schoolId, recordId],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "ACADEMIC_RECORD_NOT_FOUND", "The academic record was not found in this school.");
+      }
+      await db.query(
+        `INSERT INTO public.audit_events
+           (school_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+        [schoolId, userId, archived ? "academic_record_archived" : "academic_record_reactivated",
+          recordType, recordId, JSON.stringify({ archived })],
+      );
+      return { id: recordId, type: recordType, archived };
+    });
+    return { status: 200, body };
+  }
+
   const academicYearsPostMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-years$/);
   if (method === "POST" && academicYearsPostMatch) {
     const schoolId = academicYearsPostMatch[1]!;
@@ -1173,15 +1293,20 @@ async function route(
     const schoolId = academicYearsMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_YEAR_LIST_DENIED", "Only school administrators can view archived academic years.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, start_date::text AS "startDate",
-                end_date::text AS "endDate", status
+                end_date::text AS "endDate", status,
+                archived_at AS "archivedAt"
            FROM public.academic_years
-          WHERE school_id = $1
+          WHERE school_id = $1 AND (archived_at IS NULL OR $2::boolean)
           ORDER BY start_date DESC, id`,
-        [schoolId],
+        [schoolId, includeArchived],
       );
       return { items: result.rows };
     });
@@ -1197,17 +1322,22 @@ async function route(
       throw new ApiError(400, "INVALID_ACADEMIC_YEAR_ID", "The academic year ID is invalid.");
     }
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
-      const values: unknown[] = [schoolId];
-      const yearFilter = academicYearId ? " AND academic_year_id = $2" : "";
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_TERM_LIST_DENIED", "Only school administrators can view archived terms.");
+      }
+      const values: unknown[] = [schoolId, includeArchived];
+      const yearFilter = academicYearId ? " AND academic_year_id = $3" : "";
       if (academicYearId) values.push(academicYearId);
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 academic_year_id::text AS "academicYearId",
                 name, start_date::text AS "startDate",
-                end_date::text AS "endDate"
+                end_date::text AS "endDate", is_active AS "isActive",
+                archived_at AS "archivedAt"
            FROM public.terms
-          WHERE school_id = $1${yearFilter}
+          WHERE school_id = $1 AND (archived_at IS NULL OR $2::boolean)${yearFilter}
           ORDER BY start_date, id`,
         values,
       );
@@ -1225,13 +1355,17 @@ async function route(
       if (role !== "school_admin" && role !== "teacher") {
         throw new ApiError(403, "SUBJECT_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the subject list.");
       }
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_SUBJECT_LIST_DENIED", "Only school administrators can view archived subjects.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, code, is_active AS "isActive"
            FROM public.subjects
-          WHERE school_id = $1 AND is_active = true
+          WHERE school_id = $1 AND (is_active = true OR ($2 = 'school_admin' AND $3::boolean))
           ORDER BY name, code, id`,
-        [schoolId],
+        [schoolId, role, includeArchived],
       );
       return { items: result.rows };
     });
@@ -1247,13 +1381,17 @@ async function route(
       if (role !== "school_admin" && role !== "teacher") {
         throw new ApiError(403, "CLASS_LIST_ACCESS_DENIED", "Only school administrators and teachers can load the class roster.");
       }
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_CLASS_LIST_DENIED", "Only school administrators can view archived classes.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, stream_name AS "streamName", is_active AS "isActive"
            FROM public.school_classes
-          WHERE school_id = $1 AND is_active = true
+          WHERE school_id = $1 AND (is_active = true OR ($2 = 'school_admin' AND $3::boolean))
           ORDER BY name, stream_name, id`,
-        [schoolId],
+        [schoolId, role, includeArchived],
       );
       return { items: result.rows };
     });
@@ -1429,6 +1567,7 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/results$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/academic-records\/(academic-years|terms|classes|subjects)\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links$/.test(url.pathname)
