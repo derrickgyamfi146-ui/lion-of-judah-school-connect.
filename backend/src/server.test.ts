@@ -1443,7 +1443,10 @@ test("an assignment cannot be reactivated for a teacher with inactive employment
     query: async (sql) => {
       if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
-      if (sql.includes("FROM public.teaching_assignments ta")) {
+      if (sql.includes("FROM public.teaching_assignments")) {
+        return { rows: [{ staffUserId: "10000000-0000-4000-8000-000000000002" }] };
+      }
+      if (sql.includes("FROM public.staff_profiles sp")) {
         assert.match(sql, /FOR UPDATE OF sp/);
         return { rows: [{ employmentStatus: "left", membershipStatus: "active" }] };
       }
