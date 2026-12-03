@@ -159,13 +159,21 @@ jobs:
         working-directory: mobile
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
 
-      - name: Install Android NDK
+      - name: Install Android NDK with retry
         run: |
-          set -e
+          set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --install "ndk;28.2.13676358"
+          for attempt in 1 2 3; do
+            if yes | "$SDKMANAGER" --install "ndk;28.2.13676358"; then
+              exit 0
+            fi
+            rm -rf "$SDK_ROOT/ndk/28.2.13676358" "$SDK_ROOT/.temp"
+            sleep 5
+          done
+          echo "Android NDK installation failed after retries." >&2
+          exit 1
 
       - name: Build signed APK and App Bundle
         working-directory: mobile
