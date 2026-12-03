@@ -65,7 +65,9 @@ jobs:
       - name: Analyze isolated POC Dart code
         run: |
           flutter pub get
-          flutter analyze
+          # Analyze only checked-in source and integration tests. flutter create
+          # generates a demo widget_test.dart that is unrelated to this package.
+          flutter analyze lib integration_test
 
       - name: Run SQLCipher tests on Android emulator
         id: android-tests
