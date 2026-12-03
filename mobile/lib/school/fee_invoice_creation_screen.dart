@@ -273,9 +273,10 @@ class _FeeInvoiceCreationScreenState extends State<FeeInvoiceCreationScreen> {
     if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(normalized)) return null;
     final parts = normalized.split('.');
     final whole = int.tryParse(parts.first);
-    if (whole == null || whole > 90071992547409) return null;
+    if (whole == null) return null;
     final fraction = parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0'));
-    return whole * 100 + fraction;
+    final amount = whole * 100 + fraction;
+    return amount > 9007199254740991 ? null : amount;
   }
 
   Future<void> _issue() async {
