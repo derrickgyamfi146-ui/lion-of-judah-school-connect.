@@ -18,7 +18,10 @@ permissions:
 jobs:
   android-sqlcipher-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
+    env:
+      # GitHub's Linux runners may not expose KVM; explicitly allow QEMU TCG fallback.
+      ANDROID_I_WANT_MY_TCG: "yes"
     defaults:
       run:
         working-directory: mobile/tooling/sqlcipher_poc
