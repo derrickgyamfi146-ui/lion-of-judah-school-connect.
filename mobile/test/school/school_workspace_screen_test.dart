@@ -40,7 +40,9 @@ void main() {
       home: SchoolWorkspaceScreen(
         session: session,
         cache: cache,
-        onSignOut: () async => signedOut = true,
+        onSignOut: () async {
+          signedOut = true;
+        },
       ),
     ));
     await tester.pumpAndSettle();
