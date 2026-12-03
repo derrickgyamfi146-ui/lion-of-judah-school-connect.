@@ -4,6 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/main.dart';
 
 void main() {
+  testWidgets('development status compares repository and app honestly',
+      (tester) async {
+    await tester.pumpWidget(const LionSchoolApp());
+    final status = find.byKey(const Key('development-status'));
+    await tester.ensureVisible(status);
+    await tester.tap(status);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Development status'), findsOneWidget);
+    expect(find.text('IN GITHUB'), findsWidgets);
+    expect(find.text('IN THIS APP'), findsWidgets);
+    expect(find.textContaining('No fictional pupils'), findsOneWidget);
+    expect(find.textContaining('No invoice entry'), findsOneWidget);
+  });
+
   testWidgets('timetable and calendar are available without sample data',
       (tester) async {
     await tester.pumpWidget(const LionSchoolApp());
