@@ -5,7 +5,7 @@ export interface ProvisionSchoolMemberInput {
   displayName: string;
   firebaseUid: string;
   role: SchoolMemberRole;
-  authorizedAdminFirebaseUid: string;
+  schoolApprovalReference: string;
   operatorReference: string;
   staffNumber?: string;
 }
@@ -51,11 +51,11 @@ export function validateProvisionSchoolMemberInput(
 
   const displayName = boundedText(input.displayName, "Display name", 1, 160);
   const firebaseUid = boundedText(input.firebaseUid, "Firebase UID", 1, 128);
-  const authorizedAdminFirebaseUid = boundedText(
-    input.authorizedAdminFirebaseUid,
-    "Authorizing administrator Firebase UID",
-    1,
-    128,
+  const schoolApprovalReference = boundedText(
+    input.schoolApprovalReference,
+    "School approval reference",
+    2,
+    160,
   );
   const operatorReference = boundedText(input.operatorReference, "Operator reference", 2, 160);
 
@@ -69,16 +69,12 @@ export function validateProvisionSchoolMemberInput(
     throw new TypeError("Guardian accounts must not be assigned a staff number.");
   }
 
-  if (firebaseUid === authorizedAdminFirebaseUid) {
-    throw new TypeError("The target account and authorizing administrator must be different accounts.");
-  }
-
   return {
     schoolId,
     displayName,
     firebaseUid,
     role: input.role,
-    authorizedAdminFirebaseUid,
+    schoolApprovalReference,
     operatorReference,
     ...(staffNumber === undefined ? {} : { staffNumber }),
   };
@@ -89,12 +85,13 @@ function isTrue(value: unknown): boolean {
 }
 
 /**
- * Adds a pre-created Firebase identity to an active school using a trusted
- * operator connection. An active school administrator must authorize it.
+ * Maps a pre-created Firebase identity to an active school membership using
+ * a trusted owner/operator connection. The operator must verify the school's
+ * approval reference outside this command before running it.
  *
  * This cannot create school_admin memberships, change existing roles,
  * reactivate disabled accounts, verify guardian relationships, or assign
- * teachers to classes. Those actions need separate reviewed workflows.
+ * teachers to classes. Those actions require separate reviewed workflows.
  */
 export async function provisionSchoolMember(
   db: ProvisionDatabase,
@@ -111,8 +108,7 @@ export async function provisionSchoolMember(
     );
 
     const roleResult = await db.query(
-      `SELECT current_user AS role_name,
-              pg_has_role(current_user, 'school_app_api', 'MEMBER') AS is_runtime_api_role,
+      `SELECT pg_has_role(current_user, 'school_app_api', 'MEMBER') AS is_runtime_api_role,
               (
                 SELECT count(*) = 5 AND bool_and(c.relowner = (
                   SELECT oid FROM pg_roles WHERE rolname = current_user
@@ -135,27 +131,15 @@ export async function provisionSchoolMember(
       );
     }
 
-    const authorizerResult = await db.query(
-      `SELECT s.id::text AS school_id,
-              ua.id::text AS actor_user_id,
-              sm.id::text AS actor_membership_id
-         FROM public.schools s
-         JOIN public.school_memberships sm ON sm.school_id = s.id
-         JOIN public.user_accounts ua ON ua.id = sm.user_id
-        WHERE s.id = $1::uuid
-          AND s.status = 'active'
-          AND ua.identity_subject = $2
-          AND ua.account_active = true
-          AND sm.role = 'school_admin'
-          AND sm.status = 'active'
-        FOR UPDATE OF s, ua, sm`,
-      [input.schoolId, input.authorizedAdminFirebaseUid],
+    const schoolResult = await db.query(
+      `SELECT id::text AS id
+         FROM public.schools
+        WHERE id = $1::uuid AND status = 'active'
+        FOR UPDATE`,
+      [input.schoolId],
     );
-    const authorizer = authorizerResult.rows[0];
-    if (!authorizer) {
-      throw new Error(
-        "Provisioning requires an active school and an active school administrator who explicitly authorized this account.",
-      );
+    if (!schoolResult.rows[0]) {
+      throw new Error("The target school does not exist or is not active.");
     }
 
     const existingUserResult = await db.query(
@@ -253,17 +237,16 @@ export async function provisionSchoolMember(
     await db.query(
       `INSERT INTO public.audit_events
          (school_id, actor_user_id, action, entity_type, entity_id, details)
-       VALUES ($1::uuid, $2::uuid, 'school_member_provisioned',
-               'school_membership', $3::uuid, $4::jsonb)`,
+       VALUES ($1::uuid, NULL, 'school_member_provisioned',
+               'school_membership', $2::uuid, $3::jsonb)`,
       [
         input.schoolId,
-        String(authorizer.actor_user_id),
         membershipId,
         JSON.stringify({
           provisioning_method: "trusted_operator_cli",
           operator_reference: input.operatorReference,
+          school_approval_reference: input.schoolApprovalReference,
           role: input.role,
-          authorized_by_membership_id: String(authorizer.actor_membership_id),
           staff_profile_created: staffProfileCreated,
         }),
       ],
