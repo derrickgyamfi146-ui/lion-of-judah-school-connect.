@@ -1,6 +1,7 @@
 name: Firestore rules security tests
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "firebase/**"
