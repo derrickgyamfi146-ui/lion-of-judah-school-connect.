@@ -16,15 +16,17 @@ void main() {
     expect(find.text('IN GITHUB'), findsWidgets);
     expect(find.text('IN THIS APP'), findsWidgets);
 
-    // The status page is a long, lazily-built list. Scroll each assertion
-    // into view so the test checks the rendered content, not off-screen text.
-    await tester.ensureVisible(find.text('School fees'));
-    await tester.pumpAndSettle();
+    final statusList = find.byType(ListView).last;
+    final fees = find.text('School fees');
+    await tester.dragUntilVisible(fees, statusList, const Offset(0, -250));
     expect(find.textContaining('No invoice entry'), findsOneWidget);
 
     final noFictionalData = find.textContaining('No fictional pupils');
-    await tester.ensureVisible(noFictionalData);
-    await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      noFictionalData,
+      statusList,
+      const Offset(0, -250),
+    );
     expect(noFictionalData, findsOneWidget);
   });
 
