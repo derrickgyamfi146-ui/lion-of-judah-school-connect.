@@ -44,9 +44,11 @@ jobs:
       - name: Run SQLCipher tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
+          target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           disable-animations: true
           working-directory: mobile/tooling/sqlcipher_poc
           script: flutter pub get && flutter test integration_test/sqlcipher_smoke_test.dart -d emulator-5554
