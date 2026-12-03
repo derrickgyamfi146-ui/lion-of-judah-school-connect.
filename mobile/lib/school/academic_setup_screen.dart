@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../data/school_cache_repository.dart';
 
 /// School-administrator tools for creating academic years, terms, classes
 /// and subjects. Every write is submitted to the authenticated school API.
@@ -76,8 +77,8 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
         widget.schoolId,
         academicYearId: selected,
       );
-      final subjects = await widget.api.fetchSchoolSubjects(widget.schoolId);
-      final classes = await widget.api.fetchSchoolClasses(widget.schoolId);
+      final subjects = await widget.api.fetchSchoolSubjects(widget.schoolId, includeArchived: true);
+      final classes = await widget.api.fetchSchoolClasses(widget.schoolId, includeArchived: true);
       if (!mounted) return;
       setState(() {
         _years = years;
