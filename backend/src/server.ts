@@ -550,7 +550,7 @@ async function route(
   }
 
 
-  const feePaymentsMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/fees\\/payments$/);
+  const feePaymentsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/payments$/);
   if (method === "GET" && feePaymentsMatch) {
     const schoolId = feePaymentsMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
@@ -627,7 +627,7 @@ async function route(
     return { status: 200, body };
   }
 
-  const feePaymentReversalMatch = url.pathname.match(/^\\/v1\\/schools\\/([^/]+)\\/fees\\/payments\\/([^/]+)\\/reversals$/);
+  const feePaymentReversalMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/fees\/payments\/([^/]+)\/reversals$/);
   if (method === "POST" && feePaymentReversalMatch) {
     const schoolId = feePaymentReversalMatch[1]!;
     const paymentId = feePaymentReversalMatch[2]!;
