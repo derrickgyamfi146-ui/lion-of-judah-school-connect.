@@ -2011,6 +2011,7 @@ async function handleRequest(
     const needsJsonBody = (request.method === "POST" || request.method === "PATCH") && (
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/fees\/payments\/[^/]+\/reversals$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)
@@ -2040,6 +2041,10 @@ async function handleRequest(
     }
     if (error instanceof FeePaymentInputError) {
       send(response, 400, { code: "INVALID_FEE_PAYMENT", message: error.message }, requestId);
+      return;
+    }
+    if (error instanceof FeePaymentReversalInputError) {
+      send(response, 400, { code: "INVALID_FEE_PAYMENT_REVERSAL", message: error.message }, requestId);
       return;
     }
     if (error instanceof FeeBalanceExceededError) {
