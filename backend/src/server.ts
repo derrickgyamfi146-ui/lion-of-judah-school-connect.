@@ -1077,7 +1077,8 @@ async function route(
             AND employment_status = 'active'
           ORDER BY display_name, user_id`,
         [schoolId],
-      );      return { items: result.rows };
+      );
+      return { items: result.rows };
     });
     return { status: 200, body };
   }
@@ -1101,7 +1102,8 @@ async function route(
                 account_active AS "accountActive"
            FROM public.list_school_staff($1)`,
         [schoolId],
-      );      return { items: result.rows };
+      );
+      return { items: result.rows };
     });
     return { status: 200, body };
   }
