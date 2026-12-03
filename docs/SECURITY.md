@@ -40,4 +40,6 @@ Until a complete encrypted-database migration is implemented and tested:
 - Do not fix this by deleting the existing database or requiring users to uninstall. Any migration must preserve the current database filename, Android application ID, signing identity, all tables, indexes, pending outbox operations and local drafts.
 - Require a random key protected by Android secure storage, a verified migration/rollback process, crash/power-loss tests, backup and restore tests, and key-loss recovery planning before approval.
 
-The isolated SQLCipher proof of concept remains separate from the production app and does not close this gate. See `docs/OFFLINE_STUDENT_RECORDS_DESIGN.md` for the offline student-record requirements. Do not treat the separate prototype as production encryption.
+The isolated SQLCipher schema-export proof has passed on an Android emulator and is kept separate from the production app database driver and startup path. It verifies schema/index names, row counts and representative pending data, but does not compare every stored value or test production key recovery, WAL/SHM handling, crash-safe migration, physical devices or backup/restore. The full requirements are in `docs/LOCAL_DATABASE_ENCRYPTION_MIGRATION.md`. Passing the proof-of-concept does **not** close this release gate. Do not treat it as production encryption.
+
+See `docs/OFFLINE_STUDENT_RECORDS_DESIGN.md` for offline student-record requirements.

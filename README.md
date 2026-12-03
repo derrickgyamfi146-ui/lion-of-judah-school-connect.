@@ -19,6 +19,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/PROJECT_SPEC.md` — complete product scope and delivery plan.
 - `docs/ARCHITECTURE.md` — offline-first and synchronization design.
 - `docs/SECURITY.md` — role permissions and security requirements.
+- `docs/LOCAL_DATABASE_ENCRYPTION_MIGRATION.md` — SQLCipher evidence, key recovery, crash-safe migration and encryption release gates.
 - `docs/AUTH_AND_ACCESS_CONTROL.md` — account, membership, and authorization lifecycle.
 - `docs/FIREBASE_SETUP.md` — Firebase email/password setup and security release gates.
 - `docs/INITIAL_ADMIN_BOOTSTRAP.md` — safe, one-time first school administrator setup.
@@ -40,6 +41,7 @@ The repository contains:
 - A Node.js/TypeScript API with JWT verification, account/class/student reads, attendance, fee, guardian-contact and other foundational endpoints.
 - Firebase email/password identity integration in the Android app. Firebase initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied at build time.
 - An Android attendance sync coordinator and teacher-controlled sync action. Attendance is uploaded only after the teacher taps; production API deployment and real-device offline-to-online tests remain outstanding.
+- An isolated SQLCipher emulator proof-of-concept for the current version-16 local schema. It verifies schema/index preservation, row counts, integrity checks and representative pending operations; it does not activate encryption or prove production migration/recovery safety.
 
 ## Launch blockers
 1. Select and approve a continuously available HTTPS API and PostgreSQL host that meets the school's no-paid-service requirement. No unlimited or permanent free hosting is promised.
@@ -50,7 +52,7 @@ The repository contains:
 6. Complete real-device attendance sync/upgrade tests, fee screens and reconciliation, results workflow, and staff administration. Automatic background sync is intentionally not enabled, so mobile data is not used unexpectedly.
 7. Produce and verify a release-signed APK using the preserved Android application ID and signing key. CI currently builds a debug APK; that is not a Play Store or production release.
    The signed-release workflow also requires explicit repository variables confirming full local-database encryption, a tested backup/restore procedure, and school approval before it will publish.
-8. Encrypt the complete on-device SQLite database and test crash-safe migration, app upgrades, key recovery and backup/restore. The current version-16 cache/outbox database is plaintext except separately AES-GCM-encrypted student-registration draft payloads; real student data must not be entered yet.
+8. Complete whole-database encryption. The isolated SQLCipher schema-export proof has passed on an Android emulator, but key recovery, full row-value comparison, WAL/SHM handling, crash/power-loss migration, physical-device testing and backup/restore remain unproven. The current version-16 cache/outbox database is plaintext except separately AES-GCM-encrypted student-registration draft payloads; real student data must not be entered yet.
 9. Complete user-facing invitations, account suspension/revocation and role-change workflows. The operator CLI for additional teacher/guardian/staff mappings is limited, records a school-approval reference, and does not replace those workflows.
 
 School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records. No live server is deployed, and no real student data should be entered.
