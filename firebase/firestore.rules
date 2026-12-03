@@ -34,6 +34,14 @@ service cloud.firestore {
         && get(link).data.studentId == studentId;
     }
 
+    function assignedToClass(schoolId, classId) {
+      let schoolClass = /databases/$(database)/documents/schools/$(schoolId)/classes/$(classId);
+      return hasRole(schoolId, ['teacher'])
+        && exists(schoolClass)
+        && get(schoolClass).data.assignedTeacherUids is list
+        && request.auth.uid in get(schoolClass).data.assignedTeacherUids;
+    }
+
     function assignedTeacher(schoolId, classId, subjectId) {
       let assignment = /databases/$(database)/documents/schools/$(schoolId)/assignments/$(request.auth.uid + '_' + classId + '_' + subjectId);
       return hasRole(schoolId, ['teacher'])
@@ -89,8 +97,7 @@ service cloud.firestore {
       match /students/{studentId} {
         allow get, list: if admin(schoolId)
           || (resource.data.classId is string
-            && resource.data.subjectId is string
-            && assignedTeacher(schoolId, resource.data.classId, resource.data.subjectId))
+            && assignedToClass(schoolId, resource.data.classId))
           || guardianOf(schoolId, studentId);
         allow create, update: if admin(schoolId);
         allow delete: if false;
@@ -98,7 +105,7 @@ service cloud.firestore {
 
       match /classes/{classId} {
         allow get, list: if admin(schoolId)
-          || (signedIn() && hasRole(schoolId, ['teacher']));
+          || (signedIn() && assignedToClass(schoolId, classId));
         allow create, update: if admin(schoolId);
         allow delete: if false;
       }
@@ -133,11 +140,11 @@ service cloud.firestore {
           || (resource.data.classId is string
             && resource.data.subjectId is string
             && assignedTeacher(schoolId, resource.data.classId, resource.data.subjectId));
-        allow create, update: if admin(schoolId)
-          || (signedIn()
-            && request.resource.data.status == 'draft'
-            && request.resource.data.createdBy == request.auth.uid
-            && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId));
+        allow create: if signedIn()
+          && request.resource.data.status == 'draft'
+          && request.resource.data.createdBy == request.auth.uid
+          && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
+        allow update: if admin(schoolId);
         allow delete: if false;
       }
 
