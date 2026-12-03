@@ -8,6 +8,7 @@ import 'auth/firebase_identity_provider.dart';
 import 'auth/secure_auth_repository.dart';
 import 'auth/session_token_store.dart';
 import 'data/attendance_repository.dart';
+import 'data/attendance_sync_coordinator.dart';
 import 'data/authenticated_fee_invoice_refresher.dart';
 import 'data/authenticated_roster_refresher.dart';
 import 'data/fee_payment_sync_coordinator.dart';
@@ -60,12 +61,17 @@ Future<void> main() async {
     final session = AuthSessionController(authRepository);
     final cache = SchoolCacheRepository();
     final fees = FeeRepository();
+    final attendanceSync = AttendanceSyncCoordinator(
+      apiBaseUri: apiUri,
+      accessTokenProvider: identityProvider.freshIdToken,
+    );
 
     runApp(AuthenticatedSchoolApp(
       session: session,
       cache: cache,
       studentRegistrationDraftRepository: studentRegistrationDrafts,
       attendanceRepository: AttendanceRepository(),
+      attendanceSyncCoordinator: attendanceSync,
       rosterRefresher: AuthenticatedRosterRefresher(
         session: session,
         api: api,

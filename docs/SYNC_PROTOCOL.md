@@ -155,4 +155,8 @@ The first end-to-end attendance transport is now represented in the repository:
 - Accepted and already-applied operations become locally synced and retain the server record ID. Rejected/conflicted items keep their status and error code. Network or malformed-response failures leave pending items intact.
 - Local database migrations are additive; server record IDs are added without deleting drafts or outbox entries.
 
-The coordinator is not yet wired to a real token provider, production API URL, foreground/connectivity trigger or deployed server. Those must be configured and tested before real school data is used.
+The coordinator is now wired through the authenticated app to the Firebase ID-token provider and exposed on the selected class screen as **Sync saved attendance**. The upload is deliberately manual: no attendance is sent until a teacher taps the action, helping avoid unexpected mobile-data use.
+
+Each tap submits up to 200 queued attendance operations for the signed-in account and school. If more remain, the teacher can tap again. The UI reports synced, rejected and conflicting counts; it does not silently clear local work. A network, authentication or malformed-response failure leaves the affected pending work on the device.
+
+The Firebase client and coordinator wiring are implemented, but no production API URL or server is deployed. No automatic background or connectivity-triggered upload is enabled. Before real school data is used, test the full flow on Android against the deployed API, including interruption/retry, account switching, revoked assignments and app upgrades.

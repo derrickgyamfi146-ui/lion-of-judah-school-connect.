@@ -38,7 +38,7 @@ The repository contains:
 - A PostgreSQL school schema, row-level security policies and synthetic security tests.
 - A Node.js/TypeScript API with JWT verification, account/class/student reads, attendance, fee, guardian-contact and other foundational endpoints.
 - Firebase email/password identity integration in the Android app. Firebase initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied at build time.
-- An Android attendance sync coordinator; production connectivity, end-to-end sync and real-device offline-to-online tests remain outstanding.
+- An Android attendance sync coordinator and teacher-controlled sync action. Attendance is uploaded only after the teacher taps; production API deployment and real-device offline-to-online tests remain outstanding.
 
 ## Launch blockers
 1. Select and approve a continuously available HTTPS API and PostgreSQL host that meets the school's no-paid-service requirement. No unlimited or permanent free hosting is promised.
@@ -46,7 +46,7 @@ The repository contains:
 3. Deploy the schema, create the school-approved administrator's Firebase account, and run the one-time trusted operator CLI with that account's verified UID. The CLI is implemented and CI-tested, but has not been run because no production database exists. There is no public bootstrap endpoint.
 4. Configure the real API URL, provision approved accounts, and test role restrictions, tenant isolation, account disablement and session-revocation limitations against the deployed service.
 5. Complete tested backup and restore, data-retention and school authorization procedures before real learner data is entered.
-6. Finish attendance navigation/connectivity integration, fee screens and reconciliation, results workflow, staff administration, and device-level offline/upgrade tests.
+6. Complete real-device attendance sync/upgrade tests, fee screens and reconciliation, results workflow, and staff administration. Automatic background sync is intentionally not enabled, so mobile data is not used unexpectedly.
 7. Produce and verify a release-signed APK using the preserved Android application ID and signing key. CI currently builds a debug APK; that is not a Play Store or production release.
 
 School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records. No live server is deployed, and no real student data should be entered.
