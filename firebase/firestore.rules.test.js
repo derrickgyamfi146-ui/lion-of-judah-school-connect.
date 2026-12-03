@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, collection, getDocs } = require('firebase/firestore');
+const { doc, getDoc, setDoc, collection, getDocs, query, where } = require('firebase/firestore');
 
 const PROJECT_ID = 'lion-of-judah-firestore-rules-test';
 let testEnv;
@@ -64,6 +64,26 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     const db = testEnv.authenticatedContext('guardian-1').firestore();
     await assertSucceeds(getDoc(studentDoc(db, 'student-1')));
     await assertFails(getDoc(studentDoc(db, 'student-2')));
+  });
+
+  it('denies access to a different school namespace without membership', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'schools/other-school/students/secret'), {
+        displayName: 'Other School Student', classId: 'class-1'
+      });
+    });
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(getDoc(doc(db, 'schools/other-school/students/secret')));
+  });
+
+  it('denies unfiltered teacher roster queries but permits the assigned-class query', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(getDocs(collection(db, 'schools/demo-school/students')));
+    const assignedClassQuery = query(
+      collection(db, 'schools/demo-school/students'),
+      where('classId', '==', 'class-1')
+    );
+    await assertSucceeds(getDocs(assignedClassQuery));
   });
 
   it('denies a guardian creating or verifying their own link', async function () {
@@ -146,6 +166,21 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     await assertFails(setDoc(schoolDoc(db, 'members/admin-1'), {
       uid: 'admin-1', role: 'teacher', status: 'active'
     }));
+  });
+
+  it('allows a guardian to read published results but not draft results', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'schools/demo-school/results/published-result'), {
+        studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1', status: 'published'
+      });
+      await setDoc(doc(db, 'schools/demo-school/results/draft-result'), {
+        studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1', status: 'draft'
+      });
+    });
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'schools/demo-school/results/published-result')));
+    await assertFails(getDoc(doc(db, 'schools/demo-school/results/draft-result')));
   });
 
   it('denies a teacher reading fee invoices', async function () {
