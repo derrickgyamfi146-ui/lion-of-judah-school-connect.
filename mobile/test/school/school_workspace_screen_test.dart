@@ -24,6 +24,10 @@ void main() {
     expect(find.text('School workspace'), findsOneWidget);
     expect(find.text('No classes loaded yet'), findsOneWidget);
     expect(find.text('School fees'), findsOneWidget);
+    expect(find.text('School overview'), findsOneWidget);
+    expect(find.text('Cached classes'), findsOneWidget);
+    expect(find.text('Cached students'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
     expect(find.textContaining('You can still open the school tools'), findsNothing);
   });
 
@@ -100,4 +104,11 @@ class _EmptySchoolCacheRepository extends SchoolCacheRepository {
     required String schoolId,
     bool activeOnly = true,
   }) async => const <SchoolClassRecord>[];
+
+  @override
+  Future<List<CachedStudentRecord>> studentsForSchool({
+    required String schoolId,
+    String? classId,
+    bool activeOnly = true,
+  }) async => const <CachedStudentRecord>[];
 }
