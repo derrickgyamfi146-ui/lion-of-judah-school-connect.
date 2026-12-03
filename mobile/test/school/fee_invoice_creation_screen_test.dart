@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -86,14 +88,10 @@ void main() {
     expect(find.text('2026/2027'), findsOneWidget);
     expect(find.text('Term 1'), findsOneWidget);
 
-    final descriptionField = find.byWidgetPredicate(
-      (widget) => widget is TextFormField &&
-          widget.decoration?.labelText == 'Invoice description',
-    );
-    final amountField = find.byWidgetPredicate(
-      (widget) => widget is TextFormField &&
-          widget.decoration?.labelText == 'Amount due (GH₵)',
-    );
+    final formFields = find.byType(TextFormField);
+    expect(formFields, findsNWidgets(2));
+    final descriptionField = formFields.at(0);
+    final amountField = formFields.at(1);
     await tester.enterText(descriptionField, '  Term 1 tuition  ');
     await tester.enterText(amountField, '1500.50');
     await tester.tap(find.text('Issue invoice'));
