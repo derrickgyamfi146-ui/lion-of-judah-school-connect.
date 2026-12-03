@@ -14,6 +14,7 @@ async function main(): Promise<void> {
   const schoolName = requiredEnvironment("BOOTSTRAP_SCHOOL_NAME");
   const adminDisplayName = requiredEnvironment("BOOTSTRAP_ADMIN_DISPLAY_NAME");
   const firebaseUid = requiredEnvironment("BOOTSTRAP_FIREBASE_UID");
+  const operatorReference = requiredEnvironment("BOOTSTRAP_OPERATOR_REFERENCE");
 
   if (process.env.BOOTSTRAP_CONFIRMATION !== CONFIRMATION) {
     throw new Error(
@@ -46,7 +47,7 @@ async function main(): Promise<void> {
           return { rows: response.rows as Record<string, unknown>[] };
         },
       },
-      { schoolName, adminDisplayName, firebaseUid, locale: "en-GH" },
+      { schoolName, adminDisplayName, firebaseUid, operatorReference, locale: "en-GH" },
     );
 
     process.stdout.write(
