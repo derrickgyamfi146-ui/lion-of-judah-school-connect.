@@ -38,7 +38,7 @@ export function createJwtAuthenticator(config: {
           audience: config.audience,
           algorithms: ["RS256", "ES256"],
           requiredClaims: ["exp", "iat", "sub"],
-          maxTokenAge: "15m",
+          maxTokenAge: "1h",
         });
         if (typeof payload.sub !== "string" ||
             payload.sub.trim().length === 0 ||
