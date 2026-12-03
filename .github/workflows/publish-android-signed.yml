@@ -1,0 +1,154 @@
+name: Publish signed Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (for example v0.2.0)"
+        required: true
+        default: "v0.2.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  signed-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Require permanent signing credentials
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEY_ALIAS KEY_PASSWORD STORE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: ANDROID_${name#KEYSTORE_BASE64}"
+              echo "Add ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_STORE_PASSWORD before publishing."
+              exit 1
+            fi
+          done
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/release.jks"
+          test -s "$RUNNER_TEMP/android-signing/release.jks"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform wrapper
+        working-directory: mobile
+        run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
+
+      - name: Configure Firebase Android client
+        working-directory: mobile
+        run: |
+          set -e
+          test -f firebase/google-services.json
+          mkdir -p android/app
+          cp firebase/google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          marker = 'plugins {'
+          settings = Path("android/settings.gradle.kts")
+          app = Path("android/app/build.gradle.kts")
+          for path, plugin in [
+              (settings, '    id("com.google.gms.google-services") version "4.4.4" apply false'),
+              (app, '    id("com.google.gms.google-services")'),
+          ]:
+              source = path.read_text()
+              if plugin not in source:
+                  if marker not in source:
+                      raise SystemExit(f"Gradle plugins block not found: {path}")
+                  path.write_text(source.replace(marker, marker + "\n" + plugin, 1))
+          PY
+
+      - name: Configure permanent release signing
+        working-directory: mobile
+        env:
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/android-signing/release.jks"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text()
+          if 'signingConfigs.create("release")' not in source:
+              marker = '    buildTypes {'
+              signing = """    signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword = System.getenv("ANDROID_STORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+          """
+              if marker not in source:
+                  raise SystemExit("Could not find Android buildTypes block")
+              source = source.replace(marker, signing + marker, 1)
+          source = source.replace(
+              'signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = signingConfigs.getByName("release")'
+          )
+          path.write_text(source)
+          PY
+        shell: bash
+
+      - name: Set Android minimum SDK
+        working-directory: mobile
+        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
+
+      - name: Install Android NDK
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --install "ndk;28.2.13676358"
+
+      - name: Build signed APK and App Bundle
+        working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          SCHOOL_API_BASE_URL: ${{ vars.SCHOOL_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --release --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
+          flutter build appbundle --release --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
+
+      - name: Publish signed GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "Lion of Judah School Connect ${{ inputs.release_tag }}"
+          target_commitish: main
+          generate_release_notes: true
+          prerelease: false
+          files: |
+            mobile/build/app/outputs/flutter-apk/app-release.apk
+            mobile/build/app/outputs/bundle/release/app-release.aab
+          fail_on_unmatched_files: true
