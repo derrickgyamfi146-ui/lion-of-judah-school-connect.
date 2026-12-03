@@ -46,7 +46,8 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 ## Not yet implemented or not production-verified
 
 - No production hosting, database, backups or tested restore procedure.
-- No safe first-administrator provisioning command/workflow or administrator invitation lifecycle.
+- A one-time, trusted operator CLI provisions the first school and school administrator; it rejects runtime API credentials and non-empty databases. PostgreSQL CI exercises a successful run, rollback safeguards and a rejected second run. It has not been run against production because no production database exists.
+- No complete staff/guardian invitation lifecycle, routine account provisioning or session-revocation workflow.
 - No production monitoring, incident response, distributed rate limiting or independent security review.
 - Attendance sync still needs production connectivity integration and real-device offline-to-online tests.
 - Fee invoice/payment backend support exists, but Android fee screens, receipt PDF/print layout, reconciliation and reversal/refund workflow are not complete.
@@ -54,6 +55,10 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - Parent contact is an in-app request/inbox workflow; it does not send SMS or provide external notifications.
 - Staff directory and teaching-assignment endpoints are foundational, not a complete HR module.
 - Manual cash/bank/MoMo references are records only. The API does not verify or move money through a payment gateway.
+
+## First administrator provisioning
+
+See `docs/INITIAL_ADMIN_BOOTSTRAP.md`. The command is `npm run bootstrap:initial-admin`; it requires a separate database-owner/operator connection, a school-approved Firebase UID, explicit confirmation, an empty database and TLS. It is not an HTTP endpoint, must never use the mobile/API runtime database credentials, and must not be run against production until the school authorizes the administrator and hosting.
 
 ## JWT validation and revocation
 
