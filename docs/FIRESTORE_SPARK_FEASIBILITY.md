@@ -224,3 +224,12 @@ After that successful run, three additional test areas were added to the test fi
 - guardian access to published results but denial of draft results.
 
 Those three newer tests have not yet been confirmed by a subsequent CI run. They must not be counted as passing until a new workflow run reports success.
+
+
+## Additional access tightening (3 December 2026)
+
+A further review found that users whose school membership had been suspended could still read their own guardian-link or teacher-assignment document. These documents did not expose the full student record, but access should still follow current membership status. The rules now require an active guardian membership to read guardian links and an active teacher membership to read teacher assignments.
+
+Two more negative tests were added for suspended guardians and suspended teachers. Together with the three previously added tests for school isolation, scoped roster queries, and published-versus-draft results, the current test file contains 21 scenarios.
+
+The last confirmed CI result remains the earlier **16 passing** run. The five later scenarios and the latest access-rule tightening have not yet been verified by a fresh CI run, so the branch is not ready for merge or production use.
