@@ -87,7 +87,7 @@ jobs:
           if plugin not in s:
               if marker not in s:
                   raise SystemExit("Gradle settings plugins block not found")
-              s = s.replace(marker, marker + "\\n" + plugin, 1)
+              s = s.replace(marker, marker + "\n" + plugin, 1)
               p.write_text(s)
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
@@ -95,7 +95,7 @@ jobs:
           if app_plugin not in s:
               if marker not in s:
                   raise SystemExit("App Gradle plugins block not found")
-              s = s.replace(marker, marker + "\\n" + app_plugin, 1)
+              s = s.replace(marker, marker + "\n" + app_plugin, 1)
               p.write_text(s)
           PY
           elif [ -f android/settings.gradle ] && [ -f android/app/build.gradle ]; then
