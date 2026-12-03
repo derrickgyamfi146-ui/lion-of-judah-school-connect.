@@ -20,6 +20,49 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate production release request
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SCHOOL_API_BASE_URL: ${{ vars.SCHOOL_API_BASE_URL }}
+          LOCAL_DATA_ENCRYPTION_VERIFIED: ${{ vars.SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED }}
+          BACKUP_RESTORE_VERIFIED: ${{ vars.SCHOOL_BACKUP_RESTORE_VERIFIED }}
+          SCHOOL_DATA_PROCESSING_APPROVED: ${{ vars.SCHOOL_DATA_PROCESSING_APPROVED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Signed releases must be built from main."
+            exit 1
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag must use vMAJOR.MINOR.PATCH, for example v1.2.0."
+            exit 1
+          fi
+          if [ -z "$SCHOOL_API_BASE_URL" ]; then
+            echo "::error::The production SCHOOL_API_BASE_URL variable is not configured."
+            exit 1
+          fi
+          for requirement in LOCAL_DATA_ENCRYPTION_VERIFIED BACKUP_RESTORE_VERIFIED SCHOOL_DATA_PROCESSING_APPROVED; do
+            if [ "${!requirement}" != "true" ]; then
+              echo "::error::Release approval check ${requirement} is not true. Configure the matching repository variable only after the corresponding work is completed and approved."
+              exit 1
+            fi
+          done
+          python3 - "$SCHOOL_API_BASE_URL" <<'PY'
+          import sys
+          from urllib.parse import urlsplit
+          url = urlsplit(sys.argv[1])
+          if (url.scheme != "https" or not url.hostname or
+              url.username or url.password or url.query or url.fragment):
+              raise SystemExit("SCHOOL_API_BASE_URL must be a valid HTTPS address without credentials, query or fragment.")
+          PY
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::error::This release tag already exists. Use a new version tag."
+            exit 1
+          fi
+          echo "RELEASE_BUILD_NAME=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+          echo "RELEASE_BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
       - name: Require permanent signing credentials
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -30,14 +73,16 @@ jobs:
           set -euo pipefail
           for name in KEYSTORE_BASE64 KEY_ALIAS KEY_PASSWORD STORE_PASSWORD; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub Actions secret: ANDROID_${name#KEYSTORE_BASE64}"
-              echo "Add ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_STORE_PASSWORD before publishing."
+              echo "::error::One of the permanent Android signing secrets is missing."
+              echo "Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_STORE_PASSWORD in GitHub Actions secrets."
               exit 1
             fi
           done
           mkdir -p "$RUNNER_TEMP/android-signing"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/release.jks"
           test -s "$RUNNER_TEMP/android-signing/release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/android-signing/release.jks" \
+            -alias "$KEY_ALIAS" -storepass "$STORE_PASSWORD" >/dev/null
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -114,17 +159,34 @@ jobs:
           PY
         shell: bash
 
+      - name: Verify permanent Android application ID
+        working-directory: mobile
+        run: |
+          grep -Fq 'applicationId = "gh.lionofjudah.lion_of_judah_school_connect"' android/app/build.gradle.kts
+
       - name: Set Android minimum SDK
         working-directory: mobile
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
 
-      - name: Install Android NDK
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android NDK with retry
         run: |
-          set -e
+          # Do not enable pipefail here: yes may receive SIGPIPE after sdkmanager succeeds.
+          set -eu
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --install "ndk;28.2.13676358"
+          for attempt in 1 2 3; do
+            if yes | "$SDKMANAGER" --install "ndk;28.2.13676358"; then
+              exit 0
+            fi
+            rm -rf "$SDK_ROOT/ndk/28.2.13676358" "$SDK_ROOT/.temp"
+            sleep 5
+          done
+          echo "Android NDK installation failed after retries." >&2
+          exit 1
 
       - name: Build signed APK and App Bundle
         working-directory: mobile
@@ -137,8 +199,14 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
-          flutter build appbundle --release --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
+          flutter build apk --release \
+            --build-name="$RELEASE_BUILD_NAME" \
+            --build-number="$RELEASE_BUILD_NUMBER" \
+            --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
+          flutter build appbundle --release \
+            --build-name="$RELEASE_BUILD_NAME" \
+            --build-number="$RELEASE_BUILD_NUMBER" \
+            --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
 
       - name: Publish signed GitHub Release
         uses: softprops/action-gh-release@v2

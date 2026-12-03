@@ -23,6 +23,14 @@ docker build -t lion-of-judah-school-connect-api:latest ./backend
 The CI workflow now builds this image after TypeScript type-checking and backend tests. CI uses synthetic data and does not publish an image.
 
 ## Required production configuration
+Before a signed production release can be published, configure these repository variables only after the evidence exists:
+
+- `SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED=true` — the complete on-device database is encrypted and the migration/key-recovery/upgrade tests have passed.
+- `SCHOOL_BACKUP_RESTORE_VERIFIED=true` — database and device backup/restore have been rehearsed successfully.
+- `SCHOOL_DATA_PROCESSING_APPROVED=true` — the school has formally approved production processing of learner and staff data.
+
+The workflow fails closed when any variable is missing or is not exactly `true`. Do not set a variable merely to bypass the release check.
+
 
 Supply these values through the host's protected environment/secret manager, not as Dockerfile build arguments and not inside GitHub:
 

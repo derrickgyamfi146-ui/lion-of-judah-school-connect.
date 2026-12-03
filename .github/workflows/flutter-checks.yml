@@ -6,12 +6,12 @@ on:
     paths:
       - "mobile/**"
       - "backend/**"
-      - ".github/workflows/flutter-checks.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "mobile/**"
       - "backend/**"
-      - ".github/workflows/flutter-checks.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -116,6 +116,9 @@ jobs:
             echo "Android app Gradle file was not generated" >&2
             exit 1
           fi
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android NDK with retry
         run: |
@@ -272,6 +275,10 @@ jobs:
 
       - name: Run API tests
         run: npm test
+
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          ruby -e 'require "yaml"; Dir.glob("../.github/workflows/*.yml").each { |file| YAML.parse_file(file); puts "Valid YAML: #{file}" }'
 
       - name: Build production API bundle
         run: npm run build
