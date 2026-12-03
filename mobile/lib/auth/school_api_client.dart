@@ -152,8 +152,12 @@ class SchoolApiClient {
     );
   }
 
-  Future<List<Map<String, Object?>>> fetchSchoolSubjects(String schoolId) =>
-      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/subjects');
+  Future<List<Map<String, Object?>>> fetchSchoolSubjects(
+    String schoolId, {
+    bool includeArchived = false,
+  }) => _fetchSchoolItems(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/subjects${includeArchived ? '?includeArchived=true' : ''}',
+      );
 
   Future<List<Map<String, Object?>>> _fetchSchoolItems(String path) async {
     final body = await _getJson(path);
@@ -252,10 +256,13 @@ class SchoolApiClient {
         {'name': name, 'code': code},
       );
 
-  Future<List<SchoolClassRecord>> fetchSchoolClasses(String schoolId) async {
+  Future<List<SchoolClassRecord>> fetchSchoolClasses(
+    String schoolId, {
+    bool includeArchived = false,
+  }) async {
     _requireSchoolId(schoolId);
     final body = await _getJson(
-      '/v1/schools/${Uri.encodeComponent(schoolId)}/classes',
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/classes${includeArchived ? '?includeArchived=true' : ''}',
     );
     final items = body['items'];
     if (items is! List) {
