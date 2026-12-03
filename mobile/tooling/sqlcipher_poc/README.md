@@ -1,38 +1,44 @@
-# Isolated Android SQLCipher proof of concept
+# Isolated Android SQLCipher and secure-key-storage proof of concept
 
 **Not production code. Do not import this package into the school app.**
 
-This separate Flutter package is intended to test the Android SQLCipher plugin without changing the production app's dependency graph, database, signing identity, or update path.
+This separate Flutter package validates selected Android library behaviours without changing the production app's dependency graph, database, signing identity, or update path. All records and keys created by these tests are synthetic.
 
-## Scope
+## Verified test scope
 
-The integration tests use synthetic records only and check:
+The Android integration suite covers:
 
 - encrypted database close/reopen persistence;
-- rejection of a wrong key;
+- rejection of a wrong SQLCipher key;
 - rejection by ordinary SQLite of an encrypted database;
 - rejection by SQLCipher of an ordinary plaintext database;
-- a small synthetic copy exercise with row, integrity, and foreign-key checks.
+- full synthetic export with tables, rows, indexes, triggers, views, foreign keys, queued-work payloads, and SQLite header metadata;
+- integrity and foreign-key checks on the exported database;
+- a 256-bit random test key saved and read using the same pinned `flutter_secure_storage 10.3.4` dependency as the production app;
+- reading the stored test key from a newly created storage object, and confirming that an absent key remains absent.
 
-The copy exercise is deliberately not a migration implementation. It does not copy arbitrary schemas, indexes, triggers, WAL state, or production outbox data.
+The full-export test is still a laboratory exercise. It does not constitute a safe, crash-resumable production migration and does not convert any real school data.
 
-## Run on an Android device or emulator
+## Run on Android
 
 From this directory:
 
 ```sh
 flutter pub get
-flutter test integration_test/sqlcipher_smoke_test.dart
+flutter test integration_test -d <device-id>
 ```
 
-If using an attached Android device:
+The GitHub Actions workflow runs this suite on an Android API 30 emulator. The emulator result verifies plugin/API behaviour in that environment only; it does not prove hardware-backed Keystore operation on every phone or successful app restore to a replacement device.
 
-```sh
-flutter test integration_test/sqlcipher_smoke_test.dart -d <device-id>
-```
+## Important production blockers
 
-The test key is a fixed synthetic value and is unsafe for real records. Production key generation, Android Keystore-backed storage, backup/restore, key-loss recovery, crash-safe migration, and release ProGuard configuration are all outside this proof of concept.
+- The SQLCipher key in these tests is synthetic. The production app must generate a new cryptographically random key and must never hard-code or log it.
+- The key test checks storage across independent plugin objects in one app installation. It does not test process-death, OS restore, device migration, Keystore invalidation, or recovery after key loss.
+- Android Auto Backup can copy app data and shared preferences, but Android Keystore key material is device-bound. The secure-storage package warns that restoring its encrypted preferences without the original Keystore key can cause an unwrap failure. Backup exclusions or a reviewed backup policy are required before release.
+- The current repository does not contain a checked-in Android manifest/backup-rule set for the mobile app; CI generates the Android wrapper. The release build must explicitly define and test backup and device-transfer behaviour.
+- The production local database remains ordinary SQLite. No production SQLCipher dependency, key, migration, file replacement, or startup switch is included here.
+- Do not use real student, guardian, staff, attendance, result, or fee information in this POC. Do not merge it as a production encryption implementation.
 
 ## Compatibility gate
 
-The POC pins `sqflite_sqlcipher 3.3.0` as an experiment because the production app currently declares Dart 3.6. This is not a compatibility guarantee. The package must compile and pass on the exact Android SDK, Gradle, Flutter, and Dart toolchain used by CI and supported phones before any production decision.
+The POC pins `sqflite_sqlcipher 3.3.0` and `flutter_secure_storage 10.3.4` as experiments against the app's Dart 3.6 SDK floor. This is not a general device compatibility guarantee. The exact Flutter, Dart, Android SDK, Gradle, and supported-phone versions still require validation before any production decision.
