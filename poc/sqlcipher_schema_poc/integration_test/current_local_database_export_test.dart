@@ -18,6 +18,7 @@ void main() {
     late String encryptedPath;
 
     const expectedTables = <String>[
+      'android_metadata',
       'app_metadata',
       'attendance_drafts',
       'cached_classes',
