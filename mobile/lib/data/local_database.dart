@@ -12,7 +12,7 @@ class LocalDatabase {
   LocalDatabase.forTesting(Database database) : _database = database;
 
   static final LocalDatabase instance = LocalDatabase._();
-  static const int schemaVersion = 15;
+  static const int schemaVersion = 16;
 
   Database? _database;
 
@@ -258,6 +258,25 @@ class LocalDatabase {
         details TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE encrypted_student_registration_drafts (
+        id TEXT PRIMARY KEY,
+        school_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        operation_id TEXT NOT NULL UNIQUE,
+        encrypted_payload TEXT NOT NULL,
+        nonce TEXT NOT NULL,
+        mac TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        sync_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(sync_state IN ('pending', 'accepted', 'needs_review'))
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_encrypted_student_drafts_actor
+      ON encrypted_student_registration_drafts(school_id, actor_user_id, sync_state, created_at)
     ''');
 
     await db.execute('''
@@ -637,6 +656,31 @@ class LocalDatabase {
       );
     }
 
+    if (oldVersion < 16 && newVersion >= 16) {
+      await db.execute('''
+        CREATE TABLE encrypted_student_registration_drafts (
+          id TEXT PRIMARY KEY,
+          school_id TEXT NOT NULL,
+          actor_user_id TEXT NOT NULL,
+          operation_id TEXT NOT NULL UNIQUE,
+          encrypted_payload TEXT NOT NULL,
+          nonce TEXT NOT NULL,
+          mac TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          sync_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK(sync_state IN ('pending', 'accepted', 'needs_review'))
+        )
+      ''');
+      await db.execute('''
+        CREATE INDEX idx_encrypted_student_drafts_actor
+        ON encrypted_student_registration_drafts(school_id, actor_user_id, sync_state, created_at)
+      ''');
+      await db.insert(
+        'app_metadata',
+        {'key': 'schema_version', 'value': '16'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
   }
 
   Future<void> close() async {
