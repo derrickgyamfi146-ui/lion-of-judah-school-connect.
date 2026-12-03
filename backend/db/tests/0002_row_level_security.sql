@@ -102,6 +102,16 @@ BEGIN
   IF public.active_school_admin_count('10000000-0000-4000-8000-000000000001') <> 1 THEN
     RAISE EXCEPTION 'Active admin count must exclude disabled identities';
   END IF;
+  IF (SELECT count(*) FROM public.list_school_members('10000000-0000-4000-8000-000000000001')) <> 4 THEN
+    RAISE EXCEPTION 'School administrator should see all four school memberships, including disabled identities';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_school_members('10000000-0000-4000-8000-000000000001')
+    WHERE user_id = '10000000-0000-4000-8000-000000000014'
+      AND account_active = false
+  ) THEN
+    RAISE EXCEPTION 'School administrator directory must identify disabled account state';
+  END IF;
 END $admin_count$;
 INSERT INTO public.fee_invoices(
  id,school_id,student_id,academic_year_id,term_id,invoice_number,
@@ -314,6 +324,9 @@ DO $non_admin_count$
 BEGIN
   IF public.active_school_admin_count('10000000-0000-4000-8000-000000000001') <> 0 THEN
     RAISE EXCEPTION 'Non-administrators must not learn the active administrator count';
+  END IF;
+  IF (SELECT count(*) FROM public.list_school_members('10000000-0000-4000-8000-000000000001')) <> 0 THEN
+    RAISE EXCEPTION 'Non-administrators must not view the school member directory';
   END IF;
 END $non_admin_count$;
 DO $guardian_scope$
