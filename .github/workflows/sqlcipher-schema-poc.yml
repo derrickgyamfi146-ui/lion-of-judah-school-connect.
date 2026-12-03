@@ -3,7 +3,7 @@ name: SQLCipher current LocalDatabase schema proof of concept
 on:
   pull_request:
     paths:
-      - "mobile/tooling/sqlcipher_schema_poc/**"
+      - "poc/sqlcipher_schema_poc/**"
       - "mobile/lib/data/local_database.dart"
       - "mobile/pubspec.yaml"
       - ".github/workflows/sqlcipher-schema-poc.yml"
