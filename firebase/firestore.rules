@@ -130,8 +130,12 @@ service cloud.firestore {
       }
 
       match /subjects/{subjectId} {
+        // Teacher subject visibility must be explicitly assigned on the subject
+        // document; a teacher role alone does not grant school-wide subject access.
         allow get, list: if admin(schoolId)
-          || (signedIn() && hasRole(schoolId, ['teacher']));
+          || (hasRole(schoolId, ['teacher'])
+            && resource.data.assignedTeacherUids is list
+            && request.auth.uid in resource.data.assignedTeacherUids);
         allow create, update: if admin(schoolId);
         allow delete: if false;
       }
