@@ -1089,7 +1089,40 @@ class SchoolApiClient {
   }) async {
     _requireSchoolId(schoolId);
     final uuid = RegExp(
-      r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    );
+    if (!uuid.hasMatch(paymentId)) {
+      throw ArgumentError.value(paymentId, 'paymentId', 'Must be a valid UUID.');
+    }
+    if (!uuid.hasMatch(operationId)) {
+      throw ArgumentError.value(operationId, 'operationId', 'Must be a valid UUID.');
+    }
+    final normalizedReason = reason.trim();
+    if (normalizedReason.length < 3 || normalizedReason.length > 500) {
+      throw ArgumentError.value(reason, 'reason', 'Must be 3–500 characters.');
+    }
+    final path = '/v1/schools/' + Uri.encodeComponent(schoolId) +
+        '/fees/payments/' + Uri.encodeComponent(paymentId) + '/reversals';
+    final body = await _postJson(path, {
+      'operationId': operationId,
+      'reason': normalizedReason,
+    });
+    if (!const {'accepted', 'already_applied'}.contains(body['status']) ||
+        body['reversalId'] is! String ||
+        body['paymentId'] != paymentId ||
+        body['invoiceId'] is! String ||
+        body['receiptNumber'] is! String ||
+        body['amountReversedPesewas'] is! int ||
+        body['reason'] != normalizedReason) {
+      throw const SchoolApiException(
+        'invalid_fee_payment_reversal_response',
+        'The server did not confirm the payment reversal.',
+      );
+    }
+    return body;
+  }
+
   Future<List<Map<String, Object?>>> fetchGuardianContactRequests(String schoolId) async {
     _requireSchoolId(schoolId);
     final body = await _getJson('/v1/schools/${Uri.encodeComponent(schoolId)}/contact-requests');
