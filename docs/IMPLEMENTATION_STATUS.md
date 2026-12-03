@@ -12,6 +12,7 @@ This document distinguishes implemented code from a deployable school system. A 
 - Offline attendance capture, queued synchronization foundations, attendance history by date, and local correction of pending records.
 - Attendance review is scoped to the signed-in staff member, school, class, and date.
 - Fee invoice and manual payment records, idempotency, balance guards, and actor-scoped local payment history.
+- School administrators can issue fee invoices from Android using paginated active student records and active academic years/terms; amounts are sent as integer GHS pesewas through the authenticated API. Issuing invoices requires an online server connection and does not record or confirm a payment.
 - Guardian endpoints enforce verified-child access, and the parent mobile dashboard supports verified child selection, read-only fee invoices, attendance history, published results, announcements/homework, child-link requests and school contact. Parent voice notes and broader language/accessibility work remain future improvements.
 - Guardian link requests, school verification, parent-school contact requests, and replies.
 - School announcements and class homework APIs and mobile screens, with separate admin/teacher publishing controls and no publishing controls for general staff.

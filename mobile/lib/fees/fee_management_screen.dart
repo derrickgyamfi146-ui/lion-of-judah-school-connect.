@@ -1,16 +1,20 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../auth/school_api_client.dart';
+import '../school/fee_invoice_creation_screen.dart';
 import '../data/fee_repository.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
 import '../data/fee_payment_sync_coordinator.dart';
 
 class FeeManagementScreen extends StatefulWidget {
-  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository, this.invoiceRefresher, this.paymentSyncCoordinator});
+  const FeeManagementScreen({super.key, required this.schoolId, required this.actorUserId, required this.repository, this.invoiceRefresher, this.paymentSyncCoordinator, this.api});
   final String schoolId;
   final String actorUserId;
   final FeeRepository repository;
   final AuthenticatedFeeInvoiceRefresher? invoiceRefresher;
   final FeePaymentSyncCoordinator? paymentSyncCoordinator;
+  final SchoolApiClient? api;
   @override
   State<FeeManagementScreen> createState() => _FeeManagementScreenState();
 }
@@ -70,6 +74,28 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       );
     } finally {
       if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _createInvoice() async {
+    final api = widget.api;
+    if (api == null) return;
+    final issued = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FeeInvoiceCreationScreen(
+          schoolId: widget.schoolId,
+          api: api,
+        ),
+      ),
+    );
+    if (!mounted || issued != true) return;
+    if (widget.invoiceRefresher != null) {
+      await _refreshInvoices();
+    } else {
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invoice issued. Refresh from the approved school service to load it here.')),
+      );
     }
   }
 
@@ -159,6 +185,15 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       if (snapshot.hasError) return const Center(child: Text('Could not load saved fee invoices.'));
       final rows = snapshot.data ?? const <CachedFeeInvoice>[];
       return ListView(padding: const EdgeInsets.all(16), children: [
+        if (widget.api != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: FilledButton.icon(
+              onPressed: _refreshing ? null : _createInvoice,
+              icon: const Icon(Icons.add_card_outlined),
+              label: const Text('Issue fee invoice'),
+            ),
+          ),
         const Text('Invoice balances', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
         const Text('Saved offline payments remain pending until the server confirms them.'),
         if (rows.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No invoices are saved on this device yet. Refresh invoices from the approved school service first.')),

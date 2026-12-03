@@ -913,6 +913,62 @@ class SchoolApiClient {
     }
   }
 
+  /// Issues a fee invoice. The server derives the school and creator from the authenticated session.
+  Future<Map<String, Object?>> createFeeInvoice({
+    required String schoolId,
+    required String studentId,
+    required String academicYearId,
+    required String termId,
+    required String description,
+    required int amountDuePesewas,
+    String? dueDate,
+  }) async {
+    _requireSchoolId(schoolId);
+    for (final entry in {
+      'studentId': studentId,
+      'academicYearId': academicYearId,
+      'termId': termId,
+    }.entries) {
+      if (entry.value.trim().isEmpty) {
+        throw ArgumentError.value(entry.value, entry.key, 'Must not be empty.');
+      }
+    }
+    final normalizedDescription = description.trim();
+    if (normalizedDescription.isEmpty || normalizedDescription.length > 240) {
+      throw ArgumentError.value(description, 'description', 'Must be 1–240 characters.');
+    }
+    if (amountDuePesewas < 1 || amountDuePesewas > 9007199254740991) {
+      throw ArgumentError.value(amountDuePesewas, 'amountDuePesewas', 'Must be a positive safe integer of pesewas.');
+    }
+    if (dueDate != null) {
+      final parsedDate = DateTime.tryParse(dueDate);
+      if (parsedDate == null || parsedDate.toIso8601String().substring(0, 10) != dueDate) {
+        throw ArgumentError.value(dueDate, 'dueDate', 'Must be a real YYYY-MM-DD date.');
+      }
+    }
+
+    final body = await _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/fees/invoices',
+      {
+        'studentId': studentId,
+        'academicYearId': academicYearId,
+        'termId': termId,
+        'description': normalizedDescription,
+        'amountDuePesewas': amountDuePesewas,
+        'dueDate': dueDate,
+      },
+    );
+    if (body['invoiceId'] is! String ||
+        body['invoiceNumber'] is! String ||
+        body['status'] != 'issued') {
+      throw const SchoolApiException(
+        'invalid_fee_invoice_response',
+        'The school server did not confirm that the invoice was issued.',
+      );
+    }
+    return body;
+  }
+
   Future<List<Map<String, Object?>>> fetchFeeInvoices(String schoolId, {String? studentId}) async {
     _requireSchoolId(schoolId);
     if (studentId != null && studentId.trim().isEmpty) {

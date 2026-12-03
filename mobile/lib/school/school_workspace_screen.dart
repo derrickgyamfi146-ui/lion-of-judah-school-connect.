@@ -482,6 +482,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           repository: FeeRepository(),
                           invoiceRefresher: widget.feeInvoiceRefresher,
                           paymentSyncCoordinator: widget.feePaymentSyncCoordinator,
+                          api: widget.guardianApi,
                         ),
                       ),
                     ),

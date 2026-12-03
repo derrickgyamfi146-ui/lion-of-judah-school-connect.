@@ -1074,4 +1074,102 @@ void main() {
     );
     client.close();
   });
+
+  test('creates a fee invoice with the signed-in bearer token and pesewa amount', () async {
+    const schoolId = '10000000-0000-4000-8000-000000000001';
+    const studentId = '20000000-0000-4000-8000-000000000051';
+    const yearId = '30000000-0000-4000-8000-000000000021';
+    const termId = '30000000-0000-4000-8000-000000000031';
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-fee-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/v1/schools/$schoolId/fees/invoices');
+        expect(request.headers['authorization'], 'Bearer admin-fee-token');
+        expect(request.headers['content-type'], 'application/json');
+        expect(jsonDecode(request.body), {
+          'studentId': studentId,
+          'academicYearId': yearId,
+          'termId': termId,
+          'description': 'Term 1 tuition',
+          'amountDuePesewas': 150050,
+          'dueDate': '2027-01-15',
+        });
+        return http.Response(jsonEncode({
+          'invoiceId': '40000000-0000-4000-8000-000000000001',
+          'invoiceNumber': 'INV-TEST-001',
+          'status': 'issued',
+        }), 201);
+      }),
+    );
+
+    final result = await client.createFeeInvoice(
+      schoolId: schoolId,
+      studentId: studentId,
+      academicYearId: yearId,
+      termId: termId,
+      description: '  Term 1 tuition  ',
+      amountDuePesewas: 150050,
+      dueDate: '2027-01-15',
+    );
+
+    expect(result['invoiceNumber'], 'INV-TEST-001');
+    expect(result['status'], 'issued');
+    client.close();
+  });
+
+  test('rejects invalid invoice amount, description and calendar date locally', () async {
+    var tokenRequested = false;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async {
+        tokenRequested = true;
+        return 'admin-fee-token';
+      },
+      client: MockClient((_) async => http.Response('{}', 500)),
+    );
+
+    Future<void> create({int amount = 10000, String description = 'Tuition', String? dueDate}) async {
+      await client.createFeeInvoice(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        studentId: '20000000-0000-4000-8000-000000000051',
+        academicYearId: '30000000-0000-4000-8000-000000000021',
+        termId: '30000000-0000-4000-8000-000000000031',
+        description: description,
+        amountDuePesewas: amount,
+        dueDate: dueDate,
+      );
+    }
+
+    await expectLater(create(amount: 0), throwsArgumentError);
+    await expectLater(create(description: '   '), throwsArgumentError);
+    await expectLater(create(dueDate: '2027-02-30'), throwsArgumentError);
+    expect(tokenRequested, isFalse);
+    client.close();
+  });
+
+  test('rejects a fee invoice response that does not confirm issuance', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-fee-token',
+      client: MockClient((_) async => http.Response(
+        jsonEncode({'invoiceId': 'missing-status'}),
+        201,
+      )),
+    );
+
+    await expectLater(
+      client.createFeeInvoice(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        studentId: '20000000-0000-4000-8000-000000000051',
+        academicYearId: '30000000-0000-4000-8000-000000000021',
+        termId: '30000000-0000-4000-8000-000000000031',
+        description: 'Tuition',
+        amountDuePesewas: 10000,
+      ),
+      throwsA(isA<SchoolApiException>()),
+    );
+    client.close();
+  });
 }
