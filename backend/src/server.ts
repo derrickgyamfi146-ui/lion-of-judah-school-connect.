@@ -1058,6 +1058,38 @@ async function route(
       if (role !== "school_admin") {
         throw new ApiError(403, "ACADEMIC_RECORD_ARCHIVE_DENIED", "Only school administrators can archive or reactivate academic records.");
       }
+      if (archived && recordType === "academic-years") {
+        const children = await db.query(
+          `SELECT
+             (SELECT count(*) FROM public.terms
+               WHERE school_id = $1 AND academic_year_id = $2 AND archived_at IS NULL) +
+             (SELECT count(*) FROM public.school_classes
+               WHERE school_id = $1 AND academic_year_id = $2 AND is_active = true)
+             AS active_children`,
+          [schoolId, recordId],
+        );
+        if (Number(children.rows[0]?.active_children ?? 0) > 0) {
+          throw new ApiError(409, "ACADEMIC_YEAR_HAS_ACTIVE_RECORDS", "Archive the year's active terms and classes first. No historical records will be deleted.");
+        }
+      }
+      if (archived && recordType === "classes") {
+        const assignments = await db.query(
+          "SELECT 1 FROM public.teaching_assignments WHERE school_id = $1 AND class_id = $2 AND assignment_status = 'active' LIMIT 1",
+          [schoolId, recordId],
+        );
+        if (assignments.rows.length > 0) {
+          throw new ApiError(409, "CLASS_HAS_ACTIVE_ASSIGNMENTS", "Archive or reassign this class's active teacher assignments first.");
+        }
+      }
+      if (archived && recordType === "subjects") {
+        const assignments = await db.query(
+          "SELECT 1 FROM public.teaching_assignments WHERE school_id = $1 AND subject_id = $2 AND assignment_status = 'active' LIMIT 1",
+          [schoolId, recordId],
+        );
+        if (assignments.rows.length > 0) {
+          throw new ApiError(409, "SUBJECT_HAS_ACTIVE_ASSIGNMENTS", "Archive or reassign this subject's active teacher assignments first.");
+        }
+      }
       const updated = await db.query(
         `UPDATE public.${selected.table}
             SET ${selected.column} = ${selected.value}
