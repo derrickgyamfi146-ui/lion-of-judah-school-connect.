@@ -34,7 +34,7 @@ The selected client identity provider is Firebase Authentication email/password,
 
 ## Database migrations
 
-The ordered SQL migrations under `db/migrations/` create the school directory, account/membership model, row-level security, sync receipts, attendance, fees, guardian workflows and academic-record archive support. CI applies the migration chain and runs PostgreSQL synthetic integrity/security tests.
+The ordered SQL migrations under `db/migrations/` create the school directory, account/membership model, row-level security, sync receipts, attendance, fees, guardian workflows, academic-record archive support and the narrowly scoped administrator staff-directory function. CI applies the migration chain and runs PostgreSQL synthetic integrity/security tests.
 
 The deployment database login must be explicitly granted membership in `school_app_api`. It must not own protected tables, be a superuser, or have `BYPASSRLS`. The API uses `SET LOCAL ROLE school_app_api` and sets `app.user_id` only from the verified token subject, inside the same transaction. The mobile app must never receive database credentials.
 
