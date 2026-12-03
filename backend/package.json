@@ -3,11 +3,16 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/**/*.test.ts",
-    "start": "node --import tsx src/index.ts"
+    "start": "node --import tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "migrate": "node scripts/migrate.mjs",
+    "test:migrations": "node --test scripts/migrate.test.mjs"
   },
   "dependencies": {
     "jose": "6.1.0",
