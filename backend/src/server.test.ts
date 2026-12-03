@@ -1676,13 +1676,17 @@ test("only school administrators can reply to parent contact requests", async ()
 
 test("only school administrators can register students in their school", async () => {
   let insertedValues: unknown[] | undefined;
+  let auditValues: unknown[] | undefined;
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const api = await startApi({
     query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
       if (sql.includes("FROM public.school_classes sc")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041" }] };
-      if (sql.includes("INSERT INTO public.audit_events")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.audit_events")) {
+        auditValues = values;
+        return { rows: [] };
+      }
       if (sql.includes("INSERT INTO public.students")) {
         insertedValues = values;
         return { rows: [{
@@ -1708,6 +1712,12 @@ test("only school administrators can register students in their school", async (
   });
   assert.equal(response.status, 201);
   assert.deepEqual(insertedValues, [schoolId, "LOJ-2027-001", "Synthetic Learner", "20000000-0000-4000-8000-000000000041"]);
+  assert.deepEqual(auditValues, [
+    schoolId,
+    "30000000-0000-4000-8000-000000000001",
+    "20000000-0000-4000-8000-000000000051",
+    JSON.stringify({ classAssigned: true }),
+  ]);
   const body = await response.json() as { admissionNumber: string; displayName: string; schoolId: string };
   assert.equal(body.admissionNumber, "LOJ-2027-001");
   assert.equal(body.displayName, "Synthetic Learner");
