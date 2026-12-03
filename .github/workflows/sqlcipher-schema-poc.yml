@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 40
     defaults:
       run:
-        working-directory: mobile/tooling/sqlcipher_schema_poc
+        working-directory: poc/sqlcipher_schema_poc
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -52,5 +52,5 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 2048 -cores 2
           disable-animations: true
-          working-directory: mobile/tooling/sqlcipher_schema_poc
+          working-directory: poc/sqlcipher_schema_poc
           script: flutter test integration_test -d emulator-5554
