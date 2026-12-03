@@ -115,6 +115,66 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
     }
   }
 
+  Future<void> _setAssignmentStatus(Map<String, Object?> row) async {
+    if (_saving) return;
+    final assignmentId = row['id'];
+    final currentStatus = row['status'] as String? ?? 'active';
+    if (assignmentId is! String || assignmentId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This assignment cannot be updated because its ID is missing.')),
+      );
+      return;
+    }
+    final nextStatus = currentStatus == 'active' ? 'inactive' : 'active';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(nextStatus == 'inactive' ? 'Archive assignment?' : 'Reactivate assignment?'),
+        content: Text(
+          nextStatus == 'inactive'
+              ? 'This stops the teacher assignment from being active. Existing attendance and results will be kept.'
+              : 'This makes the teacher assignment active again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(nextStatus == 'inactive' ? 'Archive' : 'Reactivate'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await widget.api.updateTeachingAssignmentStatus(
+        schoolId: widget.schoolId,
+        assignmentId: assignmentId,
+        status: nextStatus,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(nextStatus == 'inactive'
+              ? 'Teaching assignment archived. Historical records were kept.'
+              : 'Teaching assignment reactivated.'),
+        ),
+      );
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is SchoolApiException
+          ? error.message
+          : 'The assignment status could not be changed. Try again.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Widget _selector({
     required String label,
     required String? value,
@@ -234,7 +294,23 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
                           leading: const CircleAvatar(child: Icon(Icons.assignment_ind_outlined)),
                           title: Text('${row['className']} • ${row['subjectName']}'),
                           subtitle: Text('${row['academicYearName']} • ${row['staffUserId']}'),
-                          trailing: Text(row['status'] as String? ?? ''),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(row['status'] as String? ?? ''),
+                              IconButton(
+                                tooltip: row['status'] == 'active'
+                                    ? 'Archive assignment'
+                                    : 'Reactivate assignment',
+                                onPressed: _saving || _loading
+                                    ? null
+                                    : () => _setAssignmentStatus(row),
+                                icon: Icon(row['status'] == 'active'
+                                    ? Icons.archive_outlined
+                                    : Icons.restore_outlined),
+                              ),
+                            ],
+                          ),
                         ),
                       )),
                     const SizedBox(height: 12),
