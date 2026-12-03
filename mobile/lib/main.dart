@@ -30,9 +30,9 @@ Future<void> main() async {
       apiUri.host.isEmpty) {
     runApp(const SchoolSetupApp(
       message: 'The shared school service is not connected yet.',
-      detail: 'You can review the office-first setup. Shared records and staff '
-          'sign-in will become available after the school approves and connects '
-          'a secure service.',
+      detail: 'The school owner has authorised this project. This phone is '
+          'waiting for the secure shared school service to be connected; '
+          'the setup screen is not a live school database.',
     ));
     return;
   }
