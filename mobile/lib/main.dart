@@ -163,6 +163,24 @@ class SchoolHomeScreen extends StatelessWidget {
           const Text('School modules',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+          Card(
+            elevation: 0,
+            child: ListTile(
+              key: const Key('development-status'),
+              leading: const CircleAvatar(
+                child: Icon(Icons.checklist_outlined),
+              ),
+              title: const Text('Development status'),
+              subtitle: const Text('See what is in GitHub and what works in this app'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DevelopmentStatusScreen(),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           ...schoolModules.map((module) => Card(
                 elevation: 0,
                 child: ListTile(
@@ -252,6 +270,77 @@ class ModulePreviewScreen extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class DevelopmentStatusScreen extends StatelessWidget {
+  const DevelopmentStatusScreen({super.key});
+
+  static const sections = <({String title, String repository, String app})>[
+    (title: 'Attendance', repository: 'SQLite drafts, offline queue, API route and sync coordinator exist.', app: 'Empty register only. No signed-in class roster or attendance workflow is connected.'),
+    (title: 'School fees', repository: 'Invoice/payment database, role policies, balance checks and API routes exist.', app: 'Description page only. No invoice entry, payment screen or receipt.'),
+    (title: 'Results', repository: 'Result storage and staff/guardian API foundations exist.', app: 'Empty results page. No marks-entry or publishing workflow.'),
+    (title: 'Students and classes', repository: 'School-scoped database and API foundations exist.', app: 'Planned-features page only. No student registration screen.'),
+    (title: 'Communication', repository: 'Basic parent contact-request and administrator-reply API foundations exist.', app: 'Empty messages page. No connected inbox or voice messages.'),
+    (title: 'Homework', repository: 'Local schema and project foundations exist.', app: 'Empty homework page. No assignment creation or publishing.'),
+    (title: 'Timetable and calendar', repository: 'Local schema and screen foundations exist.', app: 'Empty tabs. No timetable or event editing.'),
+    (title: 'Accounts and permissions', repository: 'Role model, authorization design and database policies are documented/implemented in part.', app: 'No login or role-specific dashboards.'),
+    (title: 'Offline and synchronization', repository: 'SQLite storage and parts of attendance/fee sync foundations exist.', app: 'Not connected to a deployed server or authenticated account.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Development status')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Card(
+            elevation: 0,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'This page compares repository code with the installed app. '
+                'A backend foundation does not mean the feature is ready for school use.',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final section in sections)
+            Card(
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(section.title,
+                        style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 10),
+                    const Text('IN GITHUB',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(section.repository),
+                    const SizedBox(height: 10),
+                    const Text('IN THIS APP',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(section.app),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          const Text(
+            'No fictional pupils, marks, teachers, fees, notices or school events are used here. '
+            'Real school data must wait for approved records, authentication and secure deployment.',
+            textAlign: TextAlign.center,
           ),
         ],
       ),
