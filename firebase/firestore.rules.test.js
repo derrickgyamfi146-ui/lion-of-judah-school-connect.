@@ -422,7 +422,8 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
       });
     });
     const db = testEnv.authenticatedContext('staff-1').firestore();
-    await assertFails(getDoc(doc(db, 'schools/demo-school')));
+    // Active members may read basic school metadata, but no learner or finance records.
+    await assertSucceeds(getDoc(doc(db, 'schools/demo-school')));
     await assertFails(getDoc(studentDoc(db, 'student-1')));
     await assertFails(getDoc(doc(db, 'schools/demo-school/invoices/invoice-1')));
   });
