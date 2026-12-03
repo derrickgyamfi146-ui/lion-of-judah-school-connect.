@@ -41,7 +41,7 @@ class FirebaseIdentityProviderSessionClient
           'We could not verify this account. Check your details and try again.',
         );
       }
-      return _tokensFor(user);
+      return await _tokensFor(user);
     } on FirebaseAuthException catch (error) {
       throw _mapFirebaseError(error);
     }
@@ -57,10 +57,9 @@ class FirebaseIdentityProviderSessionClient
       );
     }
     try {
-      // The Firebase SDK owns refresh-token rotation and persists its native
-      // session. Force a fresh ID token because the school API enforces a
-      // maximum 15-minute token age.
-      return _tokensFor(user, forceRefresh: true);
+      // Firebase securely manages its refresh session and refreshes ID tokens
+      // when needed. The school API accepts the standard one-hour token life.
+      return await _tokensFor(user);
     } on FirebaseAuthException catch (error) {
       throw _mapFirebaseError(error);
     }
@@ -144,7 +143,7 @@ class FirebaseIdentityProviderSessionClient
   }
 
   bool _looksLikeEmail(String value) =>
-      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
+      RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(value);
 }
 
 /// Builds the school API client with the current Firebase ID token.
