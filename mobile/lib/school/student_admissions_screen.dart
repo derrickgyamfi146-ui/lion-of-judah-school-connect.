@@ -28,6 +28,7 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
   final _formKey = GlobalKey<FormState>();
   final _admissionNumber = TextEditingController();
   final _displayName = TextEditingController();
+  final _draftSearch = TextEditingController();
   List<Map<String, Object?>> _classes = [];
   String? _classId;
   bool _loading = true;
@@ -48,6 +49,7 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
   void dispose() {
     _admissionNumber.dispose();
     _displayName.dispose();
+    _draftSearch.dispose();
     super.dispose();
   }
 
@@ -372,21 +374,60 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
                             title: Text('No pending drafts'),
                             subtitle: Text('New encrypted drafts will appear here.'),
                           )
-                        else
-                          for (final draft in _pendingDrafts)
-                            Card(
-                              child: ListTile(
-                                leading: const CircleAvatar(child: Icon(Icons.lock_outline)),
-                                title: Text(draft.displayName),
-                                subtitle: Text(
-                                  'Admission: ${draft.admissionNumber}\n'
-                                  'Saved: ${draft.createdAt.toLocal().toString().split('.').first}',
-                                ),
-                                isThreeLine: true,
-                                trailing: const Icon(Icons.visibility_outlined),
-                                onTap: () => _showDraftDetails(draft),
-                              ),
+                        else ...[
+                          TextField(
+                            controller: _draftSearch,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              labelText: 'Find a saved draft',
+                              hintText: 'Search name or admission number',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: _draftSearch.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear search',
+                                      onPressed: () {
+                                        _draftSearch.clear();
+                                        setState(() {});
+                                      },
+                                      icon: const Icon(Icons.clear),
+                                    ),
+                              border: const OutlineInputBorder(),
                             ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (_pendingDrafts.where((draft) {
+                            final query = _draftSearch.text.trim().toLowerCase();
+                            return query.isEmpty ||
+                                draft.displayName.toLowerCase().contains(query) ||
+                                draft.admissionNumber.toLowerCase().contains(query);
+                          }).isEmpty)
+                            const ListTile(
+                              leading: Icon(Icons.search_off_outlined),
+                              title: Text('No matching drafts'),
+                              subtitle: Text('Try another name or admission number.'),
+                            )
+                          else
+                            for (final draft in _pendingDrafts.where((draft) {
+                              final query = _draftSearch.text.trim().toLowerCase();
+                              return query.isEmpty ||
+                                  draft.displayName.toLowerCase().contains(query) ||
+                                  draft.admissionNumber.toLowerCase().contains(query);
+                            }))
+                              Card(
+                                child: ListTile(
+                                  leading: const CircleAvatar(child: Icon(Icons.lock_outline)),
+                                  title: Text(draft.displayName),
+                                  subtitle: Text(
+                                    'Admission: ${draft.admissionNumber}\\n'
+                                    'Saved: ${draft.createdAt.toLocal().toString().split('.').first}',
+                                  ),
+                                  isThreeLine: true,
+                                  trailing: const Icon(Icons.visibility_outlined),
+                                  onTap: () => _showDraftDetails(draft),
+                                ),
+                              ),
+                        ],
                       ],
                       const SizedBox(height: 16),
                       const Text(
