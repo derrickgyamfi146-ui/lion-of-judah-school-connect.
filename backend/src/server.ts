@@ -569,7 +569,8 @@ async function route(
       }
       const time = rawCursor.slice(0, separator);
       const id = rawCursor.slice(separator + 1);
-      if (!Number.isFinite(Date.parse(time)) || !isUuid(id)) {
+      const parsedTime = new Date(time);
+      if (!Number.isFinite(parsedTime.getTime()) || parsedTime.toISOString() !== time || !isUuid(id)) {
         throw new ApiError(400, "INVALID_PAGE_CURSOR", "The payment list cursor is invalid.");
       }
       cursorTime = time;
