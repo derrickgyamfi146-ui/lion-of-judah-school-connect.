@@ -41,7 +41,7 @@ function boundedText(value: string, field: string, minimum: number, maximum: num
 export function validateProvisionSchoolMemberInput(
   input: ProvisionSchoolMemberInput,
 ): ProvisionSchoolMemberInput {
-  const schoolId = boundedText(input.schoolId, "School ID", 36, 36).toLowerCase();
+  const schoolId = boundedText(input.schoolId, "School ID", 1, 36).toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(schoolId)) {
     throw new TypeError("School ID must be a valid UUID.");
   }
