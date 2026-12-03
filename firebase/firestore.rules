@@ -74,6 +74,7 @@ service cloud.firestore {
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.role in ['school_admin', 'teacher', 'guardian', 'staff']
+          && (request.resource.data.role != 'school_admin' || resource.data.role == 'school_admin')
           && request.resource.data.status in ['active', 'suspended', 'revoked'];
         allow delete: if false;
       }
