@@ -93,3 +93,28 @@ No real school data until all of the following are true:
 - school operational owner knows who will perform backups and handle outages.
 
 A passing GitHub Actions build is a code-quality check, not proof that a live school service exists.
+
+
+## Offline database encryption investigation (3 December 2026)
+
+The current mobile database is opened with the ordinary `sqflite` package and contains school caches plus queued attendance, fee, and result operations. Those values are not encrypted as a complete database. The existing AES-GCM protection applies only to the student-registration draft table.
+
+A candidate was reviewed: `sqflite_sqlcipher` (currently published as 3.4.1). Its package documentation says it uses SQLCipher 4.x on Android/iOS/macOS and keeps an API similar to sqflite, with a password supplied when opening the database. The package is MIT-licensed. Its current release requires Dart 3.9 and Flutter 3.35; the app's declared Dart lower bound is currently 3.6, so compatibility with the actual Flutter build environment must be verified before adding it. Android release builds also require a ProGuard keep rule for `net.sqlcipher.**`.
+
+References checked:
+- https://pub.dev/packages/sqflite_sqlcipher
+- https://pub.dev/packages/sqflite_sqlcipher/changelog
+- https://pub.dev/packages/sqflite_sqlcipher/license
+
+**Decision: do not switch the production database yet.** A direct replacement is unsafe because existing installs may already contain a version-16 plaintext SQLite database. Opening that file with SQLCipher will not transparently encrypt it. A migration must preserve every table, queued operation, and draft; survive interruption; verify row counts and foreign-key/integrity checks; and retain the original until the encrypted copy has been reopened successfully.
+
+Before any production migration:
+1. Confirm the exact Flutter/Dart version used by the Android release build and package compatibility.
+2. Build a disposable Android test app or test branch with SQLCipher; verify Android 14 and the project's minimum Android version.
+3. Store a randomly generated database key in Android secure storage backed by Android Keystore; never hard-code it or derive it from a user PIN.
+4. Design a crash-safe plaintext-to-encrypted migration with a recoverable backup and no destructive uninstall/reinstall step.
+5. Test upgrades from every supported schema version, wrong/missing key handling, app restart, low-storage interruption, and preservation of pending outbox operations.
+6. Test key loss/recovery and device replacement. If the only key is lost, encrypted local-only drafts may be unrecoverable; this must be handled before production.
+7. Run physical shared-phone tests for sign-out, account switching, screen lock, device loss, and app update-over-install.
+
+The candidate package is free/open-source, but that does not by itself make the migration safe or prove device-level security. No SQLCipher dependency or database migration has been added to the production app in this investigation.

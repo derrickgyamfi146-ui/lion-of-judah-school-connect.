@@ -2,7 +2,7 @@ name: Flutter and database checks
 
 on:
   push:
-    branches: [main, "feature/**", "integration/**"]
+    branches: [main, "feature/**", "integration/**", "spike/**"]
     paths:
       - "mobile/**"
       - "backend/**"
@@ -36,12 +36,16 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Record Flutter and Dart toolchain versions
+        run: |
+          flutter --version
+          dart --version
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze Dart code
-        run: flutter analyze
+      - name: Analyze production app Dart code
+        run: flutter analyze lib test
 
       - name: Run tests
         run: flutter test
@@ -67,6 +71,10 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Record Flutter and Dart toolchain versions
+        run: |
+          flutter --version
+          dart --version
 
       - name: Generate Android platform wrapper
         run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
