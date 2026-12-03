@@ -270,3 +270,10 @@ The workflow file was initially present only on the feature branch. GitHub uses 
 ## Latest security test verification (3 December 2026)
 
 GitHub Actions workflow run 18 completed successfully for commit `5dc9d40d664409d242c07a6b20f70285b5f79e73` (job `firestore-rules`, run ID `47076238375`). The Firestore emulator output reports **26 passing (5s)** and the script exited with code 0. This includes the three additional regression scenarios for cross-guardian link reads, cross-teacher assignment reads, and teacher attempts to publish/edit a draft result. This verifies the rules against the synthetic emulator test suite only; it does not constitute an independent security audit or production approval.
+
+
+## Latest security verification — 27 scenarios (3 December 2026)
+
+This section supersedes earlier statements above that the 27-scenario run was still pending. GitHub Actions workflow run 47076671832 completed successfully for commit `a3d29adf052b4b90f8c11754e4d392acf5b6a88d`. The Firestore emulator job completed with **27 passing (5s), 0 failing**, and the test script exited successfully (code 0).
+
+The additional regression scenario verifies that an administrator cannot promote a non-admin member to `school_admin` through client rules. This result confirms the current 27 synthetic emulator scenarios only. It is not an independent security audit, does not prove backup/restore or account recovery, and does not approve production use. No Firestore database has been created and no real school records have been entered.
