@@ -244,6 +244,7 @@ jobs:
           ALTER TABLE public.user_accounts OWNER TO bootstrap_operator;
           ALTER TABLE public.school_memberships OWNER TO bootstrap_operator;
           ALTER TABLE public.audit_events OWNER TO bootstrap_operator;
+          ALTER TABLE public.staff_profiles OWNER TO bootstrap_operator;
           SQL
 
       - name: Test initial administrator bootstrap against PostgreSQL
