@@ -23,7 +23,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
 
-    expect(repository.lastIdentifier, 'teacher');
+    expect(repository.lastIdentifier, 'teacher@lionofjudah.edu.gh');
     expect(repository.lastPassword, 'secret');
     expect(continued, isTrue);
     expect(repository.lastPassword, isNotEmpty);
