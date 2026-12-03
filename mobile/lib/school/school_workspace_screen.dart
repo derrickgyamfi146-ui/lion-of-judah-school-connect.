@@ -212,37 +212,30 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Could not load your cached classes: ${snapshot.error}'),
-              ),
-            );
-          }
           final classes = snapshot.data ?? const <SchoolClassRecord>[];
-          if (classes.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No classes are cached for this school yet. Connect to the approved school service and refresh the roster first.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text('Your school classes',
+              Text('School workspace',
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 6),
-              const Text(
-                'Choose a class to take attendance or review saved registers. '
-                'Only records already authorized and cached for this school appear here.',
+              Text(
+                'Welcome, ${widget.session.account?.user.displayName.isNotEmpty == true ? widget.session.account!.user.displayName : 'school team'}. '
+                'Choose an available school task below.',
               ),
               const SizedBox(height: 14),
+              if (snapshot.hasError)
+                Card(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  child: const ListTile(
+                    leading: Icon(Icons.cloud_off_outlined),
+                    title: Text('Class list is not available'),
+                    subtitle: Text(
+                      'You can still open the school tools allowed for your account. '
+                      'Reconnect to the approved school service and refresh the class list.',
+                    ),
+                  ),
+                ),
               if (widget.guardianApi != null &&
                   [SchoolRole.schoolAdmin, SchoolRole.teacher, SchoolRole.staff].contains(membership.role))
                 Card(
@@ -393,6 +386,17 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           api: widget.guardianApi!,
                         ),
                       ),
+                    ),
+                  ),
+                ),
+              if (classes.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.info_outline),
+                    title: Text('No classes loaded yet'),
+                    subtitle: Text(
+                      'Connect to the approved school service and refresh the roster. '
+                      'School tools above remain available where your account has permission.',
                     ),
                   ),
                 ),
