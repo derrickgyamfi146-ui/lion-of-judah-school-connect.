@@ -30,7 +30,7 @@ class LocalDatabase {
     final basePath = await getDatabasesPath();
     final productionPath = p.join(basePath, 'lion_school_connect.db');
     if (_databasePath != null &&
-        p.normalize(p.absolute(_databasePath!)) ==
+        p.normalize(p.absolute(_databasePath)) ==
             p.normalize(p.absolute(productionPath))) {
       throw StateError(
         'A test database must use a separate file, not the production database path.',
