@@ -296,7 +296,7 @@ class _FeePaymentsReviewScreenState extends State<FeePaymentsReviewScreen> {
                     ],
                   ),
       );
-
+}
 
 class _FeePaymentReversalReasonDialog extends StatefulWidget {
   const _FeePaymentReversalReasonDialog({
