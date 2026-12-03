@@ -208,8 +208,9 @@ void main() {
       final migration = coordinator(
         verify: (path) async {
           verificationCount++;
-          // Fail only the post-rename verification to exercise rollback.
-          return verificationCount < 3 &&
+          // The first three checks validate the staged copy. Fail the fourth,
+          // which checks it after it has been promoted to the live filename.
+          return verificationCount < 4 &&
               await File(path).exists() &&
               await File(path).readAsString() == encryptedMarker;
         },
@@ -235,7 +236,7 @@ void main() {
       final migration = coordinator(
         verify: (path) async {
           verificationCount++;
-          return verificationCount < 3 &&
+          return verificationCount < 4 &&
               await File(path).exists() &&
               await File(path).readAsString() == encryptedMarker;
         },
