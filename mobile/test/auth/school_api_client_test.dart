@@ -928,7 +928,6 @@ void main() {
   });
 
 
-}
 
   test('loads the minimal school member directory with the signed-in token', () async {
     final client = SchoolApiClient(
@@ -999,3 +998,4 @@ void main() {
     );
     client.close();
   });
+}
