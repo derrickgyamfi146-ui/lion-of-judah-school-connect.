@@ -314,9 +314,7 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                       MaterialPageRoute(
                         builder: (_) => AcademicSetupScreen(
                           schoolId: membership.schoolId,
-                          actorUserId: widget.session.account!.user.id,
                           api: widget.guardianApi!,
-                          draftRepository: widget.studentRegistrationDraftRepository,
                         ),
                       ),
                     ),
@@ -334,7 +332,9 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                       MaterialPageRoute(
                         builder: (_) => StudentAdmissionsScreen(
                           schoolId: membership.schoolId,
+                          actorUserId: widget.session.account!.user.id,
                           api: widget.guardianApi!,
+                          draftRepository: widget.studentRegistrationDraftRepository,
                         ),
                       ),
                     ),
