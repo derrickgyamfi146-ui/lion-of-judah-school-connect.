@@ -10,6 +10,9 @@ enum PromotionCheckpoint {
   journalCommitted,
   originalMovedToBackup,
   encryptedFilePromoted,
+  rollbackJournalCommitted,
+  failedCandidateMovedAside,
+  originalRestored,
 }
 
 typedef PromotionInterruptionHook =
@@ -19,6 +22,7 @@ typedef PromotionInterruptionHook =
 abstract interface class MigrationJournalStore {
   Future<String?> read();
   Future<void> write(String value);
+  Future<void> clear();
 }
 
 /// Production-shaped adapter used only by this isolated POC package.
@@ -38,6 +42,7 @@ class FlutterSecureMigrationJournalStore implements MigrationJournalStore {
   @override
   Future<void> write(String value) => _storage.write(key: _key, value: value);
 
+  @override
   Future<void> clear() => _storage.delete(key: _key);
 }
 
@@ -61,6 +66,7 @@ class CrashSafeFilePromotion {
 
   static const _journalVersion = 1;
   static const _phasePromoting = 'promoting';
+  static const _phaseRollbackPending = 'rollback_pending';
   static const _phaseComplete = 'complete';
 
   /// Begin promotion only after [stagedEncryptedPath] is closed and verified.
@@ -95,13 +101,12 @@ class CrashSafeFilePromotion {
       throw StateError('The staged encrypted database did not verify.');
     }
 
-    await _journalStore.write(jsonEncode({
-      'version': _journalVersion,
-      'phase': _phasePromoting,
-      'live': liveDatabasePath,
-      'staged': stagedEncryptedPath,
-      'backup': plaintextBackupPath,
-    }));
+    await _writeJournal(
+      _phasePromoting,
+      liveDatabasePath,
+      stagedEncryptedPath,
+      plaintextBackupPath,
+    );
     await _checkpoint(PromotionCheckpoint.journalCommitted);
     await _advancePromotion(
       liveDatabasePath,
@@ -110,7 +115,8 @@ class CrashSafeFilePromotion {
     );
   }
 
-  /// Resume a previously journaled promotion. No journal means no work.
+  /// Resume a previously journaled promotion or rollback. No journal means
+  /// no recovery is required.
   Future<bool> recover() async {
     final encoded = await _journalStore.read();
     if (encoded == null) return false;
@@ -143,6 +149,10 @@ class CrashSafeFilePromotion {
           'Completed migration files failed verification; files were preserved.',
         );
       }
+      return true;
+    }
+    if (phase == _phaseRollbackPending) {
+      await _advanceRollback(livePath, stagedPath, backupPath);
       return true;
     }
     if (phase != _phasePromoting) {
@@ -194,21 +204,26 @@ class CrashSafeFilePromotion {
     // Recovery state after the second rename but before marking completion.
     if (liveExists && !stagedExists && backupExists) {
       if (!await _verifyEncryptedFile(livePath)) {
-        // Roll back without deleting either copy. Move the failed candidate
-        // back to its staging name, then restore the original database.
-        await live.rename(stagedPath);
-        await backup.rename(livePath);
+        // Record rollback intent before moving either file. If this process
+        // stops, the next launch completes rollback rather than guessing.
+        await _writeJournal(
+          _phaseRollbackPending,
+          livePath,
+          stagedPath,
+          backupPath,
+        );
+        await _checkpoint(PromotionCheckpoint.rollbackJournalCommitted);
+        await _advanceRollback(livePath, stagedPath, backupPath);
         throw StateError(
           'The promoted database failed verification; the original was restored.',
         );
       }
-      await _journalStore.write(jsonEncode({
-        'version': _journalVersion,
-        'phase': _phaseComplete,
-        'live': livePath,
-        'staged': stagedPath,
-        'backup': backupPath,
-      }));
+      await _writeJournal(
+        _phaseComplete,
+        livePath,
+        stagedPath,
+        backupPath,
+      );
       return;
     }
 
@@ -217,12 +232,70 @@ class CrashSafeFilePromotion {
     );
   }
 
+  Future<void> _advanceRollback(
+    String livePath,
+    String stagedPath,
+    String backupPath,
+  ) async {
+    final live = File(livePath);
+    final staged = File(stagedPath);
+    final backup = File(backupPath);
+
+    var liveExists = await live.exists();
+    var stagedExists = await staged.exists();
+    var backupExists = await backup.exists();
+
+    // The unverified candidate is currently at the live path.
+    if (liveExists && !stagedExists && backupExists) {
+      await live.rename(stagedPath);
+      liveExists = false;
+      stagedExists = true;
+      await _checkpoint(PromotionCheckpoint.failedCandidateMovedAside);
+    }
+
+    // The original is safely retained at the backup path.
+    if (!liveExists && stagedExists && backupExists) {
+      await backup.rename(livePath);
+      liveExists = true;
+      backupExists = false;
+      await _checkpoint(PromotionCheckpoint.originalRestored);
+    }
+
+    // Rollback is complete. Keep the rejected candidate at the staging path
+    // for inspection; clear only the journal so normal legacy startup can run.
+    if (liveExists && stagedExists && !backupExists) {
+      await _journalStore.clear();
+      return;
+    }
+
+    throw StateError(
+      'Rollback files are in an unexpected state. No files were deleted.',
+    );
+  }
+
+  Future<void> _writeJournal(
+    String phase,
+    String livePath,
+    String stagedPath,
+    String backupPath,
+  ) async {
+    await _journalStore.write(jsonEncode({
+      'version': _journalVersion,
+      'phase': phase,
+      'live': livePath,
+      'staged': stagedPath,
+      'backup': backupPath,
+    }));
+  }
+
   void _validatePaths(String live, String staged, String backup) {
     final normalized = [live, staged, backup].map(p.normalize).toSet();
     if (normalized.length != 3) {
       throw ArgumentError('Live, staging, and backup paths must be different.');
     }
-    final directories = [live, staged, backup].map((path) => p.dirname(p.normalize(path))).toSet();
+    final directories = [live, staged, backup]
+        .map((path) => p.dirname(p.normalize(path)))
+        .toSet();
     if (directories.length != 1) {
       throw ArgumentError('All migration files must be in the same directory.');
     }
