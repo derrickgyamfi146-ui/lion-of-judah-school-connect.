@@ -1232,18 +1232,25 @@ async function route(
         throw new ApiError(403, "TEACHING_ASSIGNMENT_UPDATE_DENIED", "Only school administrators can change teaching assignments.");
       }
       if (status === "active") {
+        const assignmentOwner = await db.query(
+          `SELECT staff_user_id::text AS "staffUserId"
+             FROM public.teaching_assignments
+            WHERE school_id = $1 AND id = $2`,
+          [schoolId, assignmentId],
+        );
+        if (!assignmentOwner.rows[0]) {
+          throw new ApiError(404, "TEACHING_ASSIGNMENT_NOT_FOUND", "The teaching assignment was not found in this school.");
+        }
         const eligibleTeacher = await db.query(
           `SELECT sp.employment_status AS "employmentStatus",
                   sm.status::text AS "membershipStatus"
-             FROM public.teaching_assignments ta
-             JOIN public.staff_profiles sp
-               ON sp.school_id = ta.school_id AND sp.user_id = ta.staff_user_id
+             FROM public.staff_profiles sp
              JOIN public.school_memberships sm
                ON sm.school_id = sp.school_id AND sm.user_id = sp.user_id
-            WHERE ta.school_id = $1 AND ta.id = $2
+            WHERE sp.school_id = $1 AND sp.user_id = $2
               AND sm.role = 'teacher'
             FOR UPDATE OF sp`,
-          [schoolId, assignmentId],
+          [schoolId, String(assignmentOwner.rows[0].staffUserId)],
         );
         const teacher = eligibleTeacher.rows[0];
         if (!teacher || teacher.employmentStatus !== "active" || teacher.membershipStatus !== "active") {
