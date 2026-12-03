@@ -9,12 +9,15 @@ INSERT INTO user_accounts(id,identity_subject,display_name) VALUES
  ('10000000-0000-4000-8000-000000000011','rls-admin-a','RLS Admin A'),
  ('10000000-0000-4000-8000-000000000012','rls-guardian-a','RLS Guardian A'),
  ('10000000-0000-4000-8000-000000000013','rls-teacher-a','RLS Teacher A'),
- ('20000000-0000-4000-8000-000000000021','rls-admin-b','RLS Admin B');
+ ('20000000-0000-4000-8000-000000000021','rls-admin-b','RLS Admin B'),
+ ('10000000-0000-4000-8000-000000000014','rls-disabled-admin','Disabled Admin');
+UPDATE user_accounts SET account_active = false WHERE id = '10000000-0000-4000-8000-000000000014';
 INSERT INTO school_memberships(school_id,user_id,role) VALUES
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000011','school_admin'),
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000012','guardian'),
  ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000013','teacher'),
- ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000021','school_admin');
+ ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000021','school_admin'),
+ ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000014','school_admin');
 INSERT INTO academic_years(id,school_id,name,start_date,end_date) VALUES
  ('10000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000001','RLS Year A','2026-09-01','2027-07-31'),
  ('20000000-0000-4000-8000-000000000032','20000000-0000-4000-8000-000000000002','RLS Year B','2026-09-01','2027-07-31');
@@ -94,6 +97,12 @@ BEGIN
   END IF;
 END $identity_lookup$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
+DO $admin_count$
+BEGIN
+  IF public.active_school_admin_count('10000000-0000-4000-8000-000000000001') <> 1 THEN
+    RAISE EXCEPTION 'Active admin count must exclude disabled identities';
+  END IF;
+END $admin_count$;
 INSERT INTO public.fee_invoices(
  id,school_id,student_id,academic_year_id,term_id,invoice_number,
  description,amount_due_pesewas,created_by
@@ -301,6 +310,12 @@ BEGIN
 END $admin_check$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
+DO $non_admin_count$
+BEGIN
+  IF public.active_school_admin_count('10000000-0000-4000-8000-000000000001') <> 0 THEN
+    RAISE EXCEPTION 'Non-administrators must not learn the active administrator count';
+  END IF;
+END $non_admin_count$;
 DO $guardian_scope$
 BEGIN
   -- Guardian retries must be safe without granting UPDATE on their request rows.
