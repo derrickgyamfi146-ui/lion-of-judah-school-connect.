@@ -14,7 +14,9 @@ This package depends on the production Flutter package by local path and opens t
 - The plaintext original remains readable and unchanged after export.
 - Ordinary SQLite cannot query the encrypted result, and a wrong key is rejected.
 
-The POC key and data are synthetic. This does not test Android Keystore key recovery, a production key lifecycle, backup/restore, active SQLite WAL/SHM handling during a live app session, file-switching, sudden power loss, or physical devices.
+Additional isolated tests now exercise a randomly generated 256-bit test key through `flutter_secure_storage` and a journaled same-directory file-promotion helper. The helper tests simulated process stops around journal writes, renames and rollback, and keeps the plaintext backup. These tests use disposable keys and synthetic marker files; they do not prove that a real SQLCipher database can be safely promoted through a device crash.
+
+The POC key and data are synthetic. This does not test Android Keystore key recovery after reinstall/device replacement, production key rotation, Android cloud/device-transfer backup and restore, active SQLite WAL/SHM handling during a live app session, physical power loss, or OEM-specific filesystem behavior.
 
 ## Explicitly not enabled in production
 
@@ -23,4 +25,4 @@ The POC key and data are synthetic. This does not test Android Keystore key reco
 - No existing phone database is migrated, overwritten or deleted.
 - Do not add real learner, guardian, staff, fee, result or attendance details to this experiment.
 
-The test must pass against the exact current schema before a separately reviewed, crash-safe production migration can be designed. It is evidence for schema export only, not approval to activate SQLCipher in the app.
+The emulator tests are evidence for schema export, synthetic key storage and a simulated file-promotion state machine only. They are not approval to activate SQLCipher in the app. A production migration still requires actual-database integration, full row-value comparison, WAL/SHM handling, crash/power-loss and physical-device testing, plus school-approved key recovery and backup/restore.
