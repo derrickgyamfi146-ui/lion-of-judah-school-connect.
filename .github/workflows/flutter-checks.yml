@@ -224,7 +224,9 @@ jobs:
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0015_school_member_status_safety.sql
           psql -h localhost -U school_app -d school_app_test \
-            -v ON_ERROR_STOP=1 -f backend/db/migrations/0016_school_staff_directory_function.sql
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0016_school_staff_directory_function.sql 
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0017_fee_payment_reversals.sql
 
       - name: Run synthetic integrity tests
         env:
@@ -234,6 +236,8 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/tests/0001_core_schema_smoke.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/tests/0002_row_level_security.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/tests/0003_fee_payment_reversals.sql
 
       - name: Create a dedicated schema-owner role for bootstrap integration
         env:
