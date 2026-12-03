@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
 
-/// Read-only staff overview. Employment and school-access changes must use
-/// separately authorized, audited administration workflows.
+/// Administrator staff overview. Employment status changes are confirmed and
+/// audited by the API; school membership and sign-in access remain separate.
 class StaffDirectoryScreen extends StatefulWidget {
   const StaffDirectoryScreen({
     super.key,
@@ -21,6 +21,7 @@ class StaffDirectoryScreen extends StatefulWidget {
 
 class _StaffDirectoryScreenState extends State<StaffDirectoryScreen> {
   late Future<List<Map<String, Object?>>> _staff;
+  final Set<String> _savingStaffIds = <String>{};
 
   @override
   void initState() {
@@ -51,6 +52,70 @@ class _StaffDirectoryScreenState extends State<StaffDirectoryScreen> {
         'revoked' => 'Revoked',
         _ => 'Not recorded',
       };
+
+  Future<void> _changeEmploymentStatus(
+    Map<String, Object?> member,
+    String nextStatus,
+  ) async {
+    final staffUserId = member['id'];
+    if (staffUserId is! String || staffUserId.isEmpty) return;
+
+    final name = (member['displayName'] as String? ?? '').trim();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Change employment status?'),
+        content: Text(
+          'Change ${name.isEmpty ? 'this staff member' : name} to '
+          '${_employmentLabel(nextStatus)}? This changes employment records only. '
+          'It does not suspend or revoke school access or change sign-in access.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Confirm change'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _savingStaffIds.add(staffUserId));
+    try {
+      await widget.api.updateSchoolStaffEmploymentStatus(
+        schoolId: widget.schoolId,
+        staffUserId: staffUserId,
+        status: nextStatus,
+      );
+      if (!mounted) return;
+      setState(_reload);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Employment status updated. School access and sign-in were not changed.',
+          ),
+        ),
+      );
+    } on SchoolApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update employment status. Try again.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _savingStaffIds.remove(staffUserId));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,13 +174,17 @@ class _StaffDirectoryScreenState extends State<StaffDirectoryScreen> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
                 child: Text(
-                  'This read-only list includes teaching and non-teaching staff. '
-                  'Employment status and school access are shown separately.',
+                  'This list includes teaching and non-teaching staff. '
+                  'Employment status is separate from school access and sign-in. '
+                  'Changing employment does not sign anyone out.',
                 ),
               ),
               ...staff.map((member) {
                 final name = (member['displayName'] as String? ?? '').trim();
+                final staffUserId = member['id'] as String?;
                 final staffNumber = member['staffNumber'] as String? ?? '';
+                final employmentStatus =
+                    member['employmentStatus'] as String? ?? '';
                 final accountActive = member['accountActive'] == true;
                 final accountLabel = accountActive
                     ? 'Sign-in enabled'
@@ -123,6 +192,8 @@ class _StaffDirectoryScreenState extends State<StaffDirectoryScreen> {
                 final staffNumberLabel = staffNumber.isEmpty
                     ? 'Staff number not recorded'
                     : 'Staff no. $staffNumber';
+                final isSaving = staffUserId != null &&
+                    _savingStaffIds.contains(staffUserId);
                 return Card(
                   child: ListTile(
                     leading: CircleAvatar(
@@ -133,11 +204,40 @@ class _StaffDirectoryScreenState extends State<StaffDirectoryScreen> {
                     title: Text(name.isEmpty ? 'Unnamed staff member' : name),
                     subtitle: Text(
                       '${_roleLabel(member['role'])} · $staffNumberLabel\n'
-                      'Employment: ${_employmentLabel(member['employmentStatus'])} · '
+                      'Employment: ${_employmentLabel(employmentStatus)} · '
                       'School access: ${_membershipLabel(member['membershipStatus'])} · '
                       '$accountLabel',
                     ),
                     isThreeLine: true,
+                    trailing: isSaving
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : PopupMenuButton<String>(
+                            tooltip: 'Change employment status',
+                            enabled: staffUserId != null,
+                            onSelected: (status) =>
+                                _changeEmploymentStatus(member, status),
+                            itemBuilder: (_) => [
+                              if (employmentStatus != 'active')
+                                const PopupMenuItem(
+                                  value: 'active',
+                                  child: Text('Set employment to active'),
+                                ),
+                              if (employmentStatus != 'suspended')
+                                const PopupMenuItem(
+                                  value: 'suspended',
+                                  child: Text('Suspend employment'),
+                                ),
+                              if (employmentStatus != 'left')
+                                const PopupMenuItem(
+                                  value: 'left',
+                                  child: Text('Mark employment as left'),
+                                ),
+                            ],
+                          ),
                   ),
                 );
               }),
