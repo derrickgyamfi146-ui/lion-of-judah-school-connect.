@@ -6,6 +6,9 @@
 
 BEGIN;
 
+-- Serialize the one-time bootstrap check so two operators cannot race.
+SELECT pg_advisory_xact_lock(hashtext('lion-school-connect/first-admin-bootstrap/v1'));
+
 CREATE TEMP TABLE _first_admin_parameters (
   school_name text NOT NULL,
   admin_display_name text NOT NULL,
