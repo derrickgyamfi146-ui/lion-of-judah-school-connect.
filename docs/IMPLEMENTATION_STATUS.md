@@ -12,7 +12,7 @@ This document distinguishes implemented code from a deployable school system. A 
 - Offline attendance capture, queued synchronization foundations, attendance history by date, and local correction of pending records.
 - Attendance review is scoped to the signed-in staff member, school, class, and date.
 - Fee invoice and manual payment records, idempotency, balance guards, and actor-scoped local payment history.
-- Guardian-only verified-child access to fees, attendance, and published results.
+- Backend guardian endpoints enforce verified-child access to fees, attendance, and published results; the current parent mobile workspace is still limited mainly to fee invoices, so parent-facing attendance/results/homework/contact screens remain to be completed.
 - Guardian link requests, school verification, parent-school contact requests, and replies.
 - School announcements and class homework APIs and mobile screens, with separate admin/teacher publishing controls and no publishing controls for general staff.
 - Teacher result entry, offline drafts, synchronization foundations, review, and draft editing/publishing.
