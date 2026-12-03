@@ -57,6 +57,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
 
 class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
   late Future<List<SchoolClassRecord>> _classesFuture;
+  late Future<int> _cachedStudentCountFuture;
   bool _refreshingRoster = false;
 
   @override
@@ -75,11 +76,15 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
     }
     if (![SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role)) {
       _classesFuture = Future.value(const <SchoolClassRecord>[]);
+      _cachedStudentCountFuture = Future.value(0);
       return;
     }
     _classesFuture = widget.cache.classesForSchool(
       schoolId: membership.schoolId,
     );
+    _cachedStudentCountFuture = widget.cache
+        .studentsForSchool(schoolId: membership.schoolId)
+        .then((students) => students.length);
   }
 
   Future<void> _refreshRoster() async {
@@ -270,6 +275,59 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                 'Choose an available school task below.',
               ),
               const SizedBox(height: 14),
+              if (membership.role == SchoolRole.schoolAdmin)
+                FutureBuilder<int>(
+                  future: _cachedStudentCountFuture,
+                  builder: (context, studentSnapshot) {
+                    final studentCount = studentSnapshot.data;
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'School overview',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Records currently saved on this phone. These may not be the school\'s full totals.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _OverviewCount(
+                                    label: 'Cached classes',
+                                    count: classes.length.toString(),
+                                    icon: Icons.class_outlined,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _OverviewCount(
+                                    label: 'Cached students',
+                                    count: studentSnapshot.connectionState ==
+                                            ConnectionState.waiting
+                                        ? '…'
+                                        : studentSnapshot.hasError
+                                            ? '—'
+                                            : (studentCount ?? 0).toString(),
+                                    icon: Icons.people_outline,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               if (snapshot.hasError)
                 Card(
                   color: Theme.of(context).colorScheme.errorContainer,
@@ -537,6 +595,38 @@ class _ClassAttendanceHub extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+class _OverviewCount extends StatelessWidget {
+  const _OverviewCount({
+    required this.label,
+    required this.count,
+    required this.icon,
+  });
+
+  final String label;
+  final String count;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 22),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(count, style: Theme.of(context).textTheme.titleLarge),
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
