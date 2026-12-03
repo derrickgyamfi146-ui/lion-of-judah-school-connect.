@@ -1111,6 +1111,76 @@ test("academic structure creation is school-admin only and uses validated school
   assert.deepEqual(writes[3]?.values, [schoolId, "English", "ENG"]);
 });
 
+
+test("school administrators can archive and reactivate academic records without deleting them", async () => {
+  const captured: string[] = [];
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.startsWith("UPDATE public.")) {
+        captured.push(sql);
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000001" }] };
+      }
+      if (sql.includes("INSERT INTO public.audit_events")) {
+        captured.push(sql);
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const recordId = "20000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  for (const type of ["academic-years", "terms", "classes", "subjects"]) {
+    const archived = await fetch(`${api.url}/v1/schools/${schoolId}/academic-records/${type}/${recordId}`, {
+      method: "PATCH", headers, body: JSON.stringify({ archived: true }),
+    });
+    assert.equal(archived.status, 200, await archived.text());
+    const reactivated = await fetch(`${api.url}/v1/schools/${schoolId}/academic-records/${type}/${recordId}`, {
+      method: "PATCH", headers, body: JSON.stringify({ archived: false }),
+    });
+    assert.equal(reactivated.status, 200, await reactivated.text());
+  }
+  assert.equal(captured.filter((sql) => sql.startsWith("UPDATE public.")).length, 8);
+  assert.equal(captured.filter((sql) => sql.includes("INSERT INTO public.audit_events")).length, 8);
+  assert.ok(captured.some((sql) => sql.includes("SET archived_at = now()")));
+  assert.ok(captured.some((sql) => sql.includes("SET archived_at = NULL")));
+  assert.ok(captured.some((sql) => sql.includes("SET is_active = false")));
+  assert.ok(captured.some((sql) => sql.includes("SET is_active = true")));
+});
+
+test("non-administrators cannot archive academic records", async () => {
+  let writes = 0;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (/^(UPDATE|INSERT) public\./.test(sql)) writes += 1;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/classes/20000000-0000-4000-8000-000000000001`,
+    { method: "PATCH", headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" }, body: JSON.stringify({ archived: true }) },
+  );
+  assert.equal(response.status, 403);
+  assert.equal(writes, 0);
+});
+
+test("academic archive endpoint rejects malformed IDs and states", async () => {
+  const api = await startApi();
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const badId = await fetch(`${api.url}/v1/schools/nope/academic-records/classes/nope`, {
+    method: "PATCH", headers, body: JSON.stringify({ archived: true }),
+  });
+  assert.equal(badId.status, 400);
+  const badState = await fetch(`${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/classes/20000000-0000-4000-8000-000000000001`, {
+    method: "PATCH", headers, body: JSON.stringify({ archived: "yes" }),
+  });
+  assert.equal(badState.status, 400);
+});
+
 test("guardians cannot create academic years, terms, classes or subjects", async () => {
   let writes = 0;
   const api = await startApi({
