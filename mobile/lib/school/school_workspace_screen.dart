@@ -82,9 +82,13 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
     _classesFuture = widget.cache.classesForSchool(
       schoolId: membership.schoolId,
     );
-    _cachedStudentCountFuture = widget.cache
-        .studentsForSchool(schoolId: membership.schoolId)
-        .then((students) => students.length);
+    _cachedStudentCountFuture = _classesFuture.then((classes) async {
+      if (classes.isEmpty) return 0;
+      final students = await widget.cache.studentsForSchool(
+        schoolId: membership.schoolId,
+      );
+      return students.length;
+    });
   }
 
   Future<void> _refreshRoster() async {
