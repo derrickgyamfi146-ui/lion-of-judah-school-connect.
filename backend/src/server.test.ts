@@ -1987,3 +1987,52 @@ test("a revoked membership cannot be changed again", async () => {
   assert.equal(response.status, 409);
   assert.equal((await response.json() as { code: string }).code, "SCHOOL_MEMBER_ALREADY_REVOKED");
 });
+
+test("only school administrators can list school membership status", async () => {
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  let memberListQueried = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("public.list_school_members")) {
+        memberListQueried = true;
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000002", displayName: "Synthetic Teacher", role: "teacher", status: "active", accountActive: true }] };
+      }
+      throw new Error("Unexpected query: " + sql);
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { items: Record<string, unknown>[] };
+  assert.equal(memberListQueried, true);
+  assert.deepEqual(body.items, [{
+    id: "20000000-0000-4000-8000-000000000002",
+    displayName: "Synthetic Teacher",
+    role: "teacher",
+    status: "active",
+    accountActive: true,
+  }]);
+  assert.equal("phone" in body.items[0]!, false);
+  assert.equal("email" in body.items[0]!, false);
+});
+
+test("teachers cannot list school member status", async () => {
+  let memberListQueried = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("public.list_school_members")) memberListQueried = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(memberListQueried, false);
+});
