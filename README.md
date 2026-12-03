@@ -20,6 +20,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - docs/ARCHITECTURE.md — offline-first and synchronization design.
 - docs/SECURITY.md — role permissions and security requirements.
 - docs/AUTH_AND_ACCESS_CONTROL.md — account, membership, and authorization lifecycle.
+- docs/FIREBASE_SETUP.md — Firebase email/password setup and security release gates.
 - docs/API_CONTRACT.md — provider-neutral API, authorized snapshots, and offline sync contract.
 - docs/BACKEND_DATABASE_SECURITY.md — school-scoped database model, RLS implementation and security tests.
 - docs/SYNC_PROTOCOL.md — offline operation, retry, conflict and sync rules.
@@ -36,6 +37,6 @@ The Android app is being developed with Flutter. The repository now contains:
 - A Node.js/TypeScript API with JWT verification hooks, account/class/student reads, attendance history and offline attendance submission.
 - An Android attendance sync coordinator that maps local outbox items to the API and preserves pending work on network or response failures.
 
-Still outstanding: choosing and configuring a real identity provider, provisioning accounts, deploying an approved database/API host, connecting the coordinator to a real token provider and connectivity trigger, wiring attendance into the main app navigation, and completing security, backup/restore and real-device upgrade tests. No live server is deployed, and no real student data should be entered.
+A Firebase email/password adapter has been added on a separate draft branch, but it is not wired into the app and no Firebase project or production API is configured. Still outstanding: configure the Firebase Android app, provision approved accounts, deploy an approved database/API host, connect the app and attendance coordinator to the real token provider and connectivity trigger, wire attendance into main navigation, and complete security, backup/restore and real-device upgrade tests. No live server is deployed, and no real student data should be entered.
 
 School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records.
