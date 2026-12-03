@@ -117,6 +117,9 @@ jobs:
             exit 1
           fi
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install Android NDK with retry
         run: |
           set -e
