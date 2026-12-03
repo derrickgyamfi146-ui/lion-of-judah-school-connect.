@@ -102,11 +102,60 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+  it('denies a guardian reading a pending child link target', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(schoolDoc(context.firestore(), 'guardianLinks/student-3_guardian-1'), {
+        studentId: 'student-3', guardianUid: 'guardian-1', status: 'pending'
+      });
+      await setDoc(studentDoc(context.firestore(), 'student-3'), { displayName: 'Pending Student', classId: 'class-1' });
+    });
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertFails(getDoc(studentDoc(db, 'student-3')));
+  });
+
+  it('denies a teacher creating a result for a student outside the assigned class', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(doc(db, 'schools/demo-school/results/result-cross-class'), {
+      studentId: 'student-2', classId: 'class-1', subjectId: 'subject-1',
+      status: 'draft', createdBy: 'teacher-1'
+    }));
+  });
+
+  it('allows a teacher to create only a draft result for an assigned student', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    const resultRef = doc(db, 'schools/demo-school/results/result-draft');
+    await assertSucceeds(setDoc(resultRef, {
+      studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+      status: 'draft', createdBy: 'teacher-1'
+    }));
+    await assertFails(setDoc(resultRef, {
+      studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+      status: 'published', createdBy: 'teacher-1'
+    }));
+  });
+
   it('denies a teacher changing their own membership role', async function () {
     const db = testEnv.authenticatedContext('teacher-1').firestore();
     await assertFails(setDoc(schoolDoc(db, 'members/teacher-1'), {
       uid: 'teacher-1', role: 'school_admin', status: 'active'
     }));
+  });
+
+  it('denies an administrator changing their own membership role', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(setDoc(schoolDoc(db, 'members/admin-1'), {
+      uid: 'admin-1', role: 'teacher', status: 'active'
+    }));
+  });
+
+  it('denies a teacher reading fee invoices', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'schools/demo-school/invoices/invoice-1'), {
+        studentId: 'student-1', balancePesewas: 1000
+      });
+    });
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(getDoc(doc(db, 'schools/demo-school/invoices/invoice-1')));
   });
 
   it('denies all client-side payment posting in this spike', async function () {
