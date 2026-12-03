@@ -218,6 +218,80 @@ jobs:
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/tests/0002_row_level_security.sql
 
+      - name: Set up Node.js for migration runner tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies for migration runner
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+
+      - name: Test migration runner transaction handling
+        working-directory: backend
+        run: npm run test:migrations
+
+      - name: Verify fresh database migration and administrator provisioning
+        env:
+          PGPASSWORD: test_only_password
+          MIGRATION_DATABASE_URL: postgresql://school_app:test_only_password@localhost:5432/school_migrations_runner_test
+          MIGRATION_DB_SSL: "false"
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U school_app -O school_app school_migrations_runner_test
+
+          # First run applies all numbered migrations; the second must be a no-op.
+          npm run --prefix backend migrate
+          npm run --prefix backend migrate
+
+          migration_count="$(psql -h localhost -U school_app -d school_migrations_runner_test -Atqc "SELECT count(*) FROM public.schema_migrations")"
+          test "$migration_count" = "14"
+
+          # Synthetic Firebase subject only. This is not a real login or credential.
+          psql -h localhost -U school_app -d school_migrations_runner_test \
+            -v school_name="Lion of Judah CI Test School" \
+            -v admin_display_name="Synthetic First Administrator" \
+            -v firebase_uid="firebase-ci-first-admin-0001" \
+            -f backend/db/bootstrap/first-school-admin.sql
+
+          # Provision one teacher only after checking the active school administrator.
+          psql -h localhost -U school_app -d school_migrations_runner_test \
+            -v school_id="$(psql -h localhost -U school_app -d school_migrations_runner_test -Atqc "SELECT id FROM public.schools LIMIT 1")" \
+            -v approving_admin_firebase_uid="firebase-ci-first-admin-0001" \
+            -v firebase_uid="firebase-ci-teacher-0002" \
+            -v display_name="Synthetic Teacher" \
+            -v role="teacher" \
+            -v staff_number="CI-T-001" \
+            -f backend/db/bootstrap/provision-school-member.sql
+
+          bootstrap_counts="$(psql -h localhost -U school_app -d school_migrations_runner_test -Atqc "SELECT (SELECT count(*) FROM public.schools) || ':' || (SELECT count(*) FROM public.user_accounts) || ':' || (SELECT count(*) FROM public.school_memberships) || ':' || (SELECT count(*) FROM public.staff_profiles) || ':' || (SELECT count(*) FROM public.audit_events)")"
+          test "$bootstrap_counts" = "1:2:2:1:2"
+
+          # A second first-admin bootstrap must fail closed.
+          if psql -h localhost -U school_app -d school_migrations_runner_test \
+              -v school_name="Lion of Judah CI Test School" \
+              -v admin_display_name="Duplicate Administrator" \
+              -v firebase_uid="firebase-ci-duplicate-admin-0003" \
+              -f backend/db/bootstrap/first-school-admin.sql > /tmp/bootstrap-retry.log 2>&1; then
+            echo "A second first-admin bootstrap unexpectedly succeeded." >&2
+            exit 1
+          fi
+          grep -q "An active school administrator already exists" /tmp/bootstrap-retry.log
+
+          # An unknown approver cannot create a teacher account.
+          if psql -h localhost -U school_app -d school_migrations_runner_test \
+              -v school_id="$(psql -h localhost -U school_app -d school_migrations_runner_test -Atqc "SELECT id FROM public.schools LIMIT 1")" \
+              -v approving_admin_firebase_uid="firebase-ci-not-an-admin" \
+              -v firebase_uid="firebase-ci-unapproved-teacher" \
+              -v display_name="Unapproved Teacher" \
+              -v role="teacher" \
+              -v staff_number="CI-T-002" \
+              -f backend/db/bootstrap/provision-school-member.sql > /tmp/member-retry.log 2>&1; then
+            echo "Provisioning with an unapproved administrator unexpectedly succeeded." >&2
+            exit 1
+          fi
+          grep -q "not an active school administrator" /tmp/member-retry.log
+
   backend-api-checks:
     runs-on: ubuntu-latest
     defaults:
