@@ -250,3 +250,13 @@ The email/password provider being enabled does not itself grant school access. A
 
 Two additional emulator scenarios now explicitly check that a school administrator cannot create another administrator through client rules and that a teacher cannot create a membership. The 23-scenario rules suite has now passed in GitHub Actions. The manual Firebase Console bootstrap and account-recovery process remain unperformed and unverified, so this assessment does not close the bootstrap decision gate.
 
+
+
+## Further regression tests added (3 December 2026)
+
+Three more negative tests were added after the 23-test successful CI run:
+- a guardian cannot read another guardian's link document;
+- a teacher cannot read another teacher's assignment document;
+- a teacher cannot publish or edit a draft result.
+
+The test source now contains 26 scenarios. No successful workflow result has yet been observed for this latest three-test addition. The verified CI count therefore remains 23 until the next run completes.
