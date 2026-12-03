@@ -1020,6 +1020,111 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/fees/payments:
+    get:
+      tags: [Fees]
+      summary: List school fee payment records for administrator review
+      operationId: listFeePayments
+      description: School administrators only. Returns the original payment plus any append-only full reversal record.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Recorded payments in reverse chronological order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [paymentId, invoiceId, invoiceNumber, studentId, studentName, amountPaidPesewas, paymentMethod, receiptNumber, serverCreatedAt, isReversed]
+                      properties:
+                        paymentId: { type: string, format: uuid }
+                        invoiceId: { type: string, format: uuid }
+                        invoiceNumber: { type: string }
+                        studentId: { type: string, format: uuid }
+                        studentName: { type: string }
+                        amountPaidPesewas: { type: string }
+                        paymentMethod: { type: string, enum: [cash, bank_transfer, mobile_money_manual, cheque, other] }
+                        receiptNumber: { type: string }
+                        referenceNote: { type: [string, 'null'] }
+                        serverCreatedAt: { type: string, format: date-time }
+                        reversalId: { type: [string, 'null'], format: uuid }
+                        amountReversedPesewas: { type: [string, 'null'] }
+                        reversalReason: { type: [string, 'null'] }
+                        reversedAt: { type: [string, 'null'], format: date-time }
+                        isReversed: { type: boolean }
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/fees/payments/{paymentId}/reversals:
+    post:
+      tags: [Fees]
+      summary: Reverse one manually recorded fee payment in full
+      operationId: reverseFeePayment
+      description: >
+        School administrators only. The original payment and receipt remain
+        unchanged. A required reason, reversal record, idempotency receipt and
+        audit event are stored together. This corrects the school ledger only;
+        it does not initiate or represent a cash, bank or MoMo refund.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operationId, reason]
+              properties:
+                operationId:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+      responses:
+        '200':
+          description: The reversal was accepted or the original accepted reversal was returned for a retry
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Original payment not found
+        '409':
+          description: Payment already reversed or operation ID conflict
   /v1/schools/{schoolId}/fees/payments/sync:
     post:
       tags: [Fees]
