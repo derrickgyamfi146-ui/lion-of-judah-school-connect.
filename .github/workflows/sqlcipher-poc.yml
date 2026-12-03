@@ -90,9 +90,14 @@ jobs:
 
       - name: Capture emulator diagnostics after failure
         if: failure()
+        timeout-minutes: 3
         working-directory: mobile/tooling/sqlcipher_poc
         run: |
-          echo "=== ADB device state ==="
-          adb devices -l || true
-          echo "=== Emulator logcat (last 1200 lines) ==="
-          adb -s emulator-5554 logcat -d -b all 2>&1 | tail -n 1200 || true
+          set +e
+          echo "=== ADB server/device state (bounded) ==="
+          timeout 20s adb devices -l 2>&1 || echo "ADB device listing timed out or failed."
+          echo "=== Emulator boot properties (bounded) ==="
+          timeout 20s adb -s emulator-5554 shell getprop sys.boot_completed 2>&1 || echo "Boot-property query timed out or failed."
+          echo "=== Emulator logcat (bounded, last 500 lines) ==="
+          timeout 60s adb -s emulator-5554 logcat -d -b all 2>&1 | tail -n 500
+          echo "Diagnostics finished (individual ADB commands are time-limited)."
