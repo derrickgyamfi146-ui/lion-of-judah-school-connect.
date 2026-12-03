@@ -113,12 +113,31 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // This collection is a deliberately minimal directory. Firestore
+      // rules cannot hide selected fields from a reader, so private student
+      // details must never be stored in this document.
       match /students/{studentId} {
         allow get, list: if admin(schoolId)
           || (resource.data.classId is string
             && assignedToClass(schoolId, resource.data.classId))
           || guardianOf(schoolId, studentId);
-        allow create, update: if admin(schoolId);
+        allow create, update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly(['displayName', 'classId', 'studentStatus'])
+          && request.resource.data.displayName is string
+          && request.resource.data.classId is string
+          && request.resource.data.studentStatus in ['active', 'inactive', 'archived'];
+        allow delete: if false;
+      }
+
+      // Private identity/contact details are isolated from teacher and guardian
+      // reads because Firestore rules do not provide field-level redaction.
+      match /studentPrivate/{studentId} {
+        allow get, list: if admin(schoolId);
+        allow create, update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly([
+            'legalName', 'dateOfBirth', 'guardianName',
+            'guardianPhone', 'homeAddress', 'admissionNumber'
+          ]);
         allow delete: if false;
       }
 
