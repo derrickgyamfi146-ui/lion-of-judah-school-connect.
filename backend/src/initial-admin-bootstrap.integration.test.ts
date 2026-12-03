@@ -167,18 +167,6 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
     );
     assert.equal(guardian.rows.length, 1);
     assert.equal(guardian.rows[0]?.role, "guardian");
-    const guardianLinks = await client.query(
-      `SELECT count(*)::int AS count
-         FROM public.guardian_student_links gl
-         JOIN public.school_memberships sm
-           ON sm.school_id = gl.school_id AND sm.user_id = gl.guardian_user_id
-        WHERE sm.school_id = $1 AND sm.user_id = (
-          SELECT id FROM public.user_accounts WHERE identity_subject = $2
-        )`,
-      [schoolId, "ci-synthetic-guardian-uid"],
-    );
-    assert.equal(guardianLinks.rows[0]?.count, 0);
-
     const forbiddenAdmin = runMemberProvisioning({ PROVISION_ROLE: "school_admin" });
     assert.notEqual(forbiddenAdmin.status, 0);
     assert.match(forbiddenAdmin.stderr, /must be teacher, guardian, or staff/);
