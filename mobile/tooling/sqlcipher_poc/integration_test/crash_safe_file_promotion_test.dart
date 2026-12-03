@@ -268,6 +268,46 @@ void main() {
       expect(await storage.read(key: journalKey), isNull);
     });
 
+    testWidgets('clears rollback journal if process stops just after original restore', (_) async {
+      var verificationCount = 0;
+      final migration = coordinator(
+        verify: (path) async {
+          verificationCount++;
+          return verificationCount < 4 &&
+              await File(path).exists() &&
+              await File(path).readAsString() == encryptedMarker;
+        },
+        onCheckpoint: (checkpoint) async {
+          if (checkpoint == PromotionCheckpoint.originalRestored) {
+            throw const SimulatedProcessStop();
+          }
+        },
+      );
+
+      await expectLater(
+        migration.promote(
+          liveDatabasePath: livePath,
+          stagedEncryptedPath: stagedPath,
+          plaintextBackupPath: backupPath,
+        ),
+        throwsA(isA<SimulatedProcessStop>()),
+      );
+
+      // The original is already back at the live path; only journal cleanup
+      // was interrupted. Recovery must recognise this completed rollback.
+      expect(await File(livePath).readAsString(), 'synthetic-plaintext-original');
+      expect(await File(stagedPath).readAsString(), encryptedMarker);
+      expect(await File(backupPath).exists(), isFalse);
+      expect(await storage.read(key: journalKey), contains('rollback_pending'));
+
+      final recovered = await coordinator().recover();
+      expect(recovered, isTrue);
+      expect(await File(livePath).readAsString(), 'synthetic-plaintext-original');
+      expect(await File(stagedPath).readAsString(), encryptedMarker);
+      expect(await File(backupPath).exists(), isFalse);
+      expect(await storage.read(key: journalKey), isNull);
+    });
+
     testWidgets('rejects file paths on different directories before changing anything', (_) async {
       final otherDirectory = await Directory.systemTemp.createTemp('sqlcipher-other-');
       addTearDown(() => otherDirectory.delete(recursive: true));
