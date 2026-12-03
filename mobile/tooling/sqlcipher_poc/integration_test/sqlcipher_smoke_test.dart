@@ -82,10 +82,17 @@ void main() {
       );
       await db.close();
 
-      await expectLater(
-        plain.openDatabase(encryptedPath, readOnly: true),
-        throwsA(anything),
-      );
+      // SQLite may open the file handle without validating encrypted pages.
+      // Force a table read: ordinary SQLite must fail to decode SQLCipher pages.
+      final ordinaryDb = await plain.openDatabase(encryptedPath, readOnly: true);
+      try {
+        await expectLater(
+          ordinaryDb.rawQuery('SELECT value FROM sample'),
+          throwsA(anything),
+        );
+      } finally {
+        await ordinaryDb.close();
+      }
     });
 
     testWidgets('SQLCipher rejects an ordinary plaintext SQLite file', (tester) async {
