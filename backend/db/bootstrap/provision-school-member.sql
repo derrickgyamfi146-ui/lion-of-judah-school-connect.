@@ -6,6 +6,9 @@
 
 BEGIN;
 
+-- Serialize account provisioning and its duplicate checks.
+SELECT pg_advisory_xact_lock(hashtext('lion-school-connect/school-member-provision/v1'));
+
 CREATE TEMP TABLE _member_parameters (
   school_id uuid NOT NULL,
   approving_admin_firebase_uid text NOT NULL,
