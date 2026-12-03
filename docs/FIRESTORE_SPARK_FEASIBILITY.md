@@ -233,3 +233,20 @@ A further review found that users whose school membership had been suspended cou
 Two more negative tests were added for suspended guardians and suspended teachers. Together with the three previously added tests for school isolation, scoped roster queries, and published-versus-draft results, the current test file contains 21 scenarios.
 
 The last confirmed CI result remains the earlier **16 passing** run. The five later scenarios and the latest access-rule tightening have not yet been verified by a fresh CI run, so the branch is not ready for merge or production use.
+
+## One-time first-administrator bootstrap assessment (3 December 2026)
+
+A possible Spark-only bootstrap is available as a **manual project-owner operation**, not an in-app feature:
+
+1. In Firebase Console, the project owner creates the first administrator's email/password account in Authentication. The app must not expose public sign-up.
+2. The owner copies that account's Firebase Authentication UID from the user list.
+3. Only after a Firestore database is deliberately created in the correct region, the owner uses the Firebase Console's privileged data editor to create the first school membership document at `schools/{schoolId}/members/{uid}`.
+4. The document must contain the exact UID, `role: school_admin`, and `status: active`. The owner must verify the UID character-for-character and keep the project-owner account protected with strong authentication.
+5. The first administrator signs in. From then on, membership creation is restricted by rules to an active school administrator, and the rules do not allow an administrator to create another administrator through the client. A second administrator would require a separately controlled owner-side operation.
+
+This approach avoids a public first-admin claim and does not require a paid Cloud Function. It is **not yet an approved operational procedure**: the actual Firebase Console workflow has not been performed or tested, Firestore is not yet created, and there is no tested recovery procedure if the first administrator loses access. The project owner must retain secure control of the Firebase project. Never put a service-account key or Firebase Admin SDK credential in the app, browser, repository, or a phone-shared file.
+
+The email/password provider being enabled does not itself grant school access. Authentication accounts without an active membership document must remain unable to read school data. The mobile app must not offer self-service account creation; accounts should be provisioned by the school owner/admin through a controlled process. This must be verified in the actual app before release.
+
+Two additional emulator scenarios now explicitly check that a school administrator cannot create another administrator through client rules and that a teacher cannot create a membership. The current test source contains 23 scenarios, but the new tests and latest rules still require a fresh successful CI run. This assessment therefore does not close the bootstrap decision gate.
+
