@@ -44,8 +44,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze Dart code
-        run: flutter analyze
+      - name: Analyze production app Dart code
+        run: flutter analyze lib test
 
       - name: Run tests
         run: flutter test

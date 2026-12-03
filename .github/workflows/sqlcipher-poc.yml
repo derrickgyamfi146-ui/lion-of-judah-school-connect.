@@ -1,0 +1,94 @@
+name: SQLCipher Android proof of concept
+
+on:
+  push:
+    branches: ["spike/sqlcipher-android-poc"]
+    paths:
+      - "mobile/tooling/sqlcipher_poc/**"
+      - ".github/workflows/sqlcipher-poc.yml"
+  pull_request:
+    paths:
+      - "mobile/tooling/sqlcipher_poc/**"
+      - ".github/workflows/sqlcipher-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-sqlcipher-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # TCG is only a fallback when the runner has no usable KVM device.
+      ANDROID_I_WANT_MY_TCG: "yes"
+    defaults:
+      run:
+        working-directory: mobile/tooling/sqlcipher_poc
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Prepare and diagnose KVM
+        run: |
+          echo "Runner identity:"
+          id
+          echo "KVM device before setup:"
+          ls -l /dev/kvm || true
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            echo "KVM device is present and permissions were opened for the emulator."
+          else
+            echo "KVM device is absent; the emulator must use software acceleration."
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Record toolchain
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Generate Android runner project
+        run: flutter create --platforms=android --org gh.lionofjudah .
+
+      - name: Run SQLCipher tests on Android emulator
+        id: android-tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 2048 -cores 2
+          disable-animations: true
+          working-directory: mobile/tooling/sqlcipher_poc
+          # The action starts the emulator and waits for boot. Keep each command
+          # on its own line; this action executes script lines individually.
+          script: |
+            flutter pub get
+            flutter test integration_test/sqlcipher_smoke_test.dart -d emulator-5554
+
+      - name: Capture emulator diagnostics after failure
+        if: failure()
+        timeout-minutes: 3
+        working-directory: mobile/tooling/sqlcipher_poc
+        run: |
+          set +e
+          echo "=== ADB server/device state (bounded) ==="
+          timeout 20s adb devices -l 2>&1 || echo "ADB device listing timed out or failed."
+          echo "=== Emulator boot properties (bounded) ==="
+          timeout 20s adb -s emulator-5554 shell getprop sys.boot_completed 2>&1 || echo "Boot-property query timed out or failed."
+          echo "=== Emulator logcat (bounded, last 500 lines) ==="
+          timeout 60s adb -s emulator-5554 logcat -d -b all 2>&1 | tail -n 500
+          echo "Diagnostics finished (individual ADB commands are time-limited)."
