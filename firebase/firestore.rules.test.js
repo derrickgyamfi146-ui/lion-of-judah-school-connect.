@@ -220,6 +220,21 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+
+  it('denies an administrator from creating a second administrator directly', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(setDoc(schoolDoc(db, 'members/admin-2'), {
+      uid: 'admin-2', role: 'school_admin', status: 'active'
+    }));
+  });
+
+  it('denies a teacher from creating a school membership', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(schoolDoc(db, 'members/teacher-2'), {
+      uid: 'teacher-2', role: 'teacher', status: 'active'
+    }));
+  });
+
   it('denies reads after membership is suspended', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'members/guardian-1'), {
