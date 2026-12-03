@@ -27,6 +27,7 @@ void main() {
       'attendance_drafts',
       'fee_payment_drafts',
       'student_result_drafts',
+      'encrypted_student_registration_drafts',
     ]) {
       await rawDatabase.execute('CREATE TABLE $table (id TEXT PRIMARY KEY)');
     }
@@ -55,13 +56,18 @@ void main() {
       'actor_user_id': 'user-b',
       'sync_state': 'conflict',
     });
+    await rawDatabase.insert('encrypted_student_registration_drafts', {
+      'id': 'student-draft-a',
+      'actor_user_id': 'user-a',
+      'sync_state': 'pending',
+    });
     await rawDatabase.insert('sync_outbox', {
       'operation_id': 'synced-a',
       'actor_user_id': 'user-a',
       'sync_state': 'synced',
     });
 
-    expect(await repository.outstandingWorkCount(userId: 'user-a'), 2);
+    expect(await repository.outstandingWorkCount(userId: 'user-a'), 3);
     expect(await repository.outstandingWorkCount(userId: 'user-b'), 1);
   });
 
