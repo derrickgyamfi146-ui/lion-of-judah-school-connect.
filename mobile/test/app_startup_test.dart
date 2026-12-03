@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/main.dart';
 
@@ -14,8 +15,8 @@ Future<void> scrollToText(WidgetTester tester, String value) async {
 void main() {
   testWidgets('setup opens the paper-first school office workspace',
       (tester) async {
-    await tester.view.setPhysicalSize(const Size(900, 1800));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -25,7 +26,7 @@ void main() {
     ));
 
     await scrollToText(tester, 'School office');
-    await scrollToText(tester, 'Lion of Judah\nSchool Connect');
+    await scrollToText(tester, 'Lion of Judah\\nSchool Connect');
     await scrollToText(tester, 'Student registration');
     await scrollToText(tester, 'Classes and subjects');
     await scrollToText(tester, 'Attendance');
@@ -36,8 +37,8 @@ void main() {
 
   testWidgets('setup clearly says that records are not live yet',
       (tester) async {
-    await tester.view.setPhysicalSize(const Size(900, 1800));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
