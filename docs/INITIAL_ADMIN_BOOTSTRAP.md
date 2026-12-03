@@ -24,6 +24,7 @@ From the `backend/` directory after installing its dependencies, provide these e
 - `BOOTSTRAP_SCHOOL_NAME`: the approved school name.
 - `BOOTSTRAP_ADMIN_DISPLAY_NAME`: the approved administrator's display name.
 - `BOOTSTRAP_FIREBASE_UID`: exact UID from Firebase Authentication.
+- `BOOTSTRAP_OPERATOR_REFERENCE`: name or accountable work reference for the authorized person running the setup; this is written to the audit event.
 - `BOOTSTRAP_CONFIRMATION=CREATE_INITIAL_LION_OF_JUDAH_SCHOOL_ADMIN`: explicit confirmation.
 - `BOOTSTRAP_DB_SSL=false`: optional, only for a disposable local test database. Production must use TLS verification.
 
@@ -42,7 +43,7 @@ Do not place database URLs, passwords, Firebase service-account files or ID toke
 - The CLI refuses the runtime `school_app_api` role and requires the trusted database owner for all four protected tables.
 - It takes a PostgreSQL transaction-scoped advisory lock to prevent concurrent bootstrap attempts.
 - It refuses to proceed unless the school, account and membership tables are all empty. It does not update or promote existing accounts.
-- It inserts the school, Firebase UID mapping, active `school_admin` membership and audit event in one transaction. Any failure rolls back all inserts.
+- It inserts the school, Firebase UID mapping, active `school_admin` membership and audit event in one transaction. The audit captures the operator reference and database role; it does not invent an app-user actor before one exists. Any failure rolls back all inserts.
 - It uses parameterized SQL, bounded input validation and a ten-second lock timeout.
 - The CLI prints generated record IDs only; it never prints passwords or tokens.
 - Automated tests cover invalid inputs, runtime-role refusal, owner-role checks, rollback, empty-database enforcement, successful provisioning, audit creation and rejection of a second run.
