@@ -396,6 +396,37 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+
+  it('requires teachers to query only subjects explicitly assigned to them', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(schoolDoc(db, 'subjects/subject-1'), {
+        name: 'Synthetic Mathematics', assignedTeacherUids: ['teacher-1']
+      });
+      await setDoc(schoolDoc(db, 'subjects/subject-2'), {
+        name: 'Synthetic Science', assignedTeacherUids: ['teacher-2']
+      });
+    });
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    const subjects = collection(db, 'schools/demo-school/subjects');
+    await assertFails(getDocs(subjects));
+    await assertSucceeds(getDocs(query(
+      subjects, where('assignedTeacherUids', 'array-contains', 'teacher-1')
+    )));
+  });
+
+  it('keeps staff data access denied until a separate staff permission matrix is approved', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(schoolDoc(context.firestore(), 'members/staff-1'), {
+        uid: 'staff-1', role: 'staff', status: 'active'
+      });
+    });
+    const db = testEnv.authenticatedContext('staff-1').firestore();
+    await assertFails(getDoc(doc(db, 'schools/demo-school')));
+    await assertFails(getDoc(studentDoc(db, 'student-1')));
+    await assertFails(getDoc(doc(db, 'schools/demo-school/invoices/invoice-1')));
+  });
+
   it('denies reads after membership is suspended', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'members/guardian-1'), {
