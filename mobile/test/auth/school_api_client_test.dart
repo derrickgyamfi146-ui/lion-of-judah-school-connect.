@@ -682,6 +682,55 @@ void main() {
     client.close();
   });
 
+  test('updates employment status without using the school membership endpoint', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(
+          request.url.path,
+          '/v1/schools/10000000-0000-4000-8000-000000000001/staff/10000000-0000-4000-8000-000000000002/employment-status',
+        );
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        expect(jsonDecode(request.body), {'status': 'suspended'});
+        return http.Response(jsonEncode({
+          'staffUserId': '10000000-0000-4000-8000-000000000002',
+          'staffProfileId': '30000000-0000-4000-8000-000000000003',
+          'employmentStatus': 'suspended',
+          'previousStatus': 'active',
+          'changed': true,
+        }), 200);
+      }),
+    );
+
+    final result = await client.updateSchoolStaffEmploymentStatus(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      staffUserId: '10000000-0000-4000-8000-000000000002',
+      status: 'suspended',
+    );
+    expect(result['employmentStatus'], 'suspended');
+    expect(result['changed'], true);
+    client.close();
+  });
+
+  test('rejects unsupported employment status before making an API request', () {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((_) async => http.Response('{}', 500)),
+    );
+    expect(
+      () => client.updateSchoolStaffEmploymentStatus(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        staffUserId: '10000000-0000-4000-8000-000000000002',
+        status: 'revoked',
+      ),
+      throwsArgumentError,
+    );
+    client.close();
+  });
+
   test('creates a teaching assignment using the authenticated API session', () async {
     final client = SchoolApiClient(
       baseUri: Uri.parse('https://api.school.example'),

@@ -52,7 +52,78 @@ void main() {
     expect(find.textContaining('Teacher · Staff no. T-001'), findsOneWidget);
     expect(find.textContaining('Employment: Active · School access: Active · Sign-in enabled'), findsOneWidget);
     expect(find.textContaining('Employment: Left · School access: Suspended · Sign-in disabled'), findsOneWidget);
-    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.byTooltip('Change employment status'), findsWidgets);
+    api.close();
+  });
+
+  testWidgets('confirms employment changes without changing school access or sign-in', (tester) async {
+    var employmentStatus = 'active';
+    var patchCalls = 0;
+    final api = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(jsonEncode({
+            'items': [
+              {
+                'id': '10000000-0000-4000-8000-000000000002',
+                'displayName': 'Teacher One',
+                'role': 'teacher',
+                'staffNumber': 'T-001',
+                'employmentStatus': employmentStatus,
+                'membershipStatus': 'active',
+                'accountActive': true,
+              },
+            ],
+          }), 200);
+        }
+        expect(request.method, 'PATCH');
+        expect(
+          request.url.path,
+          '/v1/schools/10000000-0000-4000-8000-000000000001/staff/10000000-0000-4000-8000-000000000002/employment-status',
+        );
+        expect(jsonDecode(request.body), {'status': 'suspended'});
+        employmentStatus = 'suspended';
+        patchCalls += 1;
+        return http.Response(jsonEncode({
+          'staffUserId': '10000000-0000-4000-8000-000000000002',
+          'staffProfileId': '30000000-0000-4000-8000-000000000003',
+          'employmentStatus': 'suspended',
+          'previousStatus': 'active',
+          'changed': true,
+        }), 200);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: StaffDirectoryScreen(schoolId: schoolId, api: api),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Change employment status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Suspend employment'), findsOneWidget);
+
+    await tester.tap(find.text('Suspend employment'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change employment status?'), findsOneWidget);
+    expect(find.textContaining('does not suspend or revoke school access'), findsOneWidget);
+
+    await tester.tap(find.text('Confirm change'));
+    await tester.pumpAndSettle();
+
+    expect(patchCalls, 1);
+    expect(
+      find.textContaining(
+        'Employment: Suspended · School access: Active · Sign-in enabled',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Employment status updated. School access and sign-in were not changed.'),
+      findsOneWidget,
+    );
     api.close();
   });
 

@@ -125,6 +125,19 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'School administrator staff directory must return only its teacher profile and status fields';
   END IF;
+  UPDATE public.staff_profiles
+     SET employment_status = 'suspended'
+   WHERE school_id = '10000000-0000-4000-8000-000000000001'
+     AND user_id = '10000000-0000-4000-8000-000000000013';
+  IF (SELECT employment_status FROM public.staff_profiles
+       WHERE school_id = '10000000-0000-4000-8000-000000000001'
+         AND user_id = '10000000-0000-4000-8000-000000000013') <> 'suspended' THEN
+    RAISE EXCEPTION 'School administrator must be able to update staff employment status in its school';
+  END IF;
+  UPDATE public.staff_profiles
+     SET employment_status = 'active'
+   WHERE school_id = '10000000-0000-4000-8000-000000000001'
+     AND user_id = '10000000-0000-4000-8000-000000000013';
 END $admin_count$;
 INSERT INTO public.fee_invoices(
  id,school_id,student_id,academic_year_id,term_id,invoice_number,
@@ -463,7 +476,17 @@ END $guardian_scope$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000013',true);
 DO $teacher_scope$
+DECLARE
+  affected_rows integer;
 BEGIN
+  UPDATE public.staff_profiles
+     SET employment_status = 'left'
+   WHERE school_id = '10000000-0000-4000-8000-000000000001'
+     AND user_id = '10000000-0000-4000-8000-000000000013';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN
+    RAISE EXCEPTION 'Teacher must not change staff employment status';
+  END IF;
   IF (SELECT count(*) FROM public.list_school_staff('10000000-0000-4000-8000-000000000001')) <> 0 THEN
     RAISE EXCEPTION 'Teachers must not read the administrator staff directory';
   END IF;
@@ -550,7 +573,17 @@ END $teacher_scope$;
 
 SELECT set_config('app.user_id','20000000-0000-4000-8000-000000000021',true);
 DO $$
+DECLARE
+  affected_rows integer;
 BEGIN
+  UPDATE public.staff_profiles
+     SET employment_status = 'left'
+   WHERE school_id = '10000000-0000-4000-8000-000000000001'
+     AND user_id = '10000000-0000-4000-8000-000000000013';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN
+    RAISE EXCEPTION 'School B admin must not change School A staff employment status';
+  END IF;
   IF (SELECT count(*) FROM public.list_school_staff('10000000-0000-4000-8000-000000000001')) <> 0 THEN
     RAISE EXCEPTION 'School B admin must not read School A staff directory';
   END IF;

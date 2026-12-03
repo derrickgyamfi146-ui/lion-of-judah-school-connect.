@@ -1336,12 +1336,18 @@ test("academic structure creation rejects malformed dates and identifiers before
 });
 
 
-test("only school administrators can create teaching assignments", async () => {
+test("only school administrators can create teaching assignments for active staff", async () => {
   let inserted = false;
+  let profileLocked = false;
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const api = await startApi({
     query: async (sql) => {
-      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("FROM public.staff_profiles sp")) {
+        profileLocked = true;
+        assert.match(sql, /FOR UPDATE OF sp/);
+        return { rows: [{ employmentStatus: "active", membershipStatus: "active" }] };
+      }
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
       if (sql.includes("INSERT INTO public.teaching_assignments")) {
         inserted = true;
@@ -1361,7 +1367,37 @@ test("only school administrators can create teaching assignments", async () => {
     }),
   });
   assert.equal(response.status, 201);
+  assert.equal(profileLocked, true);
   assert.equal(inserted, true);
+});
+
+test("new teaching assignments are blocked for suspended employment or school access", async () => {
+  let inserted = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.staff_profiles sp")) {
+        return { rows: [{ employmentStatus: "suspended", membershipStatus: "active" }] };
+      }
+      if (sql.includes("INSERT INTO public.teaching_assignments")) inserted = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teaching-assignments`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      staffUserId: "10000000-0000-4000-8000-000000000002",
+      classId: "20000000-0000-4000-8000-000000000041",
+      subjectId: "20000000-0000-4000-8000-000000000061",
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+    }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "TEACHER_NOT_ACTIVE");
+  assert.equal(inserted, false);
 });
 
 test("only school administrators can archive or reactivate teaching assignments", async () => {
@@ -1397,6 +1433,38 @@ test("only school administrators can archive or reactivate teaching assignments"
     const { requestId: _requestId, ...result } = body as Record<string, unknown>;
     return result;
   }), { id: assignmentId, status: "inactive" });
+});
+
+test("an assignment cannot be reactivated for a teacher with inactive employment", async () => {
+  let assignmentUpdateCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const assignmentId = "20000000-0000-4000-8000-000000000091";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.teaching_assignments")) {
+        return { rows: [{ staffUserId: "10000000-0000-4000-8000-000000000002" }] };
+      }
+      if (sql.includes("FROM public.staff_profiles sp")) {
+        assert.match(sql, /FOR UPDATE OF sp/);
+        return { rows: [{ employmentStatus: "left", membershipStatus: "active" }] };
+      }
+      if (sql.startsWith("UPDATE public.teaching_assignments")) assignmentUpdateCalled = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/teaching-assignments/${assignmentId}`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ status: "active" }),
+    },
+  );
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "TEACHER_NOT_ACTIVE");
+  assert.equal(assignmentUpdateCalled, false);
 });
 
 test("non-administrators cannot change teaching assignment status", async () => {
@@ -1526,6 +1594,156 @@ test("staff directory lists school-scoped teachers and non-teaching staff with b
     { id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", role: "teacher", staffNumber: "T-001", employmentStatus: "active", membershipStatus: "active", accountActive: true },
     { id: "10000000-0000-4000-8000-000000000003", displayName: "Former Staff", role: "staff", staffNumber: "S-004", employmentStatus: "left", membershipStatus: "suspended", accountActive: false },
   ]);
+});
+
+test("school administrators change staff employment status and audit the same transaction", async () => {
+  let updateSql = "";
+  let auditSql = "";
+  let updateValues: unknown[] = [];
+  let auditValues: unknown[] = [];
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const staffUserId = "10000000-0000-4000-8000-000000000002";
+  const profileId = "30000000-0000-4000-8000-000000000003";
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.staff_profiles sp")) {
+        assert.match(sql, /FOR UPDATE OF sp/);
+        return { rows: [{ staffProfileId: profileId, employmentStatus: "active", role: "teacher" }] };
+      }
+      if (sql.includes("FROM public.teaching_assignments")) return { rows: [{ count: 0 }] };
+      if (sql.startsWith("UPDATE public.staff_profiles")) {
+        updateSql = sql;
+        updateValues = values ?? [];
+        return { rows: [{ staffProfileId: profileId, employmentStatus: "suspended" }] };
+      }
+      if (sql.includes("INSERT INTO public.audit_events")) {
+        auditSql = sql;
+        auditValues = values ?? [];
+        return { rows: [] };
+      }
+      throw new Error("Unexpected query: " + sql);
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/staff/${staffUserId}/employment-status`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "suspended" }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.employmentStatus, "suspended");
+  assert.equal(body.previousStatus, "active");
+  assert.equal(body.changed, true);
+  assert.match(updateSql, /SET employment_status = \$3/);
+  assert.deepEqual(updateValues, [schoolId, staffUserId, "suspended"]);
+  assert.match(auditSql, /staff_employment_status_changed/);
+  assert.match(auditSql, /staff_profile/);
+  assert.equal(auditValues[0], schoolId);
+  assert.equal(auditValues[2], profileId);
+  assert.deepEqual(JSON.parse(String(auditValues[3])), {
+    role: "teacher",
+    previousStatus: "active",
+    newStatus: "suspended",
+  });
+});
+
+test("teachers with active class assignments cannot be suspended or marked as left", async () => {
+  let updated = false;
+  let audited = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const staffUserId = "10000000-0000-4000-8000-000000000002";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.staff_profiles sp")) {
+        return { rows: [{ staffProfileId: "30000000-0000-4000-8000-000000000003", employmentStatus: "active", role: "teacher" }] };
+      }
+      if (sql.includes("FROM public.teaching_assignments")) return { rows: [{ count: 2 }] };
+      if (sql.startsWith("UPDATE public.staff_profiles")) updated = true;
+      if (sql.includes("INSERT INTO public.audit_events")) audited = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/staff/${staffUserId}/employment-status`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "left" }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "ACTIVE_TEACHING_ASSIGNMENTS");
+  assert.equal(updated, false);
+  assert.equal(audited, false);
+});
+
+test("non-administrators cannot change staff employment status", async () => {
+  let staffRead = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const staffUserId = "10000000-0000-4000-8000-000000000002";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.staff_profiles sp")) staffRead = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/staff/${staffUserId}/employment-status`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "suspended" }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(staffRead, false);
+});
+
+test("staff employment status endpoint rejects unsupported states and extra fields", async () => {
+  let queried = false;
+  const api = await startApi({ query: async () => { queried = true; return { rows: [] }; } });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const staffUserId = "10000000-0000-4000-8000-000000000002";
+  for (const body of [
+    { status: "revoked" },
+    { status: "suspended", role: "school_admin" },
+  ]) {
+    const response = await fetch(`${api.url}/v1/schools/${schoolId}/staff/${staffUserId}/employment-status`, {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(queried, false);
+});
+
+test("unchanged staff employment status does not create a duplicate audit event", async () => {
+  let updated = false;
+  let audited = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const staffUserId = "10000000-0000-4000-8000-000000000002";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.staff_profiles sp")) {
+        return { rows: [{ staffProfileId: "30000000-0000-4000-8000-000000000003", employmentStatus: "active", role: "teacher" }] };
+      }
+      if (sql.startsWith("UPDATE public.staff_profiles")) updated = true;
+      if (sql.includes("INSERT INTO public.audit_events")) audited = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/staff/${staffUserId}/employment-status`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "active" }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as Record<string, unknown>).changed, false);
+  assert.equal(updated, false);
+  assert.equal(audited, false);
 });
 
 test("non-administrators cannot load the staff directory", async () => {

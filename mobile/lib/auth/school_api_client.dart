@@ -159,6 +159,28 @@ class SchoolApiClient {
   Future<List<Map<String, Object?>>> fetchSchoolStaff(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/staff');
 
+  Future<Map<String, Object?>> updateSchoolStaffEmploymentStatus({
+    required String schoolId,
+    required String staffUserId,
+    required String status,
+  }) {
+    _requireSchoolId(schoolId);
+    if (staffUserId.length != 36) {
+      throw ArgumentError.value(staffUserId, 'staffUserId');
+    }
+    if (status != 'active' && status != 'suspended' && status != 'left') {
+      throw ArgumentError.value(
+        status,
+        'status',
+        'Must be active, suspended or left.',
+      );
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/staff/${Uri.encodeComponent(staffUserId)}/employment-status',
+      {'status': status},
+    );
+  }
+
   Future<List<Map<String, Object?>>> fetchTeachingAssignments(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments');
 

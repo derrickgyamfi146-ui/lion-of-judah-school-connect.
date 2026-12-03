@@ -1083,6 +1083,110 @@ async function route(
     return { status: 200, body };
   }
 
+  const staffEmploymentStatusMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/staff\/([^/]+)\/employment-status$/);
+  if (method === "PATCH" && staffEmploymentStatusMatch) {
+    const schoolId = staffEmploymentStatusMatch[1]!;
+    const staffUserId = staffEmploymentStatusMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(staffUserId)) {
+      throw new ApiError(400, "INVALID_SCHOOL_STAFF_ID", "The school or staff member ID is invalid.");
+    }
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_STAFF_EMPLOYMENT_STATUS", "Provide a staff employment status.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    if (Object.keys(input).length !== 1 ||
+        !["active", "suspended", "left"].includes(String(input.status))) {
+      throw new ApiError(400, "INVALID_STAFF_EMPLOYMENT_STATUS", "Status must be active, suspended or left; no other fields may be changed.");
+    }
+    const status = input.status as "active" | "suspended" | "left";
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "STAFF_EMPLOYMENT_STATUS_UPDATE_DENIED", "Only school administrators can change staff employment status.");
+      }
+
+      // Lock the profile row so a concurrent assignment cannot be added while
+      // employment is being suspended or ended.
+      const target = await db.query(
+        `SELECT sp.id::text AS "staffProfileId",
+                sp.employment_status AS "employmentStatus",
+                sm.role::text AS role
+           FROM public.staff_profiles sp
+           JOIN public.school_memberships sm
+             ON sm.school_id = sp.school_id AND sm.user_id = sp.user_id
+          WHERE sp.school_id = $1 AND sp.user_id = $2
+            AND sm.role IN ('teacher', 'staff')
+          FOR UPDATE OF sp`,
+        [schoolId, staffUserId],
+      );
+      const staff = target.rows[0];
+      if (!staff) {
+        throw new ApiError(404, "SCHOOL_STAFF_NOT_FOUND", "The staff profile was not found in this school.");
+      }
+      const previousStatus = String(staff.employmentStatus);
+      const staffRole = String(staff.role);
+      if (previousStatus === status) {
+        return {
+          staffUserId,
+          staffProfileId: String(staff.staffProfileId),
+          employmentStatus: status,
+          previousStatus,
+          changed: false,
+        };
+      }
+
+      if (status !== "active" && staffRole === "teacher") {
+        const activeAssignments = await db.query(
+          `SELECT count(*)::int AS count
+             FROM public.teaching_assignments
+            WHERE school_id = $1 AND staff_user_id = $2
+              AND assignment_status = 'active'`,
+          [schoolId, staffUserId],
+        );
+        const activeCount = Number(activeAssignments.rows[0]?.count ?? 0);
+        if (activeCount > 0) {
+          throw new ApiError(
+            409,
+            "ACTIVE_TEACHING_ASSIGNMENTS",
+            "Archive this teacher's active class assignments before suspending or ending employment.",
+          );
+        }
+      }
+
+      const updated = await db.query(
+        `UPDATE public.staff_profiles
+            SET employment_status = $3
+          WHERE school_id = $1 AND user_id = $2
+          RETURNING id::text AS "staffProfileId",
+                    employment_status AS "employmentStatus"`,
+        [schoolId, staffUserId, status],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "SCHOOL_STAFF_NOT_FOUND", "The staff profile was not found in this school.");
+      }
+      await db.query(
+        `INSERT INTO public.audit_events
+           (school_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'staff_employment_status_changed',
+                 'staff_profile', $3, $4::jsonb)`,
+        [
+          schoolId,
+          userId,
+          String(staff.staffProfileId),
+          JSON.stringify({ role: staffRole, previousStatus, newStatus: status }),
+        ],
+      );
+      return {
+        staffUserId,
+        staffProfileId: String(updated.rows[0].staffProfileId),
+        employmentStatus: String(updated.rows[0].employmentStatus),
+        previousStatus,
+        changed: true,
+      };
+    });
+    return { status: 200, body: body as Record<string, unknown> };
+  }
+
   const staffDirectoryMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/staff$/);
   if (method === "GET" && staffDirectoryMatch) {
     const schoolId = staffDirectoryMatch[1]!;
@@ -1127,6 +1231,32 @@ async function route(
       if (role !== "school_admin") {
         throw new ApiError(403, "TEACHING_ASSIGNMENT_UPDATE_DENIED", "Only school administrators can change teaching assignments.");
       }
+      if (status === "active") {
+        const assignmentOwner = await db.query(
+          `SELECT staff_user_id::text AS "staffUserId"
+             FROM public.teaching_assignments
+            WHERE school_id = $1 AND id = $2`,
+          [schoolId, assignmentId],
+        );
+        if (!assignmentOwner.rows[0]) {
+          throw new ApiError(404, "TEACHING_ASSIGNMENT_NOT_FOUND", "The teaching assignment was not found in this school.");
+        }
+        const eligibleTeacher = await db.query(
+          `SELECT sp.employment_status AS "employmentStatus",
+                  sm.status::text AS "membershipStatus"
+             FROM public.staff_profiles sp
+             JOIN public.school_memberships sm
+               ON sm.school_id = sp.school_id AND sm.user_id = sp.user_id
+            WHERE sp.school_id = $1 AND sp.user_id = $2
+              AND sm.role = 'teacher'
+            FOR UPDATE OF sp`,
+          [schoolId, String(assignmentOwner.rows[0].staffUserId)],
+        );
+        const teacher = eligibleTeacher.rows[0];
+        if (!teacher || teacher.employmentStatus !== "active" || teacher.membershipStatus !== "active") {
+          throw new ApiError(409, "TEACHER_NOT_ACTIVE", "A class assignment can only be reactivated for a teacher with active employment and school access.");
+        }
+      }
       const updated = await db.query(
         `UPDATE public.teaching_assignments
             SET assignment_status = $3
@@ -1161,6 +1291,21 @@ async function route(
       const result = await database.withUser(identitySubject, async (db, userId) => {
         const role = await assertSchoolMembership(db, userId, schoolId);
         if (role !== "school_admin") throw new ApiError(403, "TEACHING_ASSIGNMENT_CREATE_DENIED", "Only school administrators can assign teachers.");
+        const eligibleTeacher = await db.query(
+          `SELECT sp.employment_status AS "employmentStatus",
+                  sm.status::text AS "membershipStatus"
+             FROM public.staff_profiles sp
+             JOIN public.school_memberships sm
+               ON sm.school_id = sp.school_id AND sm.user_id = sp.user_id
+            WHERE sp.school_id = $1 AND sp.user_id = $2
+              AND sm.role = 'teacher'
+            FOR UPDATE OF sp`,
+          [schoolId, staffUserId],
+        );
+        const teacher = eligibleTeacher.rows[0];
+        if (!teacher || teacher.employmentStatus !== "active" || teacher.membershipStatus !== "active") {
+          throw new ApiError(409, "TEACHER_NOT_ACTIVE", "Only a teacher with active employment and school access can receive a new class assignment.");
+        }
         try {
           const inserted = await db.query(
             `INSERT INTO public.teaching_assignments
@@ -1754,6 +1899,7 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/academic-records\/(academic-years|terms|classes|subjects)\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/staff\/[^/]+\/employment-status$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/members\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links\/[^/]+$/.test(url.pathname)
