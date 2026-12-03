@@ -88,7 +88,7 @@ class OfficeSetupScreen extends StatelessWidget {
             title: 'Attendance',
             subtitle: 'Office staff can enter information from class registers.',
             status: 'An attendance register and local draft storage exist, but there is no authorized class roster to select from.',
-            nextStep: 'Load the school's approved classes and students, then test saving and syncing attendance.',
+            nextStep: "Load the school's approved classes and students, then test saving and syncing attendance.",
           ),
           _ModuleTile(
             icon: Icons.assessment_outlined,
