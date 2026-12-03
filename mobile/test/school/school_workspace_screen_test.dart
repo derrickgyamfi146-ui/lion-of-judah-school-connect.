@@ -33,9 +33,7 @@ void main() {
       role: SchoolRole.staff,
     ));
     await session.signIn(identifier: 'staff@example.com', password: 'test');
-    final cache = SchoolCacheRepository(
-      localDatabase: LocalDatabase.forTesting(database),
-    );
+    final cache = _EmptySchoolCacheRepository();
 
     await tester.pumpWidget(MaterialApp(
       home: SchoolWorkspaceScreen(session: session, cache: cache),
