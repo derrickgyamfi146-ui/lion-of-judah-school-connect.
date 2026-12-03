@@ -15,8 +15,17 @@ void main() {
     expect(find.text('Development status'), findsOneWidget);
     expect(find.text('IN GITHUB'), findsWidgets);
     expect(find.text('IN THIS APP'), findsWidgets);
-    expect(find.textContaining('No fictional pupils'), findsOneWidget);
+
+    // The status page is a long, lazily-built list. Scroll each assertion
+    // into view so the test checks the rendered content, not off-screen text.
+    await tester.ensureVisible(find.text('School fees'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('No invoice entry'), findsOneWidget);
+
+    final noFictionalData = find.textContaining('No fictional pupils');
+    await tester.ensureVisible(noFictionalData);
+    await tester.pumpAndSettle();
+    expect(noFictionalData, findsOneWidget);
   });
 
   testWidgets('timetable and calendar are available without sample data',
