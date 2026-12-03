@@ -86,7 +86,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Use the account details provided by your school.',
+                      'Sign in with the email address provided by your school.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 28),
@@ -97,12 +97,12 @@ class _SignInScreenState extends State<SignInScreen> {
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.username],
                       decoration: const InputDecoration(
-                        labelText: 'Email or username',
+                        labelText: 'School email address',
                         prefixIcon: Icon(Icons.person_outline),
                         border: OutlineInputBorder(),
                       ),
                       validator: (value) => value == null || value.trim().isEmpty
-                          ? 'Enter your email or username.'
+                          ? 'Enter your school email address.'
                           : null,
                     ),
                     const SizedBox(height: 16),
