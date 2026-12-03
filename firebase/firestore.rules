@@ -80,7 +80,8 @@ service cloud.firestore {
 
       match /guardianLinks/{linkId} {
         allow get, list: if admin(schoolId)
-          || (signedIn()
+          || (activeMember(schoolId)
+            && hasRole(schoolId, ['guardian'])
             && resource.data.guardianUid == request.auth.uid);
         allow create: if admin(schoolId)
           && request.resource.data.keys().hasOnly(['studentId', 'guardianUid', 'status', 'verifiedBy', 'verifiedAt'])
@@ -102,7 +103,9 @@ service cloud.firestore {
 
       match /assignments/{assignmentId} {
         allow get, list: if admin(schoolId)
-          || (signedIn() && resource.data.teacherUid == request.auth.uid);
+          || (activeMember(schoolId)
+            && hasRole(schoolId, ['teacher'])
+            && resource.data.teacherUid == request.auth.uid);
         allow create, update: if admin(schoolId)
           && request.resource.data.keys().hasOnly(['teacherUid', 'classId', 'subjectId', 'academicYearId', 'status'])
           && request.resource.data.status in ['active', 'inactive'];
