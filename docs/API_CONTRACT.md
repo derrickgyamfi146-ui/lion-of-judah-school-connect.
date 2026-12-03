@@ -80,6 +80,12 @@ The exact URL prefix may be chosen by the server implementation, but the semanti
 | Announcements/messages | Read; authorized staff create | Audience is resolved by server, not arbitrary client student IDs. |
 | Audit events | Restricted read / append | Clients cannot edit or delete audit history. |
 
+## 3a. Request protection
+
+- Guardian child-link request creation is limited to 10 submissions per authenticated account per 60-second window by default.
+- A limited request returns HTTP 429, a `Retry-After` header, and error code `GUARDIAN_LINK_REQUEST_RATE_LIMITED`.
+- The API also applies its general authenticated-account limit. Both in-process limits are defense in depth; a multi-instance production deployment must enforce shared limits at the gateway or reverse proxy.
+
 ## 4. Snapshot download for offline use
 
 A snapshot is returned only after the server checks the current session, active membership, role, teacher assignments, and guardian links.
