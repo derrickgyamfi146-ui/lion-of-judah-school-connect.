@@ -228,6 +228,13 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+  it('denies an administrator from promoting a non-admin member to school administrator', async function () {
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(setDoc(schoolDoc(db, 'members/teacher-1'), {
+      uid: 'teacher-1', role: 'school_admin', status: 'active'
+    }));
+  });
+
   it('denies a teacher from creating a school membership', async function () {
     const db = testEnv.authenticatedContext('teacher-1').firestore();
     await assertFails(setDoc(schoolDoc(db, 'members/teacher-2'), {
