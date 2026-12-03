@@ -100,6 +100,59 @@ class SchoolApiClient {
   }
 
 
+  /// Returns the minimal school membership directory. The API enforces
+  /// school-administrator access; the client does not cache this sensitive list.
+  Future<List<Map<String, Object?>>> fetchSchoolMembers(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/members',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_school_members_response',
+        'The school member list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        if (record['id'] is! String ||
+            record['displayName'] is! String ||
+            record['role'] is! String ||
+            !const ['active', 'suspended', 'revoked'].contains(record['status']) ||
+            record['accountActive'] is! bool) {
+          throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_school_members_response',
+        'The school member list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<Map<String, Object?>> updateSchoolMemberStatus({
+    required String schoolId,
+    required String memberUserId,
+    required String status,
+  }) {
+    _requireSchoolId(schoolId);
+    if (memberUserId.length != 36) {
+      throw ArgumentError.value(memberUserId, 'memberUserId');
+    }
+    if (status != 'suspended' && status != 'revoked') {
+      throw ArgumentError.value(status, 'status', 'Must be suspended or revoked.');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/members/${Uri.encodeComponent(memberUserId)}',
+      {'status': status},
+    );
+  }
+
   Future<List<Map<String, Object?>>> fetchSchoolTeachers(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teachers');
 

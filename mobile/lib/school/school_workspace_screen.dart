@@ -11,6 +11,7 @@ import 'teacher_results_review_screen.dart';
 import 'academic_setup_screen.dart';
 import 'teacher_assignment_screen.dart';
 import 'guardian_link_management_screen.dart';
+import 'school_member_management_screen.dart';
 import 'student_admissions_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
@@ -480,6 +481,25 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           repository: FeeRepository(),
                           invoiceRefresher: widget.feeInvoiceRefresher,
                           paymentSyncCoordinator: widget.feePaymentSyncCoordinator,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.manage_accounts_outlined)),
+                    title: const Text('School accounts'),
+                    subtitle: const Text('View members and suspend or revoke school access'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SchoolMemberManagementScreen(
+                          schoolId: membership.schoolId,
+                          currentUserId: widget.session.account!.user.id,
+                          api: widget.guardianApi!,
                         ),
                       ),
                     ),
