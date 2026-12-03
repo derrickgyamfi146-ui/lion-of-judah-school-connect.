@@ -22,7 +22,7 @@ Firebase's no-cost plan and quotas can change. Check the current Firebase pricin
 - Email/password sign-in only.
 - The Firebase SDK maintains its native refresh session.
 - The app stores the current ID token in Android secure storage.
-- The school API helper forces a fresh ID token for each protected request because this API currently rejects tokens older than 15 minutes.
+- The school API helper uses Firebase's cached ID token and lets the Firebase SDK refresh it as needed. This avoids a forced authentication network request for every API call, which is important on limited mobile data.
 - Sign-out clears the Firebase session; the existing secure repository clears the app's stored token.
 - Firebase identity is not a school role. The server resolves the verified Firebase `sub` to an existing `user_accounts.identity_subject` and checks active membership and row-level permissions.
 
@@ -49,7 +49,7 @@ The existing backend uses a configurable JWKS verifier. For Firebase ID tokens, 
 - `AUTH_ISSUER=https://securetoken.google.com/<FIREBASE_PROJECT_ID>`
 - `AUTH_AUDIENCE=<FIREBASE_PROJECT_ID>`
 
-Replace the placeholder with the exact Firebase project ID. Store these as deployment configuration, not in the APK. Keep the existing RS256 signature, issuer, audience, expiry, subject and 15-minute token-age checks. The mobile adapter forces token refresh before protected API calls to meet that age rule.
+Replace the placeholder with the exact Firebase project ID. Store these as deployment configuration, not in the APK. Keep the existing RS256 signature, issuer, audience, expiry and subject checks. The backend accepts a maximum token age of one hour, matching Firebase ID tokens' normal one-hour lifetime; expiry is still checked on every request. Firebase refreshes tokens as needed through its SDK.
 
 The backend must provision the verified Firebase UID as `user_accounts.identity_subject` only after the school has approved the account. Never accept a role, school ID, guardian link, or teacher assignment from Firebase profile fields or the mobile client.
 
@@ -59,7 +59,7 @@ The backend must provision the verified Firebase UID as `user_accounts.identity_
 - Add generated Firebase client configuration and initialize Firebase before constructing the adapter.
 - Configure a real HTTPS API base URL and deploy the API/database with server-side secrets.
 - Add an approved administrator-only account invitation/provisioning workflow.
-- Verify the Firebase ID token against the Firebase issuer, audience and JWKS in a deployed API.
+- Verify the Firebase ID token against the Firebase issuer, audience and JWKS in a deployed API, and review the one-hour maximum token age against the school's session-revocation requirements.
 - Test expired/disabled accounts, token refresh, network failure, role restrictions, cross-school isolation, logout and device-loss procedures.
 - Run CI and a real-device test before merging the provider wiring into the production app.
 
