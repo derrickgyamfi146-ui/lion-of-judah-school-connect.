@@ -9,6 +9,7 @@ export interface InitialSchoolAdminInput {
   schoolName: string;
   adminDisplayName: string;
   firebaseUid: string;
+  operatorReference: string;
   locale?: string;
 }
 
@@ -46,9 +47,15 @@ export function validateInitialSchoolAdminInput(
     160,
   );
   const firebaseUid = boundedText(input.firebaseUid, "Firebase UID", 1, 128);
+  const operatorReference = boundedText(
+    input.operatorReference,
+    "Operator reference",
+    2,
+    160,
+  );
   const locale = boundedText(input.locale ?? "en-GH", "Locale", 2, 24);
 
-  return { schoolName, adminDisplayName, firebaseUid, locale };
+  return { schoolName, adminDisplayName, firebaseUid, operatorReference, locale };
 }
 
 /**
@@ -156,6 +163,7 @@ export async function bootstrapInitialSchoolAdmin(
         membershipId,
         JSON.stringify({
           provisioning_method: "trusted_operator_cli",
+          operator_reference: input.operatorReference,
           database_role: String(role.role_name ?? "unknown"),
         }),
       ],
