@@ -16,12 +16,28 @@ jobs:
   current-schema-export:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     defaults:
       run:
         working-directory: poc/sqlcipher_schema_poc
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Prepare and diagnose KVM
+        run: |
+          echo "Runner identity:"
+          id
+          echo "KVM device before setup:"
+          ls -l /dev/kvm || true
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            echo "KVM device is present and permissions were opened for the emulator."
+          else
+            echo "KVM device is absent; emulator software acceleration will be used."
+          fi
+
 
       - name: Set up Java
         uses: actions/setup-java@v4
