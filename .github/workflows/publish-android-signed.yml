@@ -24,6 +24,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
           SCHOOL_API_BASE_URL: ${{ vars.SCHOOL_API_BASE_URL }}
+          LOCAL_DATA_ENCRYPTION_VERIFIED: ${{ vars.SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED }}
+          BACKUP_RESTORE_VERIFIED: ${{ vars.SCHOOL_BACKUP_RESTORE_VERIFIED }}
+          SCHOOL_DATA_PROCESSING_APPROVED: ${{ vars.SCHOOL_DATA_PROCESSING_APPROVED }}
         shell: bash
         run: |
           set -euo pipefail
@@ -39,6 +42,12 @@ jobs:
             echo "::error::The production SCHOOL_API_BASE_URL variable is not configured."
             exit 1
           fi
+          for requirement in LOCAL_DATA_ENCRYPTION_VERIFIED BACKUP_RESTORE_VERIFIED SCHOOL_DATA_PROCESSING_APPROVED; do
+            if [ "${!requirement}" != "true" ]; then
+              echo "::error::Set the repository variable SCHOOL_${requirement}=true only after the corresponding release gate is completed and approved."
+              exit 1
+            fi
+          done
           python3 - "$SCHOOL_API_BASE_URL" <<'PY'
           import sys
           from urllib.parse import urlsplit
