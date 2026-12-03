@@ -169,8 +169,9 @@ class _AttendanceRegisterScreenState extends State<AttendanceRegisterScreen> {
                   Text('$markedCount of ${widget.students.length} students marked'),
                   const SizedBox(height: 8),
                   const Text(
-                    'Offline-ready: attendance is saved on this phone first. '
-                    'It will need a secure sync service to reach the school server.',
+                    'Attendance is saved on this phone first. When you are ready '
+                    'and connected, open this class and tap Sync saved attendance '
+                    'to send it using internet data.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ],
