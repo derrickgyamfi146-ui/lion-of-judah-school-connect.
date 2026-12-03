@@ -15,6 +15,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 
+LABEL org.opencontainers.image.title="Lion of Judah School Connect API" \
+      org.opencontainers.image.description="Trusted API for the offline-first Lion of Judah school application" \
+      org.opencontainers.image.source="https://github.com/derrickgyamfi146-ui/lion-of-judah-school-connect"
+
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund \
     && npm cache clean --force
