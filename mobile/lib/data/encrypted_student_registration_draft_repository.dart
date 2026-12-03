@@ -115,9 +115,9 @@ class EncryptedStudentRegistrationDraftRepository {
       whereArgs: [schoolId, actorUserId, 'pending'],
       orderBy: 'created_at ASC',
     );
+    final drafts = <StudentRegistrationDraft>[];
     if (rows.isEmpty) return drafts;
     final key = await _encryptionKey(createIfMissing: false);
-    final drafts = <StudentRegistrationDraft>[];
     for (final row in rows) {
       final box = SecretBox(
         base64Decode(row['encrypted_payload']! as String),
