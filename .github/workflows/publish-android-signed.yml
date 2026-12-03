@@ -44,7 +44,7 @@ jobs:
           fi
           for requirement in LOCAL_DATA_ENCRYPTION_VERIFIED BACKUP_RESTORE_VERIFIED SCHOOL_DATA_PROCESSING_APPROVED; do
             if [ "${!requirement}" != "true" ]; then
-              echo "::error::Set the repository variable SCHOOL_${requirement}=true only after the corresponding release gate is completed and approved."
+              echo "::error::Release approval check ${requirement} is not true. Configure the matching repository variable only after the corresponding work is completed and approved."
               exit 1
             fi
           done
@@ -167,6 +167,9 @@ jobs:
       - name: Set Android minimum SDK
         working-directory: mobile
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android NDK with retry
         run: |
