@@ -27,6 +27,7 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
       await setDoc(schoolDoc(db, 'members/teacher-1'), { uid: 'teacher-1', role: 'teacher', status: 'active' });
       await setDoc(schoolDoc(db, 'members/guardian-1'), { uid: 'guardian-1', role: 'guardian', status: 'active' });
       await setDoc(schoolDoc(db, 'members/guardian-2'), { uid: 'guardian-2', role: 'guardian', status: 'active' });
+      await setDoc(schoolDoc(db, 'classes/class-1'), { assignedTeacherUids: ['teacher-1'] });
       await setDoc(schoolDoc(db, 'assignments/teacher-1_class-1_subject-1'), {
         teacherUid: 'teacher-1', classId: 'class-1', subjectId: 'subject-1', status: 'active'
       });
@@ -75,6 +76,22 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
   it('allows an assigned teacher to read assigned attendance', async function () {
     const db = testEnv.authenticatedContext('teacher-1').firestore();
     await assertSucceeds(getDoc(attendanceDoc(db, 'att-1')));
+  });
+
+  it('allows an assigned teacher to submit attendance with an idempotency document ID', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertSucceeds(setDoc(attendanceDoc(db, 'op-good'), {
+      studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+      date: '2026-12-01', status: 'present', operationId: 'op-good', createdBy: 'teacher-1'
+    }));
+  });
+
+  it('denies a teacher using their assignment to write attendance for a different class student', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(attendanceDoc(db, 'op-cross-class'), {
+      studentId: 'student-2', classId: 'class-1', subjectId: 'subject-1',
+      date: '2026-12-01', status: 'present', operationId: 'op-cross-class', createdBy: 'teacher-1'
+    }));
   });
 
   it('denies a teacher writing attendance for an unassigned class', async function () {
