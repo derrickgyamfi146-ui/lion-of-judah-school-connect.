@@ -409,6 +409,7 @@ test("school administrator can issue an invoice with server-derived school and c
     query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("academic_period_is_active")) return { rows: [{ academic_period_is_active: true }] };
       if (sql.includes("INSERT INTO public.fee_invoices")) {
         insertValues = values ?? [];
         return { rows: [{ invoiceId: String(insertValues[0]), invoiceNumber: String(insertValues[5]), status: "issued" }] };
@@ -437,6 +438,35 @@ test("school administrator can issue an invoice with server-derived school and c
   assert.match(body.invoiceNumber, /^INV-/);
   assert.equal(insertValues[1], "10000000-0000-4000-8000-000000000001");
   assert.equal(insertValues[9], "10000000-0000-4000-8000-000000000001");
+});
+
+test("school administrators cannot issue fee invoices for archived academic periods", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("academic_period_is_active")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.fee_invoices")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/fees/invoices`,
+    {
+      method: "POST",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        studentId: "10000000-0000-4000-8000-000000000051",
+        academicYearId: "10000000-0000-4000-8000-000000000021",
+        termId: "10000000-0000-4000-8000-000000000031",
+        description: "Term 1 tuition",
+        amountDuePesewas: 125000,
+      }),
+    },
+  );
+  assert.equal(response.status, 409);
+  assert.equal(attemptedInsert, false);
 });
 
 test("guardians cannot issue fee invoices", async () => {
@@ -760,6 +790,7 @@ test("assigned teacher can enter a draft result for database assignment checks",
     query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("academic_period_is_active")) return { rows: [{ academic_period_is_active: true }] };
       if (sql.includes("INSERT INTO public.student_results")) {
         insertSql = sql;
         insertValues = values ?? [];
@@ -794,6 +825,35 @@ test("assigned teacher can enter a draft result for database assignment checks",
   ]);
   assert.equal(insertValues[11], payload.operationId);
   assert.match(insertSql, /ON CONFLICT \(school_id, operation_id\) DO NOTHING/);
+});
+
+test("results cannot be entered for archived or inactive academic records", async () => {
+  let attemptedInsert = false;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("academic_period_is_active")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.student_results")) attemptedInsert = true;
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/results`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      operationId: "40000000-0000-4000-8000-000000000002",
+      studentId: "10000000-0000-4000-8000-000000000051",
+      classId: "10000000-0000-4000-8000-000000000041",
+      subjectId: "10000000-0000-4000-8000-000000000081",
+      termId: "30000000-0000-4000-8000-000000000033",
+      assessmentName: "Mid-term test",
+      score: 18,
+      maximumScore: 20,
+    }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal(attemptedInsert, false);
 });
 
 test("assigned staff can update only an existing draft and may publish it", async () => {
@@ -1148,6 +1208,26 @@ test("school administrators can archive and reactivate academic records without 
   assert.ok(captured.some((sql) => sql.includes("SET archived_at = NULL")));
   assert.ok(captured.some((sql) => sql.includes("SET is_active = false")));
   assert.ok(captured.some((sql) => sql.includes("SET is_active = true")));
+});
+
+test("classes with active students cannot be archived", async () => {
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.students")) return { rows: [{ id: "20000000-0000-4000-8000-000000000051" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/classes/20000000-0000-4000-8000-000000000041`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ archived: true }),
+    },
+  );
+  assert.equal(response.status, 409);
 });
 
 test("non-administrators cannot archive academic records", async () => {
