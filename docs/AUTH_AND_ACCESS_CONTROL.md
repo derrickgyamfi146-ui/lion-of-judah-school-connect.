@@ -44,7 +44,7 @@ Do not create a universal shared admin password or a shared PIN that grants acce
 7. School administrators can disable an account or membership. A revoked account must be rejected at the next server request/sync.
 8. If a device is lost, an administrator can revoke its sessions. Offline access cannot be remotely revoked until that device reconnects; therefore local cache must be minimized and protected by the device lock.
 
-The authentication provider is intentionally not selected in this document. Choose it only after comparing ongoing cost, data export, security controls, offline behaviour, and whether the school can operate it without an unavoidable paid plan.
+Development provider selected: Firebase Authentication email/password on the Spark no-cost plan, subject to current quotas and terms. This selection does not mean a Firebase project or production service has been configured. SMS authentication and public self-service registration are excluded. See `FIREBASE_SETUP.md` for exact setup and release gates.
 
 ## 4. Authorization checks
 
