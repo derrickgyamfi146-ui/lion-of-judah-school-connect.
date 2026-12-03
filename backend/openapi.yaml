@@ -501,7 +501,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: Admission number already exists or class is not available in this school
+          description: Admission number already exists, or the selected class is inactive or belongs to an archived academic year
     get:
     get:
       tags: [Students]

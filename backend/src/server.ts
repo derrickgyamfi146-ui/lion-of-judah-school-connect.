@@ -1419,6 +1419,21 @@ async function route(
       if (role !== "school_admin") {
         throw new ApiError(403, "STUDENT_ADMISSION_DENIED", "Only school administrators can register students.");
       }
+      if (classId !== null) {
+        const activeClass = await db.query(
+          `SELECT sc.id
+             FROM public.school_classes sc
+             JOIN public.academic_years ay
+               ON ay.school_id = sc.school_id AND ay.id = sc.academic_year_id
+            WHERE sc.school_id = $1 AND sc.id = $2
+              AND sc.is_active = true AND ay.archived_at IS NULL
+            LIMIT 1`,
+          [schoolId, classId],
+        );
+        if (!activeClass.rows[0]) {
+          throw new ApiError(409, "STUDENT_CLASS_NOT_ACTIVE", "Choose an active class in an active academic year, or leave the class unassigned.");
+        }
+      }
       try {
         const inserted = await db.query(
           `INSERT INTO public.students (school_id, admission_number, display_name, class_id)
@@ -1429,6 +1444,12 @@ async function route(
           [schoolId, admissionNumber, displayName, classId],
         );
         if (!inserted.rows[0]) throw new Error("Student admission did not return a record.");
+        await db.query(
+          `INSERT INTO public.audit_events
+             (school_id, actor_user_id, action, entity_type, entity_id, details)
+           VALUES ($1, $2, 'student_admitted', 'student', $3, $4::jsonb)`,
+          [schoolId, userId, inserted.rows[0].id, JSON.stringify({ classAssigned: classId !== null })],
+        );
         return inserted.rows[0];
       } catch (error) {
         if (isDatabaseConstraintError(error)) {
