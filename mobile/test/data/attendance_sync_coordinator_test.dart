@@ -17,7 +17,7 @@ const classId = '10000000-0000-4000-8000-000000000041';
 const deviceTime = '2026-12-01T08:00:00.000Z';
 
 String _uuid(int value) =>
-    '10000000-0000-4000-8000-\${value.toString().padLeft(12, '0')}';
+    '10000000-0000-4000-8000-${value.toString().padLeft(12, '0')}';
 
 Future<Database> _openDatabase() async {
   final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
