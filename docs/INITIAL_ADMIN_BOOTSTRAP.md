@@ -59,3 +59,16 @@ Do not place database URLs, passwords, Firebase service-account files or ID toke
 ## Important limits
 
 This is a **one-time first-admin bootstrap**, not a complete account invitation and lifecycle system. The safe workflow for creating additional staff and guardian Firebase accounts, mapping their UIDs, changing roles and disabling/revoking sessions still needs to be completed and tested. No production bootstrap has occurred yet.
+
+
+## Additional teacher, guardian and staff accounts
+
+After the first administrator is established, a trusted operator can map additional pre-created Firebase identities using `npm run provision:school-member` from the backend directory.
+
+The command accepts only `teacher`, `guardian`, and `staff`. It refuses school-admin and student roles. It requires the school ID, exact Firebase UID, approved display name, an approval reference supplied from the school's written/recorded authorization, an operator reference, explicit confirmation, and a protected schema-owner database connection. A staff number is required for teachers and staff.
+
+The operator must inspect and verify the school's approval independently before running the command. The command records the approval reference for audit; it does not authenticate a signed document or independently prove the operator's identity. It creates no Firebase password/account and sends no invitation. The Firebase identity must already exist.
+
+A teacher membership does not create class/subject assignments. A guardian membership does not create or verify any child link. The school must complete those sensitive actions separately. Existing conflicting, suspended, revoked or disabled identities are not changed automatically.
+
+CI includes PostgreSQL integration coverage for the first administrator, teacher and guardian creation, staff profile creation, idempotent retry, role refusal, and absence of an automatic guardian-child link. This does not mean the command has been run against production.
