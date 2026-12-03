@@ -66,9 +66,9 @@ class FirebaseIdentityProviderSessionClient
     }
   }
 
-  /// Obtain a fresh Firebase ID token for each protected API request.
-  /// This keeps the backend's 15-minute token-age rule compatible with
-  /// Firebase ID tokens, whose normal lifetime is longer.
+  /// Obtain the current Firebase ID token for a protected API request.
+  /// Firebase caches the token and refreshes it as it approaches expiry;
+  /// avoid forcing a network refresh for every API call on limited data.
   Future<String> freshIdToken() async {
     final user = _auth.currentUser;
     if (user == null) {
@@ -78,7 +78,7 @@ class FirebaseIdentityProviderSessionClient
       );
     }
     try {
-      final token = await user.getIdToken(true);
+      final token = await user.getIdToken();
       if (token == null || token.trim().isEmpty) {
         throw const AuthFailure(
           AuthFailureCode.sessionExpired,
@@ -147,9 +147,9 @@ class FirebaseIdentityProviderSessionClient
       RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
 }
 
-/// Builds the school API client with a freshly refreshed Firebase ID token
-/// on every request. The server remains responsible for school membership
-/// and role authorization.
+/// Builds the school API client with the current Firebase ID token.
+/// Firebase refreshes its cached token as needed. The server remains
+/// responsible for school membership and role authorization.
 SchoolApiClient createFirebaseSchoolApiClient({
   required Uri baseUri,
   required FirebaseIdentityProviderSessionClient identityProvider,
