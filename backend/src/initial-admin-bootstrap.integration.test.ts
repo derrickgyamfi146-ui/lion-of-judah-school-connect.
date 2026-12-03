@@ -41,7 +41,8 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
   await client.connect();
   try {
     const result = await client.query(
-      `SELECT s.name AS school_name,
+      `SELECT s.id::text AS school_id,
+              s.name AS school_name,
               ua.display_name AS admin_name,
               ua.identity_subject,
               ua.account_active,
