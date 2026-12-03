@@ -40,6 +40,15 @@ BEGIN
     RAISE EXCEPTION 'Academic record archival migration 0014 was not fully applied';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'active_school_admin_count'
+      AND p.prorettype = 'integer'::regtype
+  ) THEN
+    RAISE EXCEPTION 'Membership safety migration 0015 was not applied';
+  END IF;
+
   INSERT INTO terms(id,school_id,academic_year_id,name,start_date,end_date)
     VALUES (term_a,school_a,year_a,'Term 1','2026-09-01','2026-12-31');
   IF (SELECT is_active FROM terms WHERE id = term_a) IS DISTINCT FROM true
