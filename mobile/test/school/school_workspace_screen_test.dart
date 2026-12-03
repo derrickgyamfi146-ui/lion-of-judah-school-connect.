@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/auth/account_models.dart';
 import 'package:lion_of_judah_school_connect/auth/auth_repository.dart';
 import 'package:lion_of_judah_school_connect/auth/auth_session_controller.dart';
+import 'package:lion_of_judah_school_connect/auth/school_api_client.dart';
 import 'package:lion_of_judah_school_connect/data/school_cache_repository.dart';
 import 'package:lion_of_judah_school_connect/school/school_workspace_screen.dart';
 
@@ -29,6 +30,28 @@ void main() {
     expect(find.text('Cached students'), findsOneWidget);
     expect(find.text('0'), findsNWidgets(2));
     expect(find.textContaining('You can still open the school tools'), findsNothing);
+  });
+
+  testWidgets('school administrators receive the separate staff directory tool', (tester) async {
+    final session = AuthSessionController(_FakeAuthRepository());
+    await session.signIn(identifier: 'admin@example.com', password: 'test');
+    final api = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: SchoolWorkspaceScreen(
+        session: session,
+        cache: _EmptySchoolCacheRepository(),
+        guardianApi: api,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Staff directory'), 500);
+    expect(find.text('Staff directory'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('School accounts'), 500);
+    expect(find.text('School accounts'), findsOneWidget);
+    api.close();
   });
 
   testWidgets('general staff do not receive the student workspace',

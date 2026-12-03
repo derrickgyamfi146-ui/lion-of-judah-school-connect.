@@ -12,6 +12,7 @@ import 'academic_setup_screen.dart';
 import 'teacher_assignment_screen.dart';
 import 'guardian_link_management_screen.dart';
 import 'school_member_management_screen.dart';
+import 'staff_directory_screen.dart';
 import 'student_admissions_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
@@ -481,6 +482,24 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                           repository: FeeRepository(),
                           invoiceRefresher: widget.feeInvoiceRefresher,
                           paymentSyncCoordinator: widget.feePaymentSyncCoordinator,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (membership.role == SchoolRole.schoolAdmin &&
+                  widget.guardianApi != null)
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.badge_outlined)),
+                    title: const Text('Staff directory'),
+                    subtitle: const Text('View teachers and other staff, including employment and access status'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => StaffDirectoryScreen(
+                          schoolId: membership.schoolId,
+                          api: widget.guardianApi!,
                         ),
                       ),
                     ),

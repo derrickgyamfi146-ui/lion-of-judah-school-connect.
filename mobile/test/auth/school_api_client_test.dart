@@ -655,6 +655,33 @@ void main() {
     client.close();
   });
 
+  test('fetches the administrator staff directory with the authenticated school API', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/staff');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        return http.Response(jsonEncode({'items': [
+          {
+            'id': '10000000-0000-4000-8000-000000000002',
+            'displayName': 'Teacher One',
+            'role': 'teacher',
+            'staffNumber': 'T-001',
+            'employmentStatus': 'active',
+            'membershipStatus': 'active',
+            'accountActive': true,
+          },
+        ]}), 200);
+      }),
+    );
+    final staff = await client.fetchSchoolStaff('10000000-0000-4000-8000-000000000001');
+    expect(staff.single['displayName'], 'Teacher One');
+    expect(staff.single['role'], 'teacher');
+    client.close();
+  });
+
   test('creates a teaching assignment using the authenticated API session', () async {
     final client = SchoolApiClient(
       baseUri: Uri.parse('https://api.school.example'),

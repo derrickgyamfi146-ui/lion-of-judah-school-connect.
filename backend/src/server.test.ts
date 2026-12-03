@@ -1478,10 +1478,11 @@ test("teacher directory is limited to school administrators and active teachers"
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const api = await startApi({
     query: async (sql) => {
-      if (sql.includes("FROM public.school_memberships sm")) {
+      if (sql.includes("public.list_school_staff($1)")) {
         directoryQuery = true;
-        assert.match(sql, /sm\.role = 'teacher'/);
-        assert.match(sql, /sp\.employment_status = 'active'/);
+        assert.equal(sql.includes("membership_status"), true);
+        assert.equal(sql.includes("employment_status"), true);
+        assert.equal(sql.includes("account_active"), true);
         return { rows: [{ id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" }] };
       }
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
@@ -1489,7 +1490,7 @@ test("teacher directory is limited to school administrators and active teachers"
       return { rows: [] };
     },
   });
-  const response = await fetch(`${api.url}/v1/schools/${schoolId}/teachers`, {
+  const response = await fetch(api.url + "/v1/schools/" + schoolId + "/teachers", {
     headers: { authorization: "Bearer valid-test-token" },
   });
   assert.equal(response.status, 200);
@@ -1497,6 +1498,62 @@ test("teacher directory is limited to school administrators and active teachers"
   assert.deepEqual((await response.json() as { items: unknown[] }).items, [
     { id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", staffNumber: "T-001" },
   ]);
+});
+
+test("staff directory lists school-scoped teachers and non-teaching staff with both status layers", async () => {
+  let directoryQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.list_school_staff($1)")) {
+        directoryQuery = true;
+        return { rows: [
+          { id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", role: "teacher", staffNumber: "T-001", employmentStatus: "active", membershipStatus: "active", accountActive: true },
+          { id: "10000000-0000-4000-8000-000000000003", displayName: "Former Staff", role: "staff", staffNumber: "S-004", employmentStatus: "left", membershipStatus: "suspended", accountActive: false },
+        ] };
+      }
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(api.url + "/v1/schools/" + schoolId + "/staff", {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(directoryQuery, true);
+  assert.deepEqual((await response.json() as { items: unknown[] }).items, [
+    { id: "10000000-0000-4000-8000-000000000002", displayName: "Teacher One", role: "teacher", staffNumber: "T-001", employmentStatus: "active", membershipStatus: "active", accountActive: true },
+    { id: "10000000-0000-4000-8000-000000000003", displayName: "Former Staff", role: "staff", staffNumber: "S-004", employmentStatus: "left", membershipStatus: "suspended", accountActive: false },
+  ]);
+});
+
+test("non-administrators cannot load the staff directory", async () => {
+  let directoryQuery = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.school_memberships sm")) directoryQuery = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/staff`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(directoryQuery, false);
+});
+
+test("invalid school IDs are rejected before staff directory access", async () => {
+  let queried = false;
+  const api = await startApi({ query: async () => { queried = true; return { rows: [] }; } });
+  const response = await fetch(`${api.url}/v1/schools/not-a-uuid/staff`, {
+    headers: { authorization: "Bearer valid-test-token" },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
 });
 
 test("guardian directory returns only the school-scoped active guardian accounts", async () => {

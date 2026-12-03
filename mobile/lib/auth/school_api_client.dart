@@ -156,6 +156,9 @@ class SchoolApiClient {
   Future<List<Map<String, Object?>>> fetchSchoolTeachers(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teachers');
 
+  Future<List<Map<String, Object?>>> fetchSchoolStaff(String schoolId) =>
+      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/staff');
+
   Future<List<Map<String, Object?>>> fetchTeachingAssignments(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments');
 
