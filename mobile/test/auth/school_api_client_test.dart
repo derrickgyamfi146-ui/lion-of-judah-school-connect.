@@ -1074,8 +1074,6 @@ void main() {
     );
     client.close();
   });
-}
-
 
   test('creates a fee invoice with the signed-in bearer token and pesewa amount', () async {
     const schoolId = '10000000-0000-4000-8000-000000000001';
@@ -1132,16 +1130,17 @@ void main() {
       client: MockClient((_) async => http.Response('{}', 500)),
     );
 
-    Future<void> create({int amount = 10000, String description = 'Tuition', String? dueDate}) =>
-        client.createFeeInvoice(
-          schoolId: '10000000-0000-4000-8000-000000000001',
-          studentId: '20000000-0000-4000-8000-000000000051',
-          academicYearId: '30000000-0000-4000-8000-000000000021',
-          termId: '30000000-0000-4000-8000-000000000031',
-          description: description,
-          amountDuePesewas: amount,
-          dueDate: dueDate,
-        );
+    Future<void> create({int amount = 10000, String description = 'Tuition', String? dueDate}) async {
+      await client.createFeeInvoice(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        studentId: '20000000-0000-4000-8000-000000000051',
+        academicYearId: '30000000-0000-4000-8000-000000000021',
+        termId: '30000000-0000-4000-8000-000000000031',
+        description: description,
+        amountDuePesewas: amount,
+        dueDate: dueDate,
+      );
+    }
 
     await expectLater(create(amount: 0), throwsArgumentError);
     await expectLater(create(description: '   '), throwsArgumentError);
@@ -1173,3 +1172,4 @@ void main() {
     );
     client.close();
   });
+}
