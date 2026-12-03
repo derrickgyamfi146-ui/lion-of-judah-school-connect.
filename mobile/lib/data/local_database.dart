@@ -6,10 +6,19 @@ import 'package:sqflite/sqflite.dart';
 /// This database stores only data downloaded for the signed-in user and
 /// locally queued work. It is not a substitute for server-side authorization.
 class LocalDatabase {
-  LocalDatabase._();
+  LocalDatabase._() : _databasePath = null;
 
   /// Creates an instance backed by a supplied database for isolated tests.
-  LocalDatabase.forTesting(Database database) : _database = database;
+  LocalDatabase.forTesting(Database database)
+      : _database = database,
+        _databasePath = null;
+
+  /// Opens the real schema in a caller-selected, isolated database file.
+  /// Never point this test-only constructor at the production database path.
+  LocalDatabase.forTestingAtPath(String databasePath)
+      : _databasePath = databasePath;
+
+  final String? _databasePath;
 
   static final LocalDatabase instance = LocalDatabase._();
   static const int schemaVersion = 16;
@@ -19,7 +28,7 @@ class LocalDatabase {
   Future<Database> get database async {
     if (_database != null) return _database!;
     final basePath = await getDatabasesPath();
-    final dbPath = p.join(basePath, 'lion_school_connect.db');
+    final dbPath = _databasePath ?? p.join(basePath, 'lion_school_connect.db');
     _database = await openDatabase(
       dbPath,
       version: schemaVersion,
