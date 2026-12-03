@@ -81,7 +81,7 @@ class OfficeSetupScreen extends StatelessWidget {
             title: 'Classes and subjects',
             subtitle: 'Organize classes, streams, subjects and school terms.',
             status: 'Academic setup foundations exist, but this phone has no live school class list.',
-            nextStep: 'Connect the shared school service, then enter the school's real classes, streams, subjects and terms.',
+            nextStep: "Connect the shared school service, then enter the school's real classes, streams, subjects and terms.",
           ),
           _ModuleTile(
             icon: Icons.fact_check_outlined,
@@ -102,7 +102,7 @@ class OfficeSetupScreen extends StatelessWidget {
             title: 'School fees',
             subtitle: 'Record approved payments and balances in Ghana cedis.',
             status: 'Fee records and manual payment foundations exist, but there is no live school account or payment gateway connected.',
-            nextStep: 'Set up the school's fee categories and payment controls in the shared service. Automatic payment collection is not active.',
+            nextStep: "Set up the school's fee categories and payment controls in the shared service. Automatic payment collection is not active.",
           ),
           _ModuleTile(
             icon: Icons.campaign_outlined,
