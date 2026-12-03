@@ -29,18 +29,19 @@ Normal promotion is:
 
 Recovery uses the journal plus the actual file layout. It can resume after the journal is written, after the original is moved to backup, or after the encrypted candidate is promoted but before completion is recorded.
 
-If post-promotion verification fails, the helper records `rollback_pending` before moving files, moves the rejected candidate back to staging, restores the original backup to the live path, and clears the journal only after the rollback layout is restored. A later launch can resume an interrupted rollback.
+If the staged candidate cannot be verified after the original has moved to backup (for example, the SQLCipher key is no longer available), the helper records `rollback_pending`, restores the original database to the live filename, keeps the candidate staged, and clears the journal only after the original path is restored. It also rolls back if post-promotion verification fails. A later launch can resume an interrupted rollback.
 
 ## Automated test coverage
 
-`mobile/tooling/sqlcipher_poc/integration_test/crash_safe_file_promotion_test.dart` runs against Android and uses real temporary files plus the Android secure-storage plugin. It tests:
+The Android integration tests use real temporary files plus the Android secure-storage plugin. They test:
 
 - normal promotion, backup retention and repeated recovery;
 - simulated process stop immediately after journal persistence;
 - simulated process stop after the original file is renamed to backup;
 - simulated process stop after the encrypted candidate is renamed to the live path;
 - refusal to move the original if the candidate fails verification;
-- fail-closed recovery when the encryption verifier/key is unavailable;
+- fail-closed behaviour when the key is unavailable before the first file rename;
+- restoration of the original database path if the key becomes unavailable after the original was moved to backup;
 - rollback after post-rename verification fails;
 - restart recovery when rollback itself was interrupted after its journal was persisted;
 - rejection of paths that would cross directories.
