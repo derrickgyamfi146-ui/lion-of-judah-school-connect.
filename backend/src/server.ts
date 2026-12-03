@@ -1430,6 +1430,7 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/teaching-assignments$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/teaching-assignments\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/links\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)
