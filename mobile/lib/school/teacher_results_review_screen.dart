@@ -40,71 +40,39 @@ class _TeacherResultsReviewScreenState
   }
 
   Future<void> _editDraft(Map<String, Object?> row) async {
-    final assessment = TextEditingController(text: row['assessmentName']?.toString() ?? '');
-    final score = TextEditingController(text: row['score']?.toString() ?? '');
-    final maximum = TextEditingController(text: row['maximumScore']?.toString() ?? '');
-    final comment = TextEditingController(text: row['teacherComment']?.toString() ?? '');
-    bool? publish;
+    final edited = await showDialog<_TeacherResultDraftEditValues>(
+      context: context,
+      builder: (_) => _TeacherResultDraftEditDialog(
+        assessmentName: row['assessmentName']?.toString() ?? '',
+        score: row['score']?.toString() ?? '',
+        maximumScore: row['maximumScore']?.toString() ?? '',
+        teacherComment: row['teacherComment']?.toString() ?? '',
+      ),
+    );
+    if (edited == null || !mounted) return;
+
     try {
-      publish = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Edit result draft'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: assessment, decoration: const InputDecoration(labelText: 'Assessment name')),
-                TextField(controller: score, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Score')),
-                TextField(controller: maximum, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Maximum score')),
-                TextField(controller: comment, maxLines: 3, decoration: const InputDecoration(labelText: 'Teacher comment')),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Save draft')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Publish')),
-          ],
+      await widget.api.updateStudentResult(
+        schoolId: widget.schoolId,
+        resultId: row['id'].toString(),
+        assessmentName: edited.assessmentName,
+        score: edited.score,
+        maximumScore: edited.maximumScore,
+        teacherComment: edited.teacherComment,
+        publish: edited.publish,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(edited.publish ? 'Result published.' : 'Draft saved.'),
         ),
       );
-      if (publish == null || !mounted) return;
-      final parsedScore = double.tryParse(score.text.trim());
-      final parsedMaximum = double.tryParse(maximum.text.trim());
-      if (assessment.text.trim().isEmpty || parsedScore == null || parsedMaximum == null ||
-          !parsedScore.isFinite || !parsedMaximum.isFinite || parsedScore < 0 ||
-          parsedMaximum <= 0 || parsedScore > parsedMaximum) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enter a valid assessment name and score.')),
-        );
-        return;
-      }
-      try {
-        await widget.api.updateStudentResult(
-          schoolId: widget.schoolId,
-          resultId: row['id'].toString(),
-          assessmentName: assessment.text,
-          score: parsedScore,
-          maximumScore: parsedMaximum,
-          teacherComment: comment.text,
-          publish: publish,
-        );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(publish ? 'Result published.' : 'Draft saved.')),
-        );
-        _load();
-      } catch (error) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update this draft: $error')),
-        );
-      }
-    } finally {
-      assessment.dispose();
-      score.dispose();
-      maximum.dispose();
-      comment.dispose();
+      _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update this draft: $error')),
+      );
     }
   }
 
@@ -247,4 +215,151 @@ class _TeacherResultsReviewScreenState
       ),
     );
   }
+
+
+class _TeacherResultDraftEditValues {
+  const _TeacherResultDraftEditValues({
+    required this.assessmentName,
+    required this.score,
+    required this.maximumScore,
+    required this.teacherComment,
+    required this.publish,
+  });
+
+  final String assessmentName;
+  final double score;
+  final double maximumScore;
+  final String teacherComment;
+  final bool publish;
+}
+
+class _TeacherResultDraftEditDialog extends StatefulWidget {
+  const _TeacherResultDraftEditDialog({
+    required this.assessmentName,
+    required this.score,
+    required this.maximumScore,
+    required this.teacherComment,
+  });
+
+  final String assessmentName;
+  final String score;
+  final String maximumScore;
+  final String teacherComment;
+
+  @override
+  State<_TeacherResultDraftEditDialog> createState() =>
+      _TeacherResultDraftEditDialogState();
+}
+
+class _TeacherResultDraftEditDialogState
+    extends State<_TeacherResultDraftEditDialog> {
+  late final TextEditingController _assessment =
+      TextEditingController(text: widget.assessmentName);
+  late final TextEditingController _score =
+      TextEditingController(text: widget.score);
+  late final TextEditingController _maximum =
+      TextEditingController(text: widget.maximumScore);
+  late final TextEditingController _comment =
+      TextEditingController(text: widget.teacherComment);
+  String? _error;
+
+  @override
+  void dispose() {
+    _assessment.dispose();
+    _score.dispose();
+    _maximum.dispose();
+    _comment.dispose();
+    super.dispose();
+  }
+
+  void _submit(bool publish) {
+    final assessmentName = _assessment.text.trim();
+    final score = double.tryParse(_score.text.trim());
+    final maximumScore = double.tryParse(_maximum.text.trim());
+    if (assessmentName.isEmpty || assessmentName.length > 180 ||
+        score == null || maximumScore == null ||
+        !score.isFinite || !maximumScore.isFinite ||
+        score < 0 || maximumScore <= 0 || score > maximumScore ||
+        _comment.text.trim().length > 2000) {
+      setState(() {
+        _error = 'Enter a valid assessment name, score, maximum score and comment.';
+      });
+      return;
+    }
+
+    Navigator.of(context).pop(
+      _TeacherResultDraftEditValues(
+        assessmentName: assessmentName,
+        score: score,
+        maximumScore: maximumScore,
+        teacherComment: _comment.text.trim(),
+        publish: publish,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Edit result draft'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _assessment,
+                maxLength: 180,
+                decoration: const InputDecoration(
+                  labelText: 'Assessment name',
+                ),
+              ),
+              TextField(
+                controller: _score,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Score'),
+              ),
+              TextField(
+                controller: _maximum,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Maximum score',
+                ),
+              ),
+              TextField(
+                controller: _comment,
+                maxLength: 2000,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Teacher comment',
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => _submit(false),
+            child: const Text('Save draft'),
+          ),
+          FilledButton(
+            onPressed: () => _submit(true),
+            child: const Text('Publish'),
+          ),
+        ],
+      );
 }
