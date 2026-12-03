@@ -301,8 +301,41 @@ BEGIN
 END $admin_check$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
-DO $$
+DO $
 BEGIN
+  -- Guardian retries must be safe without granting UPDATE on their request rows.
+  INSERT INTO public.guardian_link_requests(
+    school_id,guardian_user_id,admission_number,learner_name
+  ) VALUES (
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000012',
+    'RLS-A-1','RLS Student A'
+  )
+  ON CONFLICT (school_id,guardian_user_id,admission_number)
+    WHERE status = 'pending'
+  DO NOTHING;
+  INSERT INTO public.guardian_link_requests(
+    school_id,guardian_user_id,admission_number,learner_name
+  ) VALUES (
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000012',
+    'RLS-A-1','Changed Name Must Not Replace Original'
+  )
+  ON CONFLICT (school_id,guardian_user_id,admission_number)
+    WHERE status = 'pending'
+  DO NOTHING;
+  IF (SELECT count(*) FROM public.guardian_link_requests
+      WHERE school_id = '10000000-0000-4000-8000-000000000001'
+        AND guardian_user_id = '10000000-0000-4000-8000-000000000012'
+        AND admission_number = 'RLS-A-1') <> 1 THEN
+    RAISE EXCEPTION 'Duplicate guardian retry must not create a second pending request';
+  END IF;
+  IF (SELECT learner_name FROM public.guardian_link_requests
+      WHERE school_id = '10000000-0000-4000-8000-000000000001'
+        AND guardian_user_id = '10000000-0000-4000-8000-000000000012'
+        AND admission_number = 'RLS-A-1') <> 'RLS Student A' THEN
+    RAISE EXCEPTION 'Duplicate guardian retry must not overwrite the original submitted name';
+  END IF;
   IF (SELECT count(*) FROM public.students) <> 1 THEN
     RAISE EXCEPTION 'Guardian should see exactly their verified child';
   END IF;
