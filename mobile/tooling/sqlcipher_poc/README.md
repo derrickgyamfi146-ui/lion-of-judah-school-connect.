@@ -15,9 +15,14 @@ The Android integration suite covers:
 - full synthetic export with tables, rows, indexes, triggers, views, foreign keys, queued-work payloads, and SQLite header metadata;
 - integrity and foreign-key checks on the exported database;
 - a 256-bit random test key saved and read using the same pinned `flutter_secure_storage 10.3.4` dependency as the production app;
-- reading the stored test key from a newly created storage object, and confirming that an absent key remains absent.
+- reading the stored test key from a newly created storage object, and confirming that an absent key remains absent;
+- a persistent migration journal written to Android secure storage;
+- simulated process stops after the journal write, after moving the original database to backup, and after promoting the encrypted candidate;
+- recovery after an interrupted rollback;
+- refusal to switch when the staged copy does not verify or the key cannot be read;
+- retention of the original plaintext database as a backup, and restoration of it when post-promotion verification fails.
 
-The full-export test is still a laboratory exercise. It does not constitute a safe, crash-resumable production migration and does not convert any real school data.
+The file-promotion tests use small text marker files to model the original and encrypted candidate. They exercise the same-directory rename and recovery state machine, **not actual SQLCipher database promotion**. The full-export test separately verifies SQLCipher encryption and schema/data export. Neither is a production migration.
 
 ## Run on Android
 
@@ -36,6 +41,7 @@ The GitHub Actions workflow runs this suite on an Android API 30 emulator. The e
 - The key test checks storage across independent plugin objects in one app installation. It does not test process-death, OS restore, device migration, Keystore invalidation, or recovery after key loss.
 - Android Auto Backup can copy app data and shared preferences, but Android Keystore key material is device-bound. The secure-storage package warns that restoring its encrypted preferences without the original Keystore key can cause an unwrap failure. Backup exclusions or a reviewed backup policy are required before release.
 - The current repository does not contain a checked-in Android manifest/backup-rule set for the mobile app; CI generates the Android wrapper. The release build must explicitly define and test backup and device-transfer behaviour.
+- The file-promotion state machine does not fsync the containing directory or test abrupt power loss, filesystem corruption, low-storage failures, or OEM-specific rename behaviour. It is not evidence of power-loss durability.
 - The production local database remains ordinary SQLite. No production SQLCipher dependency, key, migration, file replacement, or startup switch is included here.
 - Do not use real student, guardian, staff, attendance, result, or fee information in this POC. Do not merge it as a production encryption implementation.
 
