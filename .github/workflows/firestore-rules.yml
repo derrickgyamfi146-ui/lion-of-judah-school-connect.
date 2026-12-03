@@ -6,11 +6,6 @@ on:
     paths:
       - "firebase/**"
       - ".github/workflows/firestore-rules.yml"
-  push:
-    branches: [main, spike/firestore-spark-feasibility]
-    paths:
-      - "firebase/**"
-      - ".github/workflows/firestore-rules.yml"
 
 permissions:
   contents: read
