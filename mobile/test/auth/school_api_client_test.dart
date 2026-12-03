@@ -929,3 +929,73 @@ void main() {
 
 
 }
+
+  test('loads the minimal school member directory with the signed-in token', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/members');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        return http.Response(jsonEncode({
+          'items': [
+            {
+              'id': '20000000-0000-4000-8000-000000000002',
+              'displayName': 'Synthetic Teacher',
+              'role': 'teacher',
+              'status': 'active',
+              'accountActive': true,
+            },
+          ],
+        }), 200);
+      }),
+    );
+    final members = await client.fetchSchoolMembers('10000000-0000-4000-8000-000000000001');
+    expect(members.single['displayName'], 'Synthetic Teacher');
+    expect(members.single['status'], 'active');
+    client.close();
+  });
+
+  test('rejects malformed school member directory responses', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((_) async => http.Response(jsonEncode({
+        'items': [{'id': 'missing-fields'}],
+      }), 200)),
+    );
+    await expectLater(
+      client.fetchSchoolMembers('10000000-0000-4000-8000-000000000001'),
+      throwsA(isA<SchoolApiException>()),
+    );
+    client.close();
+  });
+
+  test('sends only an allowed suspension or revocation status', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/members/20000000-0000-4000-8000-000000000002');
+        expect(jsonDecode(request.body), {'status': 'suspended'});
+        return http.Response(jsonEncode({'status': 'suspended', 'changed': true}), 200);
+      }),
+    );
+    final result = await client.updateSchoolMemberStatus(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      memberUserId: '20000000-0000-4000-8000-000000000002',
+      status: 'suspended',
+    );
+    expect(result['changed'], true);
+    expect(
+      () => client.updateSchoolMemberStatus(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        memberUserId: '20000000-0000-4000-8000-000000000002',
+        status: 'active',
+      ),
+      throwsArgumentError,
+    );
+    client.close();
+  });
