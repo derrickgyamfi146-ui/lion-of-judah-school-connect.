@@ -275,6 +275,55 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+
+  it('allows teachers to read only subjects explicitly assigned to them', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(schoolDoc(db, 'subjects/subject-1'), {
+        name: 'Synthetic Mathematics', assignedTeacherUids: ['teacher-1']
+      });
+      await setDoc(schoolDoc(db, 'subjects/subject-2'), {
+        name: 'Synthetic Science', assignedTeacherUids: ['teacher-2']
+      });
+    });
+    const teacherDb = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertSucceeds(getDoc(schoolDoc(teacherDb, 'subjects/subject-1')));
+    await assertFails(getDoc(schoolDoc(teacherDb, 'subjects/subject-2')));
+    const guardianDb = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertFails(getDoc(schoolDoc(guardianDb, 'subjects/subject-1')));
+  });
+
+  it('denies a teacher reading a student in a class they are not assigned to', async function () {
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(getDoc(studentDoc(db, 'student-2')));
+  });
+
+  it('allows a guardian to read only their verified child invoice', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'schools/demo-school/invoices/invoice-child-1'), {
+        studentId: 'student-1', balancePesewas: 12000
+      });
+      await setDoc(doc(db, 'schools/demo-school/invoices/invoice-child-2'), {
+        studentId: 'student-2', balancePesewas: 8000
+      });
+    });
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'schools/demo-school/invoices/invoice-child-1')));
+    await assertFails(getDoc(doc(db, 'schools/demo-school/invoices/invoice-child-2')));
+  });
+
+  it('denies school-data reads after an administrator membership is suspended', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(schoolDoc(context.firestore(), 'members/admin-1'), {
+        uid: 'admin-1', role: 'school_admin', status: 'suspended'
+      });
+    });
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(getDoc(doc(db, 'schools/demo-school')));
+    await assertFails(getDoc(studentDoc(db, 'student-1')));
+  });
+
   it('denies reads after membership is suspended', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'members/guardian-1'), {
