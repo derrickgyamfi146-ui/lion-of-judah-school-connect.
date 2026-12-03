@@ -123,6 +123,20 @@ class SchoolApiClient {
         },
       );
 
+  Future<Map<String, Object?>> updateTeachingAssignmentStatus({
+    required String schoolId,
+    required String assignmentId,
+    required String status,
+  }) {
+    if (status != 'active' && status != 'inactive') {
+      throw ArgumentError.value(status, 'status', 'Must be active or inactive.');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/teaching-assignments/${Uri.encodeComponent(assignmentId)}',
+      {'status': status},
+    );
+  }
+
   Future<List<Map<String, Object?>>> fetchAcademicYears(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years');
 
