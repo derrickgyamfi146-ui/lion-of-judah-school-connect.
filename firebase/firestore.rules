@@ -42,6 +42,11 @@ service cloud.firestore {
         && request.auth.uid in get(schoolClass).data.assignedTeacherUids;
     }
 
+    function studentBelongsToClass(schoolId, studentId, classId) {
+      let student = /databases/$(database)/documents/schools/$(schoolId)/students/$(studentId);
+      return exists(student) && get(student).data.classId == classId;
+    }
+
     function assignedTeacher(schoolId, classId, subjectId) {
       let assignment = /databases/$(database)/documents/schools/$(schoolId)/assignments/$(request.auth.uid + '_' + classId + '_' + subjectId);
       return hasRole(schoolId, ['teacher'])
@@ -128,6 +133,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['studentId', 'classId', 'subjectId', 'date', 'status', 'operationId', 'createdBy'])
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.status in ['present', 'absent', 'late', 'excused']
+          && studentBelongsToClass(schoolId, request.resource.data.studentId, request.resource.data.classId)
           && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
         allow update, delete: if false;
       }
@@ -143,6 +149,7 @@ service cloud.firestore {
         allow create: if signedIn()
           && request.resource.data.status == 'draft'
           && request.resource.data.createdBy == request.auth.uid
+          && studentBelongsToClass(schoolId, request.resource.data.studentId, request.resource.data.classId)
           && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
         allow update: if admin(schoolId);
         allow delete: if false;
