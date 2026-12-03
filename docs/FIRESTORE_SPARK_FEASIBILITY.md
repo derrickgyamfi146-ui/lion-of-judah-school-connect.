@@ -277,3 +277,30 @@ GitHub Actions workflow run 18 completed successfully for commit `5dc9d40d664409
 This section supersedes earlier statements above that the 27-scenario run was still pending. GitHub Actions workflow run 47076671832 completed successfully for commit `a3d29adf052b4b90f8c11754e4d392acf5b6a88d`. The Firestore emulator job completed with **27 passing (5s), 0 failing**, and the test script exited successfully (code 0).
 
 The additional regression scenario verifies that an administrator cannot promote a non-admin member to `school_admin` through client rules. This result confirms the current 27 synthetic emulator scenarios only. It is not an independent security audit, does not prove backup/restore or account recovery, and does not approve production use. No Firestore database has been created and no real school records have been entered.
+
+
+## Follow-up access review — subject and billing-data scope (3 December 2026)
+
+A further least-privilege review found that the earlier prototype allowed any active teacher to read every subject document in the school. That was broader than the intended role boundary. Teacher subject reads now require the subject document to carry an explicit `assignedTeacherUids` entry for the signed-in teacher; an ordinary teacher role alone no longer grants school-wide subject access. This is an admin-maintained field and must eventually be kept consistent with the assignment records by a trusted workflow.
+
+Four synthetic regression scenarios were added:
+- a teacher can read only a subject explicitly assigned to them;
+- a teacher cannot read a student in an unassigned class;
+- a guardian can read an invoice only for their verified child;
+- a suspended administrator cannot continue reading school or student data.
+
+The updated test workflow is running. These four scenarios must not be counted as passing until GitHub Actions completes successfully and reports the full total.
+
+## Remaining blockers — not production-ready
+
+Even if the expanded rules suite passes, the following critical requirements remain unproven and are not solved by emulator tests:
+
+1. **Administrator bootstrap and recovery:** the first admin's account and membership still require a privileged manual Firebase Console operation. The real procedure and recovery if the owner/admin loses access have not been rehearsed.
+2. **Audit trail:** the prototype currently denies all client writes to `auditEvents`. This prevents forged edits but also means the app cannot create a complete trusted audit trail. There is no trusted server or tested atomic rules pattern enforcing an audit event for every sensitive mutation.
+3. **Backup and restore:** there is no implemented encrypted export, independent storage destination, key-recovery plan, or successful restore drill. Spark's free tier does not provide the managed backup features required by this project.
+4. **Offline revocation and shared devices:** remote suspension cannot erase data already cached on a phone that remains offline. A real-device sign-out/account-switch/cache test is still required.
+5. **Fees:** payment posting is intentionally blocked. Invoice creation and payment recording are not a complete working fee system in this Firestore-only prototype.
+6. **Query and field minimization:** full role-by-role query compatibility and separation of sensitive student fields have not been completed.
+7. **Operational capacity:** no quota forecast has been validated against the school's actual population and use. Spark quotas are finite and can interrupt service when exceeded.
+
+Therefore, passing security tests is only one engineering gate. Do not create the production Firestore database, add Firestore to the live Flutter app, publish a release, or load real school records until these blockers are closed. The draft PR remains a feasibility spike, not an app integration.
