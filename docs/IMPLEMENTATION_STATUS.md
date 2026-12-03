@@ -47,9 +47,9 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 
 ## Next implementation sequence
 
-1. Complete safe edit/archive workflows for academic years, terms, classes, subjects, and teacher assignments, with server-side checks preventing deletion of records already used by attendance, results, or fees.
+1. Extend safe archive/reactivate controls to academic years, terms, classes, and subjects, preserving records already referenced by attendance, results, and fees. Teacher-assignment archive/reactivate is now implemented with school-admin-only API authorization.
 2. Complete controlled school-admin workflows for admissions, guardian verification, staff assignments, and account provisioning.
-3. Complete parent-facing attendance/results/homework/contact screens and test all roles against the deployed service.
+3. Finish parent-facing accessibility and communication improvements, then test every role against the deployed service.
 4. Prepare the live service configuration: Firebase issuer/JWKS/audience, server secrets, backups, restore and revocation checks. The owner has already authorised the project; record the owner-designated administrator and operational settings as part of rollout rather than treating development as blocked.
 
 ## Not yet production-ready
