@@ -313,3 +313,16 @@ GitHub Actions workflow run 22 (ID `47077464913`) completed successfully for com
 This run verifies the four new scenarios covering explicit teacher subject access, teacher access to students outside assigned classes, guardian invoice access limited to the verified child, and denial of school/student reads after an administrator is suspended. It also exercises the updated subject rule that no longer gives every teacher school-wide subject visibility.
 
 This is still a synthetic emulator suite, not a penetration test or independent security audit. The audit trail, real admin recovery, encrypted backup/restore, offline cache behaviour, complete query/field review, and production data design remain unresolved. The Firestore spike remains non-production and must not be connected to real school records.
+
+
+## Controlled provisioning and write-boundary CI result — 37 scenarios (3 December 2026)
+
+GitHub Actions workflow run 25 (ID `47077651906`) completed successfully for commit `25d6a6a46d6ff3e9608aabf58e68c910f489a1c3`. The Firestore emulator reported **35 passing (4s), 0 failing**.
+
+Two further synthetic tests were then added:
+- an authenticated user without school membership cannot read school data or self-provision a membership;
+- an active administrator can provision a non-admin staff membership but cannot create a second administrator through the client.
+
+GitHub Actions workflow run 27 (ID `47077713289`) completed successfully for commit `13ce16ef0cb1f8a306f16e599e985d1611d9619d`. The emulator reported **37 passing (6s), 0 failing**, and the script exited with code 0.
+
+The new `FIRESTORE_ADMIN_BOOTSTRAP_RUNBOOK.md` records the owner-side first-admin and recovery procedure as a preparation document only. It has not been rehearsed against Firebase Console. These tests still do not prove production security, administrator recovery, complete audit logging, encrypted backup/restore, or safe offline shared-device behaviour. The spike remains non-production.
