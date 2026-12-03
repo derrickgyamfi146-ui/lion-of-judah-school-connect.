@@ -940,6 +940,105 @@ async function route(
     return { status: 200, body };
   }
 
+  const memberStatusMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/members\/([^/]+)$/);
+  if (method === "PATCH" && memberStatusMatch) {
+    const schoolId = memberStatusMatch[1]!;
+    const memberUserId = memberStatusMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(memberUserId)) {
+      throw new ApiError(400, "INVALID_SCHOOL_MEMBER_ID", "The school or member ID is invalid.");
+    }
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_SCHOOL_MEMBER_STATUS", "Provide a member status.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    if (Object.keys(input).length !== 1 || (input.status !== "suspended" && input.status !== "revoked")) {
+      throw new ApiError(400, "INVALID_SCHOOL_MEMBER_STATUS", "Status must be suspended or revoked; no other fields may be changed.");
+    }
+    const status = input.status as "suspended" | "revoked";
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "SCHOOL_MEMBER_STATUS_UPDATE_DENIED", "Only school administrators can suspend or revoke school memberships.");
+      }
+      if (memberUserId === userId) {
+        throw new ApiError(409, "SELF_MEMBERSHIP_CHANGE_DENIED", "You cannot suspend or revoke your own school administrator membership.");
+      }
+
+      // Serialize changes per school so simultaneous admin actions cannot
+      // each suspend a different administrator and leave none active.
+      await db.query(
+        "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
+        ["school_member_status", schoolId],
+      );
+      const target = await db.query(
+        `SELECT id::text AS "membershipId", role, status
+           FROM public.school_memberships
+          WHERE school_id = $1 AND user_id = $2
+          FOR UPDATE`,
+        [schoolId, memberUserId],
+      );
+      const member = target.rows[0];
+      if (!member) {
+        throw new ApiError(404, "SCHOOL_MEMBER_NOT_FOUND", "The member was not found in this school.");
+      }
+      const previousStatus = String(member.status);
+      const memberRole = String(member.role);
+      if (previousStatus === "revoked") {
+        throw new ApiError(409, "SCHOOL_MEMBER_ALREADY_REVOKED", "A revoked membership cannot be reactivated or changed.");
+      }
+      if (previousStatus === status) {
+        return {
+          memberUserId,
+          membershipId: String(member.membershipId),
+          status,
+          previousStatus,
+          changed: false,
+        };
+      }
+      if (memberRole === "school_admin" && previousStatus === "active") {
+        const countResult = await db.query(
+          "SELECT public.active_school_admin_count($1) AS count",
+          [schoolId],
+        );
+        const activeAdmins = Number(countResult.rows[0]?.count ?? 0);
+        if (!Number.isInteger(activeAdmins) || activeAdmins <= 1) {
+          throw new ApiError(409, "LAST_ACTIVE_SCHOOL_ADMIN", "The school's last active administrator cannot be suspended or revoked.");
+        }
+      }
+
+      const updated = await db.query(
+        `UPDATE public.school_memberships
+            SET status = $3
+          WHERE school_id = $1 AND user_id = $2
+          RETURNING id::text AS "membershipId", status`,
+        [schoolId, memberUserId, status],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "SCHOOL_MEMBER_NOT_FOUND", "The member was not found in this school.");
+      }
+      await db.query(
+        `INSERT INTO public.audit_events
+           (school_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'school_member_status_changed',
+                 'school_membership', $3, $4::jsonb)`,
+        [
+          schoolId,
+          userId,
+          String(member.membershipId),
+          JSON.stringify({ role: memberRole, previousStatus, newStatus: status }),
+        ],
+      );
+      return {
+        memberUserId,
+        membershipId: String(updated.rows[0].membershipId),
+        status,
+        previousStatus,
+        changed: true,
+      };
+    });
+    return { status: 200, body: body as Record<string, unknown> };
+  }
+
   const teachersMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teachers$/);
   if (method === "GET" && teachersMatch) {
     const schoolId = teachersMatch[1]!;
