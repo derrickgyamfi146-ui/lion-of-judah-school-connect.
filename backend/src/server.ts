@@ -1036,7 +1036,7 @@ async function route(
   const academicRecordArchiveMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/academic-records\/(academic-years|terms|classes|subjects)\/([^/]+)$/);
   if (method === "PATCH" && academicRecordArchiveMatch) {
     const schoolId = academicRecordArchiveMatch[1]!;
-    const recordType = academicRecordArchiveMatch[2]!;
+    const recordType = academicRecordArchiveMatch[2]! as "academic-years" | "terms" | "classes" | "subjects";
     const recordId = academicRecordArchiveMatch[3]!;
     if (!isUuid(schoolId) || !isUuid(recordId)) {
       throw new ApiError(400, "INVALID_ACADEMIC_RECORD_ID", "The school or academic record ID is invalid.");
