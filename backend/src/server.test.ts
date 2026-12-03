@@ -1833,3 +1833,157 @@ test("student admission conflicts return a safe conflict response", async () => 
   assert.equal(response.status, 409);
   assert.equal((await response.json() as { code: string }).code, "STUDENT_ADMISSION_CONFLICT");
 });
+
+test("school admin can suspend a school member with an audit event", async () => {
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const memberUserId = "20000000-0000-4000-8000-000000000002";
+  const membershipId = "30000000-0000-4000-8000-000000000003";
+  let updated = false;
+  let auditValues: unknown[] | undefined;
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FOR UPDATE")) return { rows: [{ membershipId, role: "teacher", status: "active" }] };
+      if (sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+      if (sql.startsWith("UPDATE public.school_memberships")) {
+        updated = true;
+        assert.deepEqual(values, [schoolId, memberUserId, "suspended"]);
+        return { rows: [{ membershipId, status: "suspended" }] };
+      }
+      if (sql.includes("INSERT INTO public.audit_events")) {
+        auditValues = values;
+        return { rows: [] };
+      }
+      throw new Error("Unexpected query: " + sql);
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members/${memberUserId}`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "suspended" }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as Record<string, unknown>;
+  delete body.requestId;
+  assert.deepEqual(body, {
+    memberUserId, membershipId, status: "suspended",
+    previousStatus: "active", changed: true,
+  });
+  assert.equal(updated, true);
+  assert.deepEqual(auditValues, [
+    schoolId,
+    "10000000-0000-4000-8000-000000000001",
+    membershipId,
+    JSON.stringify({ role: "teacher", previousStatus: "active", newStatus: "suspended" }),
+  ]);
+});
+
+test("non-admin school members cannot suspend another member", async () => {
+  let attemptedMutation = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const memberUserId = "20000000-0000-4000-8000-000000000002";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("UPDATE public.school_memberships") || sql.includes("INSERT INTO public.audit_events")) attemptedMutation = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members/${memberUserId}`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "suspended" }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(attemptedMutation, false);
+});
+
+test("a school admin cannot suspend their own membership", async () => {
+  let targetLookup = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const ownUserId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FOR UPDATE")) targetLookup = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members/${ownUserId}`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "suspended" }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "SELF_MEMBERSHIP_CHANGE_DENIED");
+  assert.equal(targetLookup, false);
+});
+
+test("the last active school administrator cannot be suspended", async () => {
+  let updated = false;
+  let audited = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const memberUserId = "20000000-0000-4000-8000-000000000002";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FOR UPDATE")) return { rows: [{ membershipId: "30000000-0000-4000-8000-000000000003", role: "school_admin", status: "active" }] };
+      if (sql.includes("active_school_admin_count")) return { rows: [{ count: 1 }] };
+      if (sql.startsWith("UPDATE public.school_memberships")) updated = true;
+      if (sql.includes("INSERT INTO public.audit_events")) audited = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members/${memberUserId}`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "revoked" }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "LAST_ACTIVE_SCHOOL_ADMIN");
+  assert.equal(updated, false);
+  assert.equal(audited, false);
+});
+
+test("school member status endpoint refuses reactivation and unexpected fields", async () => {
+  let queried = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const memberUserId = "20000000-0000-4000-8000-000000000002";
+  const api = await startApi({ query: async () => { queried = true; return { rows: [] }; } });
+  for (const body of [
+    { status: "active" },
+    { status: "suspended", role: "school_admin" },
+  ]) {
+    const response = await fetch(`${api.url}/v1/schools/${schoolId}/members/${memberUserId}`, {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(queried, false);
+});
+
+test("a revoked membership cannot be changed again", async () => {
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const memberUserId = "20000000-0000-4000-8000-000000000002";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FOR UPDATE")) return { rows: [{ membershipId: "30000000-0000-4000-8000-000000000003", role: "teacher", status: "revoked" }] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/members/${memberUserId}`, {
+    method: "PATCH",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ status: "suspended" }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "SCHOOL_MEMBER_ALREADY_REVOKED");
+});
