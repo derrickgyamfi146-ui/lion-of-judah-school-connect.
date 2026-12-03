@@ -56,6 +56,7 @@ void main() {
       final db = await encrypted.openDatabase(
         encryptedPath,
         password: testKey,
+        version: 1,
         onCreate: (database, version) async {
           await database.execute('CREATE TABLE sample (value TEXT)');
           await database.insert('sample', {'value': 'secret'});
