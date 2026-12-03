@@ -39,7 +39,7 @@ The adapter is deliberately not wired into `main.dart` until a real Firebase pro
 7. Use FlutterFire's documented Android configuration process to generate the app configuration. Keep project configuration public client identifiers out of private server-secret stores only where the official Firebase guidance classifies them as client config; never include service-account credentials.
 8. Do not activate real school data until the API host, account mapping, backups, and authorization tests are approved.
 
-The exact Android application ID and generated Firebase configuration are not present in this repository snapshot, so they must be checked before registering the Android app. Do not guess either value.
+The Android Firebase client configuration is stored at `mobile/firebase/google-services.json`. The CI Android build copies it to the generated `mobile/android/app/google-services.json` location and applies the Google Services Gradle plugin. The configured package name must remain exactly `gh.lionofjudah.lion_of_judah_school_connect`; do not change it without registering a matching Android app in Firebase.
 
 ## Backend JWT configuration
 
