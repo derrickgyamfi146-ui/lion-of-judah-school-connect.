@@ -1588,7 +1588,7 @@ async function handleRequest(
       return;
     }
     if (request.method === "POST" &&
-        /^\\/v1\\/schools\\/[^/]+\\/guardians\\/link-requests$/.test(url.pathname)) {
+        /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)) {
       const guardianRequestLimit = guardianLinkRequestRateLimiter.consume(identitySubject);
       if (!guardianRequestLimit.allowed) {
         response.setHeader("retry-after", String(guardianRequestLimit.retryAfterSeconds));
