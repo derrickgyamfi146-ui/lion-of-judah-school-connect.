@@ -62,7 +62,7 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
 
       match /members/{uid} {
-        allow get: if signedIn() && request.auth.uid == uid || admin(schoolId);
+        allow get: if (signedIn() && request.auth.uid == uid) || admin(schoolId);
         allow list: if admin(schoolId);
         allow create: if admin(schoolId)
           && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'displayName', 'createdAt'])
@@ -70,6 +70,7 @@ service cloud.firestore {
           && request.resource.data.role in ['teacher', 'guardian', 'staff']
           && request.resource.data.status == 'active';
         allow update: if admin(schoolId)
+          && uid != request.auth.uid
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.role in ['school_admin', 'teacher', 'guardian', 'staff']
@@ -81,8 +82,17 @@ service cloud.firestore {
         allow get, list: if admin(schoolId)
           || (signedIn()
             && resource.data.guardianUid == request.auth.uid);
-        allow create, update: if admin(schoolId)
+        allow create: if admin(schoolId)
           && request.resource.data.keys().hasOnly(['studentId', 'guardianUid', 'status', 'verifiedBy', 'verifiedAt'])
+          && request.resource.data.studentId is string
+          && request.resource.data.guardianUid is string
+          && request.resource.data.status == 'pending'
+          && !('verifiedBy' in request.resource.data)
+          && !('verifiedAt' in request.resource.data);
+        allow update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly(['studentId', 'guardianUid', 'status', 'verifiedBy', 'verifiedAt'])
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.guardianUid == resource.data.guardianUid
           && request.resource.data.status in ['pending', 'verified', 'rejected', 'revoked']
           && (request.resource.data.status != 'verified'
             || (request.resource.data.verifiedBy == request.auth.uid
@@ -149,11 +159,19 @@ service cloud.firestore {
             && resource.data.subjectId is string
             && assignedTeacher(schoolId, resource.data.classId, resource.data.subjectId));
         allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['studentId', 'classId', 'subjectId', 'academicYearId', 'termId', 'marks', 'grade', 'comment', 'status', 'createdBy', 'createdAt'])
+          && request.resource.data.studentId is string
+          && request.resource.data.classId is string
+          && request.resource.data.subjectId is string
           && request.resource.data.status == 'draft'
           && request.resource.data.createdBy == request.auth.uid
           && studentBelongsToClass(schoolId, request.resource.data.studentId, request.resource.data.classId)
           && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
-        allow update: if admin(schoolId);
+        allow update: if admin(schoolId)
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.classId == resource.data.classId
+          && request.resource.data.subjectId == resource.data.subjectId
+          && request.resource.data.status in ['draft', 'published'];
         allow delete: if false;
       }
 
