@@ -1681,6 +1681,8 @@ test("only school administrators can register students in their school", async (
     query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.school_classes sc")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041" }] };
+      if (sql.includes("INSERT INTO public.audit_events")) return { rows: [] };
       if (sql.includes("INSERT INTO public.students")) {
         insertedValues = values;
         return { rows: [{
@@ -1710,6 +1712,35 @@ test("only school administrators can register students in their school", async (
   assert.equal(body.admissionNumber, "LOJ-2027-001");
   assert.equal(body.displayName, "Synthetic Learner");
   assert.equal(body.schoolId, schoolId);
+});
+
+test("student admission rejects an inactive or archived class before creating a record", async () => {
+  let studentWrite = false;
+  let auditWrite = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.school_classes sc")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.students")) studentWrite = true;
+      if (sql.includes("INSERT INTO public.audit_events")) auditWrite = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/students`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      admissionNumber: "LOJ-2027-002",
+      displayName: "Synthetic Learner",
+      classId: "20000000-0000-4000-8000-000000000041",
+    }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "STUDENT_CLASS_NOT_ACTIVE");
+  assert.equal(studentWrite, false);
+  assert.equal(auditWrite, false);
 });
 
 test("teachers and guardians cannot register students", async () => {
