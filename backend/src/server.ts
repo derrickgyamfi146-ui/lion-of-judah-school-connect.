@@ -1220,16 +1220,20 @@ async function route(
     const schoolId = academicYearsMatch[1]!;
     if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_YEAR_LIST_DENIED", "Only school administrators can view archived academic years.");
+      }
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, start_date::text AS "startDate",
                 end_date::text AS "endDate", status,
                 archived_at AS "archivedAt"
            FROM public.academic_years
-          WHERE school_id = $1
+          WHERE school_id = $1 AND (archived_at IS NULL OR $2::boolean)
           ORDER BY start_date DESC, id`,
-        [schoolId],
+        [schoolId, includeArchived],
       );
       return { items: result.rows };
     });
@@ -1245,9 +1249,13 @@ async function route(
       throw new ApiError(400, "INVALID_ACADEMIC_YEAR_ID", "The academic year ID is invalid.");
     }
     const body = await database.withUser(identitySubject, async (db, userId) => {
-      await assertSchoolMembership(db, userId, schoolId);
-      const values: unknown[] = [schoolId];
-      const yearFilter = academicYearId ? " AND academic_year_id = $2" : "";
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
+      if (includeArchived && role !== "school_admin") {
+        throw new ApiError(403, "ARCHIVED_TERM_LIST_DENIED", "Only school administrators can view archived terms.");
+      }
+      const values: unknown[] = [schoolId, includeArchived];
+      const yearFilter = academicYearId ? " AND academic_year_id = $3" : "";
       if (academicYearId) values.push(academicYearId);
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
@@ -1256,7 +1264,7 @@ async function route(
                 end_date::text AS "endDate", is_active AS "isActive",
                 archived_at AS "archivedAt"
            FROM public.terms
-          WHERE school_id = $1${yearFilter}
+          WHERE school_id = $1 AND (archived_at IS NULL OR $2::boolean)${yearFilter}
           ORDER BY start_date, id`,
         values,
       );
