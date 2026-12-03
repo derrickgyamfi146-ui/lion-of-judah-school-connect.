@@ -169,7 +169,17 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
       final api = widget.guardianApi;
       if (api == null) {
         return Scaffold(
-          appBar: AppBar(title: Text(membership.schoolName)),
+          appBar: AppBar(
+            title: Text(membership.schoolName),
+            actions: [
+              if (widget.onSignOut != null)
+                IconButton(
+                  tooltip: 'Sign out',
+                  onPressed: () => widget.onSignOut!.call(),
+                  icon: const Icon(Icons.logout),
+                ),
+            ],
+          ),
           body: const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
