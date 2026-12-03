@@ -106,7 +106,7 @@ jobs:
         run: flutter build apk --debug
 
       - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lion-of-judah-school-connect-debug-apk
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
