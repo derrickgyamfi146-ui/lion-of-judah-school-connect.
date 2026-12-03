@@ -1,15 +1,13 @@
--- Add reversible archive state without deleting academic history.
+-- Reversible archive markers preserve each academic record's prior status.
 BEGIN;
 
 ALTER TABLE public.academic_years
-  DROP CONSTRAINT IF EXISTS academic_years_status_check;
-ALTER TABLE public.academic_years
-  ADD CONSTRAINT academic_years_status_check
-  CHECK (status IN ('planned', 'active', 'completed', 'archived'));
+  ADD COLUMN IF NOT EXISTS archived_at timestamptz;
 
 ALTER TABLE public.terms
-  ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+  ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS archived_at timestamptz;
 
--- Audit history is append-only; archive/reactivate operations are recorded
--- by the trusted API in the same transaction as the state change.
+-- Classes and subjects already have is_active. No records or foreign keys
+-- are deleted; audit events are written by the API with each state change.
 COMMIT;
