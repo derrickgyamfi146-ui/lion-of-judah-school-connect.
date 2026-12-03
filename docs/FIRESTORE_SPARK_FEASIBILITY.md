@@ -82,6 +82,15 @@ If safe bootstrap cannot be demonstrated without a trusted admin service, this a
 
 Rules must validate both the caller and the referenced documents. A client-supplied `schoolId`, `studentId`, `classId`, role, or guardian UID is never proof of permission.
 
+## Student privacy boundary
+
+Firestore Security Rules cannot redact individual fields from a document returned to a reader. A guardian or teacher who can read a student document can read every field in that document. Therefore the prototype separates data into two collections:
+
+- `students/{studentId}`: only `displayName`, `classId`, and `studentStatus`; readable by administrators, the assigned teacher scope, and a verified guardian.
+- `studentPrivate/{studentId}`: legal name, date of birth, guardian name and phone, home address, and admission number; readable and writable only by an active school administrator.
+
+The shared directory write rule rejects private contact/identity fields. Automated emulator tests verify that a guardian or teacher cannot read the private collection and that private fields cannot be added to the shared directory. This is a prototype schema boundary, not a substitute for a full privacy review. Do not store medical notes or other highly sensitive information in either collection without a separately reviewed data model and access policy.
+
 ## Critical data-integrity risks
 
 ### Guardian verification
