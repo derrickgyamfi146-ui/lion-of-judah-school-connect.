@@ -304,7 +304,17 @@ void main() {
 
         // A wrong key must not open the encrypted copy.
         await expectLater(
-          cipher.openDatabase(encryptedPath, password: 'wrong-synthetic-key'),
+          () async {
+            final wrongKeyReader = await cipher.openDatabase(
+              encryptedPath,
+              password: 'wrong-synthetic-key',
+            );
+            try {
+              await wrongKeyReader.rawQuery('SELECT * FROM cached_students');
+            } finally {
+              await wrongKeyReader.close();
+            }
+          },
           throwsA(anything),
         );
       },
