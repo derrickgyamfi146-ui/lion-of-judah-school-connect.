@@ -32,7 +32,7 @@ void main() {
       (tester) async {
         final source = await plain.openDatabase(
           sourcePath,
-          version: 1,
+          version: 16,
           onConfigure: (db) async {
             await db.execute('PRAGMA foreign_keys = ON');
           },
@@ -146,7 +146,7 @@ void main() {
         try {
           expect(
             (await target.rawQuery('PRAGMA user_version')).single.values.single,
-            1,
+            16,
           );
           expect(
             (await target.rawQuery('PRAGMA application_id')).single.values.single,
