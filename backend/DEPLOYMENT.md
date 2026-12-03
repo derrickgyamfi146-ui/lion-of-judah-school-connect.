@@ -1,0 +1,63 @@
+# Deploying the School Connect API container
+
+Status: deployment packaging only. **No host, production database, domain, secrets or running service are configured.** Building this image does not publish the API or make the app live.
+
+## What the image does
+
+- Builds TypeScript into JavaScript in a separate build stage.
+- Runs on Node.js 22 with production dependencies only.
+- Runs as the unprivileged `node` user.
+- Includes only the compiled API. SQL migrations and the one-time database-owner bootstrap CLI are intentionally not shipped in the runtime image.
+- Exposes port 8080 inside the container.
+- Provides `/health` for process health and `/ready` for API plus database readiness.
+- Does not contain database passwords, Firebase service-account keys or any other environment secrets.
+
+## Build locally or in a trusted build service
+
+From the repository root:
+
+```sh
+docker build -t lion-of-judah-school-connect-api:latest ./backend
+```
+
+The CI workflow now builds this image after TypeScript type-checking and backend tests. CI uses synthetic data and does not publish an image.
+
+## Required production configuration
+
+Supply these values through the host's protected environment/secret manager, not as Dockerfile build arguments and not inside GitHub:
+
+- `DATABASE_URL`: PostgreSQL connection string for the restricted API login.
+- `AUTH_JWKS_URL`: Firebase token public-key endpoint:
+  `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`
+- `AUTH_ISSUER`: exact issuer:
+  `https://securetoken.google.com/lion-of-judah-school-connect`
+- `AUTH_AUDIENCE`: `lion-of-judah-school-connect`
+- `PORT`: optional, default 8080.
+- `DB_POOL_SIZE`: optional, default 5.
+- `DB_SSL`: keep unset or set to a value other than `false` in production so certificate verification remains enabled.
+
+The API login must be a separate non-owner role that is a member of `school_app_api`. It must not own protected tables, be superuser, or have `BYPASSRLS`. Never use the schema-owner/migration account as the API's `DATABASE_URL`.
+
+## Database setup order
+
+1. Provision a protected PostgreSQL database and TLS connection.
+2. Apply migrations `backend/db/migrations/0001_core_school_schema.sql` through `0014_academic_record_archiving.sql` in order using a trusted migration/owner account. Do not run migrations automatically on every API restart.
+3. Configure the API login as a member of `school_app_api`, with no table ownership, superuser or RLS-bypass rights.
+4. Run the one-time initial school administrator CLI from the source checkout using a separate, temporary schema-owner connection. Follow `docs/INITIAL_ADMIN_BOOTSTRAP.md`; do not put the bootstrap connection in the API container.
+5. Store the normal API database URL and Firebase JWT settings in the host's secret manager.
+6. Start the container and require `/ready` to return healthy before connecting the Android app.
+7. Configure the Android build with the real HTTPS API base URL using `--dart-define=SCHOOL_API_BASE_URL=https://your-approved-api-host`. Do not use a plain HTTP address for a public deployment.
+
+## Network and operational safeguards
+
+- Put the API behind a trusted HTTPS reverse proxy or hosting gateway. Do not expose the container's plain HTTP listener directly to the public internet.
+- Add shared gateway/reverse-proxy rate limits. API in-process limits are not sufficient for multiple replicas.
+- Restrict database network access to the API and migration operators.
+- Store backups outside the database host and rehearse restoration before real school data is entered.
+- Monitor readiness, API errors, disk capacity, database capacity, backup freshness and restore results.
+- Have the school approve data retention, administrator access, incident response and account recovery.
+- Test login, role boundaries, cross-school isolation, attendance retries, app upgrade and device-loss procedures against the deployed host.
+
+## Free hosting limitation
+
+A Docker image is a portable package, not a hosting service. It still needs an always-available machine and PostgreSQL database. This repository does not select or activate a paid provider, add billing, or promise that a free host will be unlimited or available forever. If no continuously available host is approved, records can remain local drafts, but shared multi-device school data cannot be promised.
