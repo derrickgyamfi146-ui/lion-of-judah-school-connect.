@@ -11,6 +11,8 @@ import 'data/attendance_repository.dart';
 import 'data/authenticated_fee_invoice_refresher.dart';
 import 'data/authenticated_roster_refresher.dart';
 import 'data/fee_payment_sync_coordinator.dart';
+import 'data/encrypted_student_registration_draft_repository.dart';
+import 'data/local_database.dart';
 import 'data/fee_repository.dart';
 import 'data/school_cache_repository.dart';
 import 'school/authenticated_school_app.dart';
@@ -39,8 +41,12 @@ Future<void> main() async {
     await Firebase.initializeApp();
 
     final identityProvider = FirebaseIdentityProviderSessionClient();
-    final tokenStore = SecureSessionTokenStore(
-      FlutterSecureKeyValueStorage(),
+    final secureStorage = FlutterSecureKeyValueStorage();
+    final tokenStore = SecureSessionTokenStore(secureStorage);
+    final studentRegistrationDrafts =
+        EncryptedStudentRegistrationDraftRepository(
+      localDatabase: LocalDatabase.instance,
+      secureStorage: secureStorage,
     );
     final api = createFirebaseSchoolApiClient(
       baseUri: apiUri,
@@ -58,6 +64,7 @@ Future<void> main() async {
     runApp(AuthenticatedSchoolApp(
       session: session,
       cache: cache,
+      studentRegistrationDraftRepository: studentRegistrationDrafts,
       attendanceRepository: AttendanceRepository(),
       rosterRefresher: AuthenticatedRosterRefresher(
         session: session,
