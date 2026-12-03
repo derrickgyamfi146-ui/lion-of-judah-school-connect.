@@ -1068,19 +1068,16 @@ async function route(
       const role = await assertSchoolMembership(db, userId, schoolId);
       if (role !== "school_admin") throw new ApiError(403, "TEACHER_LIST_ACCESS_DENIED", "Only school administrators can load the teacher directory.");
       const result = await db.query(
-        `SELECT sm.user_id::text AS id, ua.display_name AS "displayName",
-                sp.staff_number AS "staffNumber"
-           FROM public.school_memberships sm
-           JOIN public.user_accounts ua ON ua.id = sm.user_id
-           JOIN public.staff_profiles sp
-             ON sp.school_id = sm.school_id AND sp.user_id = sm.user_id
-          WHERE sm.school_id = $1 AND sm.role = 'teacher'
-            AND sm.status = 'active' AND ua.account_active = true
-            AND sp.employment_status = 'active'
-          ORDER BY ua.display_name, sm.user_id`,
+        `SELECT user_id::text AS id, display_name AS "displayName",
+                staff_number AS "staffNumber"
+           FROM public.list_school_staff($1)
+          WHERE role = 'teacher'
+            AND membership_status = 'active'
+            AND account_active = true
+            AND employment_status = 'active'
+          ORDER BY display_name, user_id`,
         [schoolId],
-      );
-      return { items: result.rows };
+      );      return { items: result.rows };
     });
     return { status: 200, body };
   }
@@ -1095,22 +1092,16 @@ async function route(
         throw new ApiError(403, "STAFF_DIRECTORY_ACCESS_DENIED", "Only school administrators can load the staff directory.");
       }
       const result = await db.query(
-        `SELECT sm.user_id::text AS id,
-                ua.display_name AS "displayName",
-                sm.role,
-                sp.staff_number AS "staffNumber",
-                sp.employment_status AS "employmentStatus",
-                sm.status AS "membershipStatus",
-                ua.account_active AS "accountActive"
-           FROM public.school_memberships sm
-           JOIN public.user_accounts ua ON ua.id = sm.user_id
-           JOIN public.staff_profiles sp
-             ON sp.school_id = sm.school_id AND sp.user_id = sm.user_id
-          WHERE sm.school_id = $1 AND sm.role IN ('teacher', 'staff')
-          ORDER BY ua.display_name, sm.user_id`,
+        `SELECT user_id::text AS id,
+                display_name AS "displayName",
+                role,
+                staff_number AS "staffNumber",
+                employment_status AS "employmentStatus",
+                membership_status AS "membershipStatus",
+                account_active AS "accountActive"
+           FROM public.list_school_staff($1)`,
         [schoolId],
-      );
-      return { items: result.rows };
+      );      return { items: result.rows };
     });
     return { status: 200, body };
   }
