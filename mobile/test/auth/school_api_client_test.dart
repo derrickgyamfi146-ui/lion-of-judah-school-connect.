@@ -682,6 +682,46 @@ void main() {
     client.close();
   });
 
+  test('updates teaching assignment status using authenticated PATCH', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+      client: MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/v1/schools/10000000-0000-4000-8000-000000000001/teaching-assignments/20000000-0000-4000-8000-000000000091');
+        expect(request.headers['authorization'], 'Bearer admin-token');
+        expect(jsonDecode(request.body), {'status': 'inactive'});
+        return http.Response(jsonEncode({
+          'id': '20000000-0000-4000-8000-000000000091',
+          'status': 'inactive',
+        }), 200);
+      }),
+    );
+    final result = await client.updateTeachingAssignmentStatus(
+      schoolId: '10000000-0000-4000-8000-000000000001',
+      assignmentId: '20000000-0000-4000-8000-000000000091',
+      status: 'inactive',
+    );
+    expect(result['status'], 'inactive');
+    client.close();
+  });
+
+  test('rejects an unsupported teaching assignment status locally', () {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'admin-token',
+    );
+    expect(
+      () => client.updateTeachingAssignmentStatus(
+        schoolId: '10000000-0000-4000-8000-000000000001',
+        assignmentId: '20000000-0000-4000-8000-000000000091',
+        status: 'deleted',
+      ),
+      throwsArgumentError,
+    );
+    client.close();
+  });
+
   test('registers a student using the authenticated school administrator session', () async {
     final client = SchoolApiClient(
       baseUri: Uri.parse('https://api.school.example'),
