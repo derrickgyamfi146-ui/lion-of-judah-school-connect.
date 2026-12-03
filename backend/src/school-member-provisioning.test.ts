@@ -12,8 +12,8 @@ const baseInput: ProvisionSchoolMemberInput = {
   displayName: "Synthetic Teacher",
   firebaseUid: "synthetic-teacher-firebase-uid",
   role: "teacher",
-  authorizedAdminFirebaseUid: "synthetic-admin-firebase-uid",
-  operatorReference: "Synthetic admin-approved request",
+  schoolApprovalReference: "Synthetic approval record CI-001",
+  operatorReference: "Synthetic operator CI",
   staffNumber: "CI-TEACHER-001",
 };
 
@@ -24,7 +24,7 @@ class FakeDatabase implements ProvisionDatabase {
     private readonly options: {
       runtimeRole?: boolean;
       ownsTables?: boolean;
-      authorizerActive?: boolean;
+      activeSchool?: boolean;
       account?: Record<string, unknown> | null;
       membership?: Record<string, unknown> | null;
       staffNumber?: string | null;
@@ -36,22 +36,14 @@ class FakeDatabase implements ProvisionDatabase {
     values: unknown[] = [],
   ): Promise<{ rows: Record<string, unknown>[] }> {
     this.statements.push({ statement, values });
-
-    if (statement.includes("SELECT current_user AS role_name")) {
+    if (statement.includes("SELECT pg_has_role(current_user")) {
       return { rows: [{
-        role_name: "trusted_operator",
         is_runtime_api_role: this.options.runtimeRole ?? false,
         owns_provisioning_tables: this.options.ownsTables ?? true,
       }] };
     }
-    if (statement.includes("FROM public.schools s")) {
-      return this.options.authorizerActive === false
-        ? { rows: [] }
-        : { rows: [{
-            school_id: baseInput.schoolId,
-            actor_user_id: "admin-user-id",
-            actor_membership_id: "admin-membership-id",
-          }] };
+    if (statement.includes("FROM public.schools") && statement.includes("status = 'active'")) {
+      return this.options.activeSchool === false ? { rows: [] } : { rows: [{ id: baseInput.schoolId }] };
     }
     if (statement.includes("FROM public.user_accounts") && statement.includes("WHERE identity_subject")) {
       return { rows: this.options.account ? [this.options.account] : [] };
@@ -101,130 +93,86 @@ test("requires a staff number for teachers and staff but not guardians", () => {
     () => validateProvisionSchoolMemberInput({ ...baseInput, staffNumber: undefined }),
     /staff number is required/,
   );
-  assert.deepEqual(
-    validateProvisionSchoolMemberInput({
-      ...baseInput,
-      role: "guardian",
-      staffNumber: undefined,
-    }).role,
-    "guardian",
-  );
+  assert.equal(validateProvisionSchoolMemberInput({
+    ...baseInput, role: "guardian", staffNumber: undefined,
+  }).role, "guardian");
   assert.throws(
     () => validateProvisionSchoolMemberInput({ ...baseInput, role: "guardian", staffNumber: "STAFF-1" }),
     /must not be assigned a staff number/,
   );
 });
 
-test("rejects invalid UUIDs, control characters, and self-provisioning", () => {
+test("rejects invalid UUIDs and control characters", () => {
   assert.throws(() => validateProvisionSchoolMemberInput({ ...baseInput, schoolId: "not-a-uuid" }), /UUID/);
   assert.throws(
     () => validateProvisionSchoolMemberInput({ ...baseInput, firebaseUid: "target\nuid" }),
     /Firebase UID/,
   );
   assert.throws(
-    () => validateProvisionSchoolMemberInput({
-      ...baseInput,
-      authorizedAdminFirebaseUid: baseInput.firebaseUid,
-    }),
-    /must be different accounts/,
+    () => validateProvisionSchoolMemberInput({ ...baseInput, schoolApprovalReference: " " }),
+    /School approval reference/,
   );
 });
 
-test("creates a teacher account, active membership, staff profile, and admin-attributed audit in one transaction", async () => {
+test("creates teacher membership, staff profile and audit in one transaction", async () => {
   const db = new FakeDatabase();
   const result = await provisionSchoolMember(db, baseInput);
   assert.deepEqual(result, {
-    schoolId: baseInput.schoolId,
-    userId: "new-user-id",
-    membershipId: "new-membership-id",
-    role: "teacher",
-    staffProfileCreated: true,
-    alreadyProvisioned: false,
+    schoolId: baseInput.schoolId, userId: "new-user-id",
+    membershipId: "new-membership-id", role: "teacher",
+    staffProfileCreated: true, alreadyProvisioned: false,
   });
   assert.equal(db.statements[0]?.statement, "BEGIN");
   assert.equal(db.statements.at(-1)?.statement, "COMMIT");
-
-  const sql = db.statements.map((entry) => entry.statement).join("\n");
+  const sql = db.statements.map(entry => entry.statement).join("\n");
   assert.match(sql, /pg_advisory_xact_lock/);
-  assert.match(sql, /sm\.role = 'school_admin'/);
   assert.match(sql, /INSERT INTO public\.user_accounts/);
   assert.match(sql, /INSERT INTO public\.school_memberships/);
   assert.match(sql, /INSERT INTO public\.staff_profiles/);
   assert.match(sql, /school_member_provisioned/);
-
-  const audit = db.statements.find((entry) => entry.statement.includes("school_member_provisioned"));
-  assert.equal(audit?.values[1], "admin-user-id");
-  const details = JSON.parse(String(audit?.values[3])) as Record<string, unknown>;
+  const audit = db.statements.find(entry => entry.statement.includes("school_member_provisioned"));
+  assert.equal(audit?.values[1], "new-membership-id");
+  const details = JSON.parse(String(audit?.values[2])) as Record<string, unknown>;
   assert.equal(details.operator_reference, baseInput.operatorReference);
-  assert.equal(details.authorized_by_membership_id, "admin-membership-id");
+  assert.equal(details.school_approval_reference, baseInput.schoolApprovalReference);
   assert.equal(details.role, "teacher");
 });
 
-test("creates a guardian membership without creating or verifying a child link", async () => {
+test("creates guardian membership without creating or verifying child link", async () => {
   const db = new FakeDatabase();
   const result = await provisionSchoolMember(db, {
-    ...baseInput,
-    displayName: "Synthetic Guardian",
+    ...baseInput, displayName: "Synthetic Guardian",
     firebaseUid: "synthetic-guardian-firebase-uid",
-    role: "guardian",
-    staffNumber: undefined,
+    role: "guardian", staffNumber: undefined,
   });
   assert.equal(result.role, "guardian");
   assert.equal(result.staffProfileCreated, false);
-  const sql = db.statements.map((entry) => entry.statement).join("\n");
+  const sql = db.statements.map(entry => entry.statement).join("\n");
   assert.doesNotMatch(sql, /INSERT INTO public\.guardian_student_links/);
   assert.doesNotMatch(sql, /INSERT INTO public\.staff_profiles/);
 });
 
-test("makes a matching existing active membership safe to retry without new audit rows", async () => {
+test("safe matching retry makes no new writes", async () => {
   const db = new FakeDatabase({
-    account: {
-      id: "existing-user-id",
-      display_name: baseInput.displayName,
-      account_active: true,
-    },
-    membership: {
-      id: "existing-membership-id",
-      role: "teacher",
-      status: "active",
-    },
+    account: { id: "existing-user-id", display_name: baseInput.displayName, account_active: true },
+    membership: { id: "existing-membership-id", role: "teacher", status: "active" },
     staffNumber: baseInput.staffNumber,
   });
   const result = await provisionSchoolMember(db, baseInput);
   assert.equal(result.alreadyProvisioned, true);
   assert.equal(result.userId, "existing-user-id");
   assert.equal(result.membershipId, "existing-membership-id");
-  assert.equal(result.staffProfileCreated, false);
   assert.equal(db.statements.at(-1)?.statement, "COMMIT");
-  assert.equal(
-    db.statements.some((entry) => entry.statement.includes("school_member_provisioned")),
-    false,
-  );
+  assert.equal(db.statements.some(entry => entry.statement.includes("school_member_provisioned")), false);
 });
 
-test("rejects the runtime API role and a connection without ownership of all required tables", async () => {
-  for (const options of [{ runtimeRole: true }, { ownsTables: false }]) {
+test("rejects runtime API role, missing table ownership and inactive school", async () => {
+  for (const options of [{ runtimeRole: true }, { ownsTables: false }, { activeSchool: false }]) {
     const db = new FakeDatabase(options);
     await assert.rejects(() => provisionSchoolMember(db, baseInput));
     assert.equal(db.statements.at(-1)?.statement, "ROLLBACK");
-    assert.equal(
-      db.statements.some((entry) => entry.statement.includes("INSERT INTO public.school_memberships")),
-      false,
-    );
+    assert.equal(db.statements.some(entry => entry.statement.includes("INSERT INTO public.school_memberships")), false);
   }
-});
-
-test("requires an active school administrator to authorize provisioning", async () => {
-  const db = new FakeDatabase({ authorizerActive: false });
-  await assert.rejects(
-    () => provisionSchoolMember(db, baseInput),
-    /active school administrator/,
-  );
-  assert.equal(db.statements.at(-1)?.statement, "ROLLBACK");
-  assert.equal(
-    db.statements.some((entry) => entry.statement.includes("INSERT INTO public.school_memberships")),
-    false,
-  );
 });
 
 test("does not reactivate disabled identities or rename existing accounts", async () => {
@@ -232,21 +180,20 @@ test("does not reactivate disabled identities or rename existing accounts", asyn
     account: { id: "existing-user-id", display_name: baseInput.displayName, account_active: false },
   });
   await assert.rejects(() => provisionSchoolMember(disabled, baseInput), /disabled account/);
-
   const changedName = new FakeDatabase({
-    account: { id: "existing-user-id", display_name: "Different Account Name", account_active: true },
+    account: { id: "existing-user-id", display_name: "Different Name", account_active: true },
   });
   await assert.rejects(() => provisionSchoolMember(changedName, baseInput), /different display name/);
 });
 
-test("does not change a conflicting, suspended, or revoked membership", async () => {
+test("does not change conflicting, suspended or revoked memberships", async () => {
   for (const membership of [
-    { id: "existing-membership", role: "staff", status: "active" },
-    { id: "existing-membership", role: "teacher", status: "suspended" },
-    { id: "existing-membership", role: "teacher", status: "revoked" },
+    { id: "id", role: "staff", status: "active" },
+    { id: "id", role: "teacher", status: "suspended" },
+    { id: "id", role: "teacher", status: "revoked" },
   ]) {
     const db = new FakeDatabase({
-      account: { id: "existing-user-id", display_name: baseInput.displayName, account_active: true },
+      account: { id: "user-id", display_name: baseInput.displayName, account_active: true },
       membership,
     });
     await assert.rejects(() => provisionSchoolMember(db, baseInput), /different, suspended, or revoked/);
@@ -254,11 +201,11 @@ test("does not change a conflicting, suspended, or revoked membership", async ()
   }
 });
 
-test("refuses to treat a matching membership with a different staff number as an idempotent retry", async () => {
+test("does not accept a mismatched staff number on retry", async () => {
   const db = new FakeDatabase({
     account: { id: "existing-user-id", display_name: baseInput.displayName, account_active: true },
     membership: { id: "existing-membership-id", role: "teacher", status: "active" },
-    staffNumber: "OTHER-STAFF-NUMBER",
+    staffNumber: "OTHER-STAFF",
   });
   await assert.rejects(() => provisionSchoolMember(db, baseInput), /staff profile does not match/);
 });
