@@ -199,7 +199,7 @@ void main() {
             'nonce': 'synthetic-nonce',
             'mac': 'synthetic-mac',
             'created_at': '2026-12-03T10:03:00.000Z',
-            'sync_state': 'pending',
+            'sync_state': 'needs_review',
           });
           await txn.insert('preview_communication_items', {
             'id': 'preview-message-synthetic-1',
@@ -289,18 +289,20 @@ void main() {
         }
 
         // The exported file must not be readable as ordinary SQLite.
-        final ordinaryReader = await plain.openDatabase(
-          encryptedPath,
-          readOnly: true,
+        await expectLater(
+          () async {
+            final ordinaryReader = await plain.openDatabase(
+              encryptedPath,
+              readOnly: true,
+            );
+            try {
+              await ordinaryReader.rawQuery('SELECT * FROM cached_students');
+            } finally {
+              await ordinaryReader.close();
+            }
+          },
+          throwsA(anything),
         );
-        try {
-          await expectLater(
-            ordinaryReader.rawQuery('SELECT * FROM cached_students'),
-            throwsA(anything),
-          );
-        } finally {
-          await ordinaryReader.close();
-        }
 
         // A wrong key must not open the encrypted copy.
         await expectLater(
