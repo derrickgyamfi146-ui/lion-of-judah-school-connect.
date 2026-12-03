@@ -272,3 +272,9 @@ jobs:
 
       - name: Run API tests
         run: npm test
+
+      - name: Build production API bundle
+        run: npm run build
+
+      - name: Build production API container
+        run: docker build --pull --tag lion-of-judah-school-connect-api:ci .
