@@ -143,7 +143,7 @@ class FirebaseIdentityProviderSessionClient
   }
 
   bool _looksLikeEmail(String value) =>
-      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+.hasMatch(value);
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
 }
 
 /// Builds the school API client with the current Firebase ID token.
