@@ -1035,7 +1035,7 @@ test("academic setup read endpoints scope records to the requested school", asyn
     assert.equal(call.values?.[0], schoolId);
   }
   const termCall = captured.find((entry) => entry.sql.includes("FROM public.terms"));
-  assert.deepEqual(termCall?.values, [schoolId, yearId]);
+  assert.deepEqual(termCall?.values, [schoolId, false, yearId]);
 });
 
 test("guardians may read academic years and terms but not the staff subject catalogue", async () => {
