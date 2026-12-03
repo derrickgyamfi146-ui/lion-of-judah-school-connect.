@@ -106,7 +106,6 @@ class _AcademicSetupScreenState extends State<AcademicSetupScreen> {
     required bool archived,
     required String label,
   }) async {
-    final action = archived ? 'reactivate' : 'archive';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
