@@ -51,7 +51,9 @@ The repository now includes:
 - An Android `AttendanceSyncCoordinator` that reads pending attendance operations from SQLite, obtains a bearer token through an injected provider, posts a bounded batch over HTTPS and updates local sync states only after a complete, valid server response.
 - A local `server_record_id` field added through an additive SQLite migration; existing drafts and outbox rows are preserved.
 
-The coordinator is not yet connected to a real identity provider, configured API URL, connectivity/foreground trigger or deployed server. Do not use real student data until those pieces and security review are complete.
+The coordinator is connected through the authenticated app to the Firebase ID-token provider. The selected class screen exposes a **Sync saved attendance** action. It uploads only when a teacher taps; no automatic background or connectivity-triggered upload is enabled, helping avoid unexpected mobile-data use. One tap sends a bounded batch of up to 200 queued operations. The UI reports synced, rejected and conflicting counts; the coordinator preserves pending work when network or response validation fails.
+
+No production API URL or server is deployed, so the action is not yet usable against a live school service. Real-device tests against the deployed server, retry/duplication checks, authorization-revocation tests and app-upgrade tests remain required. Do not enter real student data until hosting, server permissions, database backup/restore and full local-database encryption have been reviewed and tested.
 
 
 ## Offline fee records

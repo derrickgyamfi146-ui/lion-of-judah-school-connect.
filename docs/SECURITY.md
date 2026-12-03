@@ -28,3 +28,16 @@ Use secure password hashing and session/token handling in the backend. Never sto
 
 ## Production blocker
 Do not deploy a public production database until tenant isolation, row-level authorization, backup restoration and account recovery have been tested.
+
+## Android device-local data protection — release blocker
+
+The current Android SQLite database (schema version 16) is **not encrypted as a complete database**. It contains cached student/guardian/fee/result data and queued attendance, fee and result operations. Student-registration draft payloads are separately AES-GCM encrypted, but this does not encrypt the rest of the SQLite database.
+
+Until a complete encrypted-database migration is implemented and tested:
+- Use synthetic data only; do not enter real student records, fees, marks, guardian details or staff personal information.
+- Do not claim local records or offline caches are encrypted.
+- Do not install this preview on shared school phones for real data.
+- Do not fix this by deleting the existing database or requiring users to uninstall. Any migration must preserve the current database filename, Android application ID, signing identity, all tables, indexes, pending outbox operations and local drafts.
+- Require a random key protected by Android secure storage, a verified migration/rollback process, crash/power-loss tests, backup and restore tests, and key-loss recovery planning before approval.
+
+The isolated SQLCipher proof of concept remains separate from the production app and does not close this gate. See `docs/OFFLINE_STUDENT_RECORDS_DESIGN.md` for the offline student-record requirements. Do not treat the separate prototype as production encryption.

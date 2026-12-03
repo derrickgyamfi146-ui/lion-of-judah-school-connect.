@@ -48,5 +48,6 @@ The repository contains:
 5. Complete tested backup and restore, data-retention and school authorization procedures before real learner data is entered.
 6. Complete real-device attendance sync/upgrade tests, fee screens and reconciliation, results workflow, and staff administration. Automatic background sync is intentionally not enabled, so mobile data is not used unexpectedly.
 7. Produce and verify a release-signed APK using the preserved Android application ID and signing key. CI currently builds a debug APK; that is not a Play Store or production release.
+8. Encrypt the complete on-device SQLite database and test crash-safe migration, app upgrades, key recovery and backup/restore. The current version-16 cache/outbox database is plaintext except separately AES-GCM-encrypted student-registration draft payloads; real student data must not be entered yet.
 
 School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records. No live server is deployed, and no real student data should be entered.
