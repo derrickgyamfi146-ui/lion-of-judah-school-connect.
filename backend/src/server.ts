@@ -931,6 +931,40 @@ async function route(
     return { status: 200, body };
   }
 
+  const assignmentStatusMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teaching-assignments\/([^/]+)$/);
+  if (method === "PATCH" && assignmentStatusMatch) {
+    const schoolId = assignmentStatusMatch[1]!;
+    const assignmentId = assignmentStatusMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(assignmentId)) {
+      throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT_ID", "The school or assignment ID is invalid.");
+    }
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT_STATUS", "Provide an assignment status.");
+    }
+    const status = (requestBody as Record<string, unknown>).status;
+    if (status !== "active" && status !== "inactive") {
+      throw new ApiError(400, "INVALID_TEACHING_ASSIGNMENT_STATUS", "Status must be active or inactive.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "TEACHING_ASSIGNMENT_UPDATE_DENIED", "Only school administrators can change teaching assignments.");
+      }
+      const updated = await db.query(
+        `UPDATE public.teaching_assignments
+            SET assignment_status = $3
+          WHERE school_id = $1 AND id = $2
+          RETURNING id::text AS id, assignment_status AS status`,
+        [schoolId, assignmentId, status],
+      );
+      if (!updated.rows[0]) {
+        throw new ApiError(404, "TEACHING_ASSIGNMENT_NOT_FOUND", "The teaching assignment was not found in this school.");
+      }
+      return updated.rows[0] as Record<string, unknown>;
+    });
+    return { status: 200, body };
+  }
+
   const assignmentsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/teaching-assignments$/);
   if ((method === "GET" || method === "POST") && assignmentsMatch) {
     const schoolId = assignmentsMatch[1]!;
