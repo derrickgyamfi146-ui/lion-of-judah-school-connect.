@@ -235,6 +235,39 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+
+  it('denies a guardian reading another guardian link document', async function () {
+    const db = testEnv.authenticatedContext('guardian-1').firestore();
+    await assertFails(getDoc(schoolDoc(db, 'guardianLinks/student-2_guardian-2')));
+  });
+
+  it('denies a teacher reading another teacher assignment document', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(schoolDoc(context.firestore(), 'members/teacher-2'), {
+        uid: 'teacher-2', role: 'teacher', status: 'active'
+      });
+      await setDoc(schoolDoc(context.firestore(), 'assignments/teacher-2_class-2_subject-2'), {
+        teacherUid: 'teacher-2', classId: 'class-2', subjectId: 'subject-2', status: 'active'
+      });
+    });
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(getDoc(schoolDoc(db, 'assignments/teacher-2_class-2_subject-2')));
+  });
+
+  it('denies a teacher publishing or editing a draft result', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'schools/demo-school/results/teacher-draft'), {
+        studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+        status: 'draft', createdBy: 'teacher-1'
+      });
+    });
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(doc(db, 'schools/demo-school/results/teacher-draft'), {
+      studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+      status: 'published', createdBy: 'teacher-1'
+    }));
+  });
+
   it('denies reads after membership is suspended', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'members/guardian-1'), {
