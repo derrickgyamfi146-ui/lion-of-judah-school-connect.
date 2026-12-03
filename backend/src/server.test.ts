@@ -1435,6 +1435,35 @@ test("only school administrators can archive or reactivate teaching assignments"
   }), { id: assignmentId, status: "inactive" });
 });
 
+test("an assignment cannot be reactivated for a teacher with inactive employment", async () => {
+  let assignmentUpdateCalled = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const assignmentId = "20000000-0000-4000-8000-000000000091";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("FROM public.teaching_assignments ta")) {
+        assert.match(sql, /FOR UPDATE OF sp/);
+        return { rows: [{ employmentStatus: "left", membershipStatus: "active" }] };
+      }
+      if (sql.startsWith("UPDATE public.teaching_assignments")) assignmentUpdateCalled = true;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/${schoolId}/teaching-assignments/${assignmentId}`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ status: "active" }),
+    },
+  );
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "TEACHER_NOT_ACTIVE");
+  assert.equal(assignmentUpdateCalled, false);
+});
+
 test("non-administrators cannot change teaching assignment status", async () => {
   let updateCalled = false;
   const schoolId = "10000000-0000-4000-8000-000000000001";
