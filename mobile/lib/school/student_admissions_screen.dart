@@ -139,6 +139,56 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
     }
   }
 
+  Future<void> _showDraftDetails(StudentRegistrationDraft draft) async {
+    final classRecord = _classes.where((item) => item['id'] == draft.classId);
+    final className = draft.classId == null
+        ? 'Not assigned yet'
+        : classRecord.isEmpty
+            ? 'Previously selected class (not currently loaded)'
+            : [
+                classRecord.first['name'] as String? ?? 'Class',
+                if ((classRecord.first['streamName'] as String?)?.isNotEmpty == true)
+                  classRecord.first['streamName'] as String,
+              ].join(' - ');
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Offline draft details'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(draft.displayName,
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 14),
+            const Text('ADMISSION NUMBER',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+            Text(draft.admissionNumber),
+            const SizedBox(height: 10),
+            const Text('CLASS',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+            Text(className),
+            const SizedBox(height: 10),
+            const Text('SAVED ON THIS PHONE',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+            Text(draft.createdAt.toLocal().toString().split('.').first),
+            const SizedBox(height: 14),
+            const Text(
+              'This encrypted draft is waiting for school review. It is not an official student record.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _register() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -333,6 +383,8 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
                                   'Saved: ${draft.createdAt.toLocal().toString().split('.').first}',
                                 ),
                                 isThreeLine: true,
+                                trailing: const Icon(Icons.visibility_outlined),
+                                onTap: () => _showDraftDetails(draft),
                               ),
                             ),
                       ],
