@@ -230,9 +230,9 @@ Those three newer tests have not yet been confirmed by a subsequent CI run. They
 
 A further review found that users whose school membership had been suspended could still read their own guardian-link or teacher-assignment document. These documents did not expose the full student record, but access should still follow current membership status. The rules now require an active guardian membership to read guardian links and an active teacher membership to read teacher assignments.
 
-Two more negative tests were added for suspended guardians and suspended teachers. Together with the three previously added tests for school isolation, scoped roster queries, and published-versus-draft results, the current test file contains 21 scenarios.
+Two more negative tests were added for suspended guardians and suspended teachers. Together with the three previously added tests for school isolation, scoped roster queries, and published-versus-draft results, the current test file contains 23 scenarios.
 
-The last confirmed CI result remains the earlier **16 passing** run. The five later scenarios and the latest access-rule tightening have not yet been verified by a fresh CI run, so the branch is not ready for merge or production use.
+A fresh GitHub Actions run subsequently verified all 23 scenarios on commit `1340787f1f1d1b492f2f3897c9a77892f779d1c1`. Workflow run 13 (ID `47075338480`) completed successfully; the Firestore emulator job reported **23 passing (3s), 0 failing**. This run includes the two membership-provisioning tests added in that commit. The later documentation-only bootstrap assessment did not change rules or tests. This is a successful prototype test milestone, not production certification.
 
 ## One-time first-administrator bootstrap assessment (3 December 2026)
 
@@ -248,5 +248,5 @@ This approach avoids a public first-admin claim and does not require a paid Clou
 
 The email/password provider being enabled does not itself grant school access. Authentication accounts without an active membership document must remain unable to read school data. The mobile app must not offer self-service account creation; accounts should be provisioned by the school owner/admin through a controlled process. This must be verified in the actual app before release.
 
-Two additional emulator scenarios now explicitly check that a school administrator cannot create another administrator through client rules and that a teacher cannot create a membership. The current test source contains 23 scenarios, but the new tests and latest rules still require a fresh successful CI run. This assessment therefore does not close the bootstrap decision gate.
+Two additional emulator scenarios now explicitly check that a school administrator cannot create another administrator through client rules and that a teacher cannot create a membership. The 23-scenario rules suite has now passed in GitHub Actions. The manual Firebase Console bootstrap and account-recovery process remain unperformed and unverified, so this assessment does not close the bootstrap decision gate.
 
