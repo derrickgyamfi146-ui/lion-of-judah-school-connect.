@@ -114,8 +114,8 @@ void main() {
         final exporter = await cipher.openDatabase(sourcePath);
         try {
           await exporter.execute(
-            "ATTACH DATABASE \${_sqlString(encryptedPath)} "
-            "AS encrypted KEY \${_sqlString(testKey)}",
+            "ATTACH DATABASE ${_sqlString(encryptedPath)} "
+            "AS encrypted KEY ${_sqlString(testKey)}",
           );
           try {
             await exporter.rawQuery("SELECT sqlcipher_export('encrypted')");
@@ -133,7 +133,7 @@ void main() {
         try {
           final schema = await _schemaObjects(target);
           expect(
-            schema.map((row) => '\${row['type']}:\${row['name']}').toList(),
+            schema.map((row) => '${row['type']}:${row['name']}').toList(),
             containsAll([
               'table:students',
               'table:sync_outbox',
@@ -223,9 +223,9 @@ void main() {
   });
 }
 
-String _sqlString(String value) => "'\${value.replaceAll("'", "''")}'";
+String _sqlString(String value) => "'${value.replaceAll("'", "''")}'";
 
-Future<List<Map<String, Object?>>> _schemaObjects(Database db) async {
+Future<List<Map<String, Object?>>> _schemaObjects(cipher.Database db) async {
   return db.rawQuery('''
     SELECT type, name
     FROM sqlite_master
