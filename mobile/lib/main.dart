@@ -14,9 +14,7 @@ import 'data/fee_payment_sync_coordinator.dart';
 import 'data/fee_repository.dart';
 import 'data/school_cache_repository.dart';
 import 'school/authenticated_school_app.dart';
-
-const _navy = Color(0xFF142B4A);
-const _gold = Color(0xFFD5A83A);
+import 'school/office_setup_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,9 +27,10 @@ Future<void> main() async {
       apiUri.scheme != 'https' ||
       apiUri.host.isEmpty) {
     runApp(const SchoolSetupApp(
-      message: 'The secure school server has not been connected yet.',
-      detail: 'The app is ready to connect, but it needs the school API HTTPS '
-          'address. We will not show a fake login or create sample school records.',
+      message: 'The shared school service is not connected yet.',
+      detail: 'You can review the office-first setup. Shared records and staff '
+          'sign-in will become available after the school approves and connects '
+          'a secure service.',
     ));
     return;
   }
@@ -78,9 +77,9 @@ Future<void> main() async {
     ));
   } catch (_) {
     runApp(const SchoolSetupApp(
-      message: 'The app could not start its secure services.',
-      detail: 'Check that Firebase is configured for this Android app and that '
-          'the school server address is correct. No local or demo account has been created.',
+      message: 'Secure services could not start.',
+      detail: 'Check the Firebase Android configuration and school service '
+          'address. No local or demo account has been created.',
     ));
   }
 }
@@ -103,86 +102,13 @@ class SchoolSetupApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: _navy,
-          primary: _navy,
-          secondary: _gold,
+          seedColor: const Color(0xFF142B4A),
+          primary: const Color(0xFF142B4A),
+          secondary: const Color(0xFFD5A83A),
         ),
         scaffoldBackgroundColor: const Color(0xFFF7F8FA),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: _navy,
-          foregroundColor: Colors.white,
-        ),
       ),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Lion of Judah School Connect')),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Icon(Icons.school_outlined, size: 64, color: _navy),
-                    const SizedBox(height: 20),
-                    Text(
-                      message,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(detail, textAlign: TextAlign.center),
-                    const SizedBox(height: 24),
-                    const Card(
-                      child: Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('What is already prepared',
-                                style: TextStyle(fontWeight: FontWeight.bold)),
-                            SizedBox(height: 10),
-                            _SetupItem('Secure school sign-in integration'),
-                            _SetupItem('Role-protected school workspace'),
-                            _SetupItem('Offline attendance storage'),
-                            _SetupItem('Student, results and fee API connections'),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Real student and parent records will only appear after '
-                      'the school service is deployed and authorized accounts are created.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.black54, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      home: OfficeSetupScreen(message: message, detail: detail),
     );
   }
-}
-
-class _SetupItem extends StatelessWidget {
-  const _SetupItem(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 7),
-        child: Row(
-          children: [
-            const Icon(Icons.check_circle_outline, size: 18, color: _navy),
-            const SizedBox(width: 9),
-            Expanded(child: Text(label)),
-          ],
-        ),
-      );
 }
