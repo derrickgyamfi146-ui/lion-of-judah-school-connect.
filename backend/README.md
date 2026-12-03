@@ -107,3 +107,40 @@ The create endpoint returns a generic receipt and does not search for or disclos
 - `PATCH /v1/schools/{schoolId}/guardians/link-requests/{requestId}`
 
 Approval matches both the admission number and normalized learner name against an active student in the same school, creates the verified guardian-student link, and records an audit event. Rejection does not create a link. No email/SMS provider or paid messaging service is required.
+
+
+## Production container build
+
+The API now has a multi-stage Node.js 22 container definition:
+
+```sh
+cd backend
+docker build -t lion-of-judah-school-connect-api:release .
+```
+
+The image runs as the unprivileged `node` user, exposes the API port (8080 by default), and has a readiness health check. It includes the migration runner and numbered schema migrations. CI builds this image as part of the backend checks.
+
+## Database migration runner
+
+Use the migration-owner connection only for a controlled deployment operation:
+
+```sh
+cd backend
+MIGRATION_DATABASE_URL='postgresql://DB_OWNER:...@DB_HOST:5432/SCHOOL_DATABASE' \
+MIGRATION_DB_SSL=true npm run migrate
+```
+
+The runner takes a PostgreSQL advisory lock, requires a complete `0001`–`NNNN` sequence, records each applied filename in `public.schema_migrations`, and wraps every migration in its own transaction. A failed migration is rolled back. It refuses to silently baseline an existing `public.schools` table with no migration ledger.
+
+Run `npm run test:migrations` for the migration-wrapper tests. The PostgreSQL CI job also runs the full migration chain twice against a fresh disposable database and verifies idempotency.
+
+## First school administrator and account provisioning
+
+The controlled operator scripts are under `db/bootstrap/`:
+
+- `first-school-admin.sql`: one-time creation of the school, first administrator account mapping, active `school_admin` membership, and audit event.
+- `provision-school-member.sql`: creates a later teacher, staff, or guardian account mapping and membership only when an existing active school administrator's Firebase UID approves it. Teacher/staff records also require a unique staff number.
+
+These scripts require psql variables and a trusted database-owner connection. They do not create Firebase passwords or public registrations. A Firebase operator must create each person's individual Email/Password account, confirm the exact UID, and keep public sign-up disabled. Teachers still need explicit class/subject/year assignments after their account is provisioned.
+
+See [Launch deployment and first-admin runbook](../docs/LAUNCH_DEPLOYMENT_AND_BOOTSTRAP_RUNBOOK.md). No production host, database, account, secret or real school data is configured by these repository changes.
