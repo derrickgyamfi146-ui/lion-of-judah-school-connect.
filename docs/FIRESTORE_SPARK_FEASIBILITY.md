@@ -326,3 +326,10 @@ Two further synthetic tests were then added:
 GitHub Actions workflow run 27 (ID `47077713289`) completed successfully for commit `13ce16ef0cb1f8a306f16e599e985d1611d9619d`. The emulator reported **37 passing (6s), 0 failing**, and the script exited with code 0.
 
 The new `FIRESTORE_ADMIN_BOOTSTRAP_RUNBOOK.md` records the owner-side first-admin and recovery procedure as a preparation document only. It has not been rehearsed against Firebase Console. These tests still do not prove production security, administrator recovery, complete audit logging, encrypted backup/restore, or safe offline shared-device behaviour. The spike remains non-production.
+
+
+## Staff role and scoped subject query review (3 December 2026)
+
+The prototype intentionally provisions a `staff` role but grants it no school-data permissions yet. The school has not approved a detailed secretary/office-staff permission matrix, so this role remains deny-by-default rather than inheriting administrator access. Before production, define exactly which student, attendance, fee, results and communication actions office staff may perform, then add positive and negative tests for each permission.
+
+A further test now checks that teacher subject list queries must include the explicit `assignedTeacherUids array-contains currentUid` constraint; an unfiltered subject list must be denied. This query test and the default-deny staff test are part of the latest CI run and remain pending until that run completes.
