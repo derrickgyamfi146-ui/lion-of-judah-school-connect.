@@ -126,6 +126,39 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/staff:
+    get:
+      tags: [School]
+      summary: List teachers and non-teaching staff for school administrators
+      operationId: listSchoolStaff
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: School-scoped staff profiles with employment, membership and sign-in status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName, role, staffNumber, employmentStatus, membershipStatus, accountActive]
+                      properties:
+                        id: { type: string, format: uuid }
+                        displayName: { type: string }
+                        role: { type: string, enum: [teacher, staff] }
+                        staffNumber: { type: string }
+                        employmentStatus: { type: string, enum: [active, suspended, left] }
+                        membershipStatus: { type: string, enum: [active, suspended, revoked] }
+                        accountActive: { type: boolean }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/schools/{schoolId}/teaching-assignments:
     get:
       tags: [School]
