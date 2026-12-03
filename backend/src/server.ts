@@ -802,6 +802,7 @@ async function route(
            JOIN public.academic_years ay
              ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
           WHERE t.school_id = $1
+            AND t.archived_at IS NULL AND ay.archived_at IS NULL
           ORDER BY t.start_date DESC, t.id DESC LIMIT 50`,
         [schoolId],
       );
