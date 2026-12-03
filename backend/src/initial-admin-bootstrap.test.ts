@@ -10,6 +10,7 @@ const input = {
   schoolName: "Lion of Judah International School",
   adminDisplayName: "Approved School Administrator",
   firebaseUid: "firebase-uid-approved-by-school",
+  operatorReference: "Synthetic school-approved operator",
 };
 
 class FakeDatabase implements BootstrapDatabase {
@@ -71,6 +72,7 @@ test("validates and normalizes the initial admin input", () => {
     schoolName: "Lion of Judah International School",
     adminDisplayName: "Approved Admin",
     firebaseUid: "firebase-uid-approved-by-school",
+    operatorReference: "Synthetic school-approved operator",
     locale: "en-GH",
   });
 });
