@@ -143,7 +143,22 @@ class FirebaseIdentityProviderSessionClient
   }
 
   bool _looksLikeEmail(String value) =>
-      RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(value);
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+.hasMatch(value);
+}
+
+/// Builds the school API client with the current Firebase ID token.
+/// Firebase refreshes its cached token as needed. The server remains
+/// responsible for school membership and role authorization.
+SchoolApiClient createFirebaseSchoolApiClient({
+  required Uri baseUri,
+  required FirebaseIdentityProviderSessionClient identityProvider,
+}) {
+  return SchoolApiClient(
+    baseUri: baseUri,
+    accessTokenProvider: identityProvider.freshIdToken,
+  );
+}
+).hasMatch(value);
 }
 
 /// Builds the school API client with the current Firebase ID token.
