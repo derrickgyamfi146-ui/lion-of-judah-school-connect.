@@ -2,6 +2,8 @@
 
 This folder contains the first trusted API implementation, PostgreSQL schema and synthetic checks.
 
+See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the hardened Docker image, required environment, database migration order and host security checklist. The image is packaging only; no production host is configured.
+
 ## API implemented
 
 The Node.js 22 + TypeScript service is in `src/`.
