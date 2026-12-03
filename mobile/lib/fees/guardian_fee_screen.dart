@@ -14,11 +14,13 @@ class GuardianFeeScreen extends StatefulWidget {
     required this.schoolId,
     required this.userId,
     required this.api,
+    this.onSignOut,
   });
 
   final String schoolId;
   final String userId;
   final SchoolApiClient api;
+  final Future<void> Function()? onSignOut;
 
   @override
   State<GuardianFeeScreen> createState() => _GuardianFeeScreenState();
@@ -392,6 +394,12 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
       appBar: AppBar(
         title: const Text('Parent dashboard'),
         actions: [
+          if (widget.onSignOut != null)
+            IconButton(
+              tooltip: 'Sign out',
+              icon: const Icon(Icons.logout),
+              onPressed: () => widget.onSignOut!.call(),
+            ),
           IconButton(
             tooltip: 'Request child link',
             icon: const Icon(Icons.person_add_alt_1_outlined),
