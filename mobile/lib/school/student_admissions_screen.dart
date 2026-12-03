@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../data/encrypted_student_registration_draft_repository.dart';
 
 /// School-admin admission form. New records are sent to the trusted API;
 /// this screen does not create local student records or guardian links.
@@ -9,11 +10,15 @@ class StudentAdmissionsScreen extends StatefulWidget {
   const StudentAdmissionsScreen({
     super.key,
     required this.schoolId,
+    required this.actorUserId,
     required this.api,
+    this.draftRepository,
   });
 
   final String schoolId;
+  final String actorUserId;
   final SchoolApiClient api;
+  final EncryptedStudentRegistrationDraftRepository? draftRepository;
 
   @override
   State<StudentAdmissionsScreen> createState() => _StudentAdmissionsScreenState();
@@ -73,6 +78,37 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
     }
   }
 
+  Future<void> _saveOfflineDraft() async {
+    final drafts = widget.draftRepository;
+    if (_saving || drafts == null || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await drafts.saveDraft(
+        schoolId: widget.schoolId,
+        actorUserId: widget.actorUserId,
+        admissionNumber: _admissionNumber.text,
+        displayName: _displayName.text,
+        classId: _classId,
+      );
+      if (!mounted) return;
+      _admissionNumber.clear();
+      _displayName.clear();
+      setState(() => _classId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Encrypted draft saved on this phone. It is not yet an official student record.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save the encrypted draft: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _register() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -118,25 +154,27 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        FilledButton(onPressed: _loadClasses, child: const Text('Retry')),
-                      ],
-                    ),
-                  ),
-                )
-              : Form(
+          : Form(
                   key: _formKey,
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      if (_error != null) ...[
+                        Card(
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          child: ListTile(
+                            leading: const Icon(Icons.cloud_off_outlined),
+                            title: const Text('Class list is unavailable'),
+                            subtitle: Text(_error!),
+                            trailing: IconButton(
+                              tooltip: 'Retry',
+                              onPressed: _saving ? null : _loadClasses,
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       const Text(
                         'Register a learner using the admission number issued by the school. '
                         'The school administrator is responsible for checking the details.',
@@ -205,6 +243,14 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
                             : const Icon(Icons.person_add_alt_1),
                         label: Text(_saving ? 'Saving...' : 'Register student'),
                       ),
+                      if (widget.draftRepository != null) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _saveOfflineDraft,
+                          icon: const Icon(Icons.lock_outline),
+                          label: const Text('Save encrypted offline draft'),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       const Text(
                         'Only school administrators can register students. '
