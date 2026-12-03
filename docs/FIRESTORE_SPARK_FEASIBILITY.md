@@ -265,3 +265,8 @@ The test source now contains 26 scenarios. No successful workflow result has yet
 ## CI trigger repair (3 December 2026)
 
 The workflow file was initially present only on the feature branch. GitHub uses the base branch's workflow definitions for pull-request events, so a workflow newly introduced only in the PR branch may not run for that same PR. A minimal copy of the Firestore rules test workflow has now been added to `main` at `.github/workflows/firestore-rules.yml`, with pull-request path filters and a manual dispatch trigger. The feature branch still carries its matching workflow file. The next PR synchronization should now cause GitHub to evaluate the 26-scenario suite. The three newer scenarios remain unverified until the actual run completes successfully.
+
+
+## Latest security test verification (3 December 2026)
+
+GitHub Actions workflow run 18 completed successfully for commit `5dc9d40d664409d242c07a6b20f70285b5f79e73` (job `firestore-rules`, run ID `47076238375`). The Firestore emulator output reports **26 passing (5s)** and the script exited with code 0. This includes the three additional regression scenarios for cross-guardian link reads, cross-teacher assignment reads, and teacher attempts to publish/edit a draft result. This verifies the rules against the synthetic emulator test suite only; it does not constitute an independent security audit or production approval.
