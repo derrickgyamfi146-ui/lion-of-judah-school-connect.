@@ -832,6 +832,7 @@ test("results cannot be entered for archived or inactive academic records", asyn
   const api = await startApi({
     query: async (sql) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "teacher" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
       if (sql.includes("academic_period_is_active")) return { rows: [] };
       if (sql.includes("INSERT INTO public.student_results")) attemptedInsert = true;
       return { rows: [] };
