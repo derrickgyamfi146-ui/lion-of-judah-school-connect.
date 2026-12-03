@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
 import '../school/fee_invoice_creation_screen.dart';
+import '../school/fee_payments_review_screen.dart';
 import '../data/fee_repository.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
 import '../data/fee_payment_sync_coordinator.dart';
@@ -52,21 +53,56 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
   }
   Future<void> _refreshInvoices() async {
     final refresher = widget.invoiceRefresher;
-    if (refresher == null) {
-      setState(_load);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Only saved invoices were reloaded. Connect the approved school API to download current invoices.')),
-      );
-      return;
-    }
     setState(() => _refreshing = true);
     try {
-      final count = await refresher.refreshCurrentSchool();
-      if (!mounted) return;
-      setState(_load);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$count fee invoice(s) refreshed from the school server.')),
-      );
+      if (refresher != null) {
+        final count = await refresher.refreshCurrentSchool();
+        if (!mounted) return;
+        setState(_load);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$count fee invoice(s) refreshed from the school server.')),
+        );
+      } else if (widget.api != null) {
+        final records = await widget.api!.fetchFeeInvoices(widget.schoolId);
+        final updatedAt = DateTime.now().toUtc().toIso8601String();
+        final invoices = records.map((record) {
+          int amount(String key) {
+            final value = int.tryParse(record[key]?.toString() ?? '');
+            if (value == null || value < 0) {
+              throw const FormatException('Invalid fee amount from school server.');
+            }
+            return value;
+          }
+          return CachedFeeInvoice(
+            id: record['invoiceId'] as String,
+            schoolId: widget.schoolId,
+            studentId: record['studentId'] as String,
+            invoiceNumber: record['invoiceNumber'] as String,
+            description: record['description'] as String,
+            amountDuePesewas: amount('amountDuePesewas'),
+            amountPaidPesewas: amount('amountPaidPesewas'),
+            balancePesewas: amount('balancePesewas'),
+            currency: record['currency'] as String,
+            status: record['status'] as String,
+            dueDate: record['dueDate'] as String?,
+            updatedAt: updatedAt,
+          );
+        }).toList(growable: false);
+        await widget.repository.replaceAuthorizedInvoiceCache(
+          schoolId: widget.schoolId,
+          invoices: invoices,
+        );
+        if (!mounted) return;
+        setState(_load);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${invoices.length} fee invoice(s) refreshed from the school server.')),
+        );
+      } else {
+        setState(_load);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Only saved invoices were reloaded. Connect the approved school API to download current invoices.')),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -97,6 +133,21 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
         const SnackBar(content: Text('Invoice issued. Refresh from the approved school service to load it here.')),
       );
     }
+  }
+
+  Future<void> _reviewPayments() async {
+    final api = widget.api;
+    if (api == null) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FeePaymentsReviewScreen(
+          schoolId: widget.schoolId,
+          api: api,
+        ),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    await _refreshInvoices();
   }
 
   Future<void> _showReceipt(FeePaymentHistoryRecord payment) async {
@@ -185,6 +236,15 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       if (snapshot.hasError) return const Center(child: Text('Could not load saved fee invoices.'));
       final rows = snapshot.data ?? const <CachedFeeInvoice>[];
       return ListView(padding: const EdgeInsets.all(16), children: [
+        if (widget.api != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              onPressed: _refreshing ? null : _reviewPayments,
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('Review recorded payments'),
+            ),
+          ),
         if (widget.api != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
