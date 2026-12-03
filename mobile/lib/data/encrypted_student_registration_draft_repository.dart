@@ -41,7 +41,7 @@ class EncryptedStudentRegistrationDraftRepository {
   final AesGcm _cipher;
   final Random _random = Random.secure();
 
-  Future<SecretKey> _encryptionKey() async {
+  Future<SecretKey> _encryptionKey({required bool createIfMissing}) async {
     final stored = await _secureStorage.read(key: _keyName);
     if (stored != null) {
       final bytes = base64Decode(stored);
@@ -49,6 +49,9 @@ class EncryptedStudentRegistrationDraftRepository {
         throw StateError('The local encryption key is invalid. Drafts are locked.');
       }
       return SecretKey(bytes);
+    }
+    if (!createIfMissing) {
+      throw StateError('The local encryption key is missing. Drafts are locked.');
     }
     final bytes = List<int>.generate(32, (_) => _random.nextInt(256));
     await _secureStorage.write(key: _keyName, value: base64Encode(bytes));
@@ -81,13 +84,17 @@ class EncryptedStudentRegistrationDraftRepository {
       'admissionNumber': admission, 'displayName': name,
       'classId': classValue == null || classValue.isEmpty ? null : classValue,
     };
+    final db = await _localDatabase.database;
+    final existing = Sqflite.firstIntValue(await db.rawQuery(
+      'SELECT COUNT(*) FROM encrypted_student_registration_drafts',
+    )) ?? 0;
+    final key = await _encryptionKey(createIfMissing: existing == 0);
     final box = await _cipher.encrypt(
       utf8.encode(jsonEncode(payload)),
-      secretKey: await _encryptionKey(),
+      secretKey: key,
       nonce: _randomBytes(12),
       aad: utf8.encode('$school:$actor'),
     );
-    final db = await _localDatabase.database;
     await db.insert('encrypted_student_registration_drafts', {
       'id': id, 'school_id': school, 'actor_user_id': actor,
       'operation_id': operationId,
@@ -107,7 +114,8 @@ class EncryptedStudentRegistrationDraftRepository {
       whereArgs: [schoolId, actorUserId, 'pending'],
       orderBy: 'created_at ASC',
     );
-    final key = await _encryptionKey();
+    if (rows.isEmpty) return drafts;
+    final key = await _encryptionKey(createIfMissing: false);
     final drafts = <StudentRegistrationDraft>[];
     for (final row in rows) {
       final box = SecretBox(
