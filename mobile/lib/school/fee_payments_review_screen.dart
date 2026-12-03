@@ -89,71 +89,16 @@ class _FeePaymentsReviewScreenState extends State<FeePaymentsReviewScreen> {
   String _method(Object? value) =>
       (value?.toString() ?? 'unknown').replaceAll('_', ' ');
 
-  Future<String?> _askForReason(Map<String, Object?> payment) async {
-    final controller = TextEditingController();
-    String? validationMessage;
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Reverse recorded payment?'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Student: ${payment['studentName']}'),
-                  Text('Invoice: ${payment['invoiceNumber']}'),
-                  Text('Original receipt: ${payment['receiptNumber']}'),
-                  Text('Amount to reverse: ${_money(payment['amountPaidPesewas'])}'),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'This is a full correction to the school fee ledger. '
-                    'The original payment and receipt remain in history. '
-                    'It does not refund cash or send a bank or MoMo transfer.',
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: controller,
-                    maxLength: 500,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: InputDecoration(
-                      labelText: 'Reason for reversal',
-                      hintText: 'Explain why this payment entry is wrong',
-                      errorText: validationMessage,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final reason = controller.text.trim();
-                  if (reason.length < 3 || reason.length > 500) {
-                    setDialogState(() {
-                      validationMessage = 'Enter a reason from 3 to 500 characters.';
-                    });
-                    return;
-                  }
-                  Navigator.of(dialogContext).pop(reason);
-                },
-                child: const Text('Confirm reversal'),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
+  Future<String?> _askForReason(Map<String, Object?> payment) {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => _FeePaymentReversalReasonDialog(
+        studentName: payment['studentName']?.toString() ?? 'Student',
+        invoiceNumber: payment['invoiceNumber']?.toString() ?? 'Invoice',
+        receiptNumber: payment['receiptNumber']?.toString() ?? 'Receipt',
+        amount: _money(payment['amountPaidPesewas']),
+      ),
+    );
   }
 
   Future<void> _reverse(Map<String, Object?> payment) async {
@@ -350,5 +295,92 @@ class _FeePaymentsReviewScreenState extends State<FeePaymentsReviewScreen> {
                         ),
                     ],
                   ),
+      );
+
+
+class _FeePaymentReversalReasonDialog extends StatefulWidget {
+  const _FeePaymentReversalReasonDialog({
+    required this.studentName,
+    required this.invoiceNumber,
+    required this.receiptNumber,
+    required this.amount,
+  });
+
+  final String studentName;
+  final String invoiceNumber;
+  final String receiptNumber;
+  final String amount;
+
+  @override
+  State<_FeePaymentReversalReasonDialog> createState() =>
+      _FeePaymentReversalReasonDialogState();
+}
+
+class _FeePaymentReversalReasonDialogState
+    extends State<_FeePaymentReversalReasonDialog> {
+  final _controller = TextEditingController();
+  String? _validationMessage;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final reason = _controller.text.trim();
+    if (reason.length < 3 || reason.length > 500) {
+      setState(() {
+        _validationMessage = 'Enter a reason from 3 to 500 characters.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(reason);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Reverse recorded payment?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Student: ${widget.studentName}'),
+              Text('Invoice: ${widget.invoiceNumber}'),
+              Text('Original receipt: ${widget.receiptNumber}'),
+              Text('Amount to reverse: ${widget.amount}'),
+              const SizedBox(height: 12),
+              const Text(
+                'This is a full correction to the school fee ledger. '
+                'The original payment and receipt remain in history. '
+                'It does not refund cash or send a bank or MoMo transfer.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                maxLength: 500,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: 'Reason for reversal',
+                  hintText: 'Explain why this payment entry is wrong',
+                  errorText: _validationMessage,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _confirm,
+            child: const Text('Confirm reversal'),
+          ),
+        ],
       );
 }
