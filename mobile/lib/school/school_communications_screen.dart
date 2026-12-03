@@ -12,14 +12,16 @@ class SchoolCommunicationsScreen extends StatefulWidget {
     required this.schoolId,
     required this.userId,
     required this.api,
-    this.canPublish = false,
+    this.canPublishAnnouncements = false,
+    this.canPublishHomework = false,
     this.isSchoolAdmin = false,
   });
 
   final String schoolId;
   final String userId;
   final SchoolApiClient api;
-  final bool canPublish;
+  final bool canPublishAnnouncements;
+  final bool canPublishHomework;
   final bool isSchoolAdmin;
 
   @override
@@ -53,7 +55,7 @@ class _SchoolCommunicationsScreenState
       schoolId: widget.schoolId,
       resource: 'homework',
     );
-    if (widget.canPublish) {
+    if (widget.canPublishAnnouncements || widget.canPublishHomework) {
       _classes = widget.api.fetchSchoolClasses(widget.schoolId);
     }
     _refreshOnline();
@@ -88,7 +90,7 @@ class _SchoolCommunicationsScreenState
   }
 
   Future<void> _refresh() async {
-    if (widget.canPublish) {
+    if (widget.canPublishAnnouncements || widget.canPublishHomework) {
       _classes = widget.api.fetchSchoolClasses(widget.schoolId);
     }
     await _refreshOnline();
@@ -104,6 +106,10 @@ class _SchoolCommunicationsScreenState
   }
 
   Future<void> _publish(String kind) async {
+    if ((kind == 'announcement' && !widget.canPublishAnnouncements) ||
+        (kind == 'homework' && !widget.canPublishHomework)) {
+      return;
+    }
     List<SchoolClassRecord> classes;
     try {
       classes = await _classes;
@@ -305,13 +311,15 @@ class _SchoolCommunicationsScreenState
             icon: Icon(_largeText ? Icons.text_fields : Icons.text_increase),
             onPressed: () => setState(() => _largeText = !_largeText),
           ),
-          if (widget.canPublish)
+          if (widget.canPublishAnnouncements || widget.canPublishHomework)
             PopupMenuButton<String>(
               tooltip: 'Publish',
               onSelected: _publish,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'announcement', child: Text('Publish announcement')),
-                PopupMenuItem(value: 'homework', child: Text('Publish homework')),
+              itemBuilder: (_) => [
+                if (widget.canPublishAnnouncements)
+                  const PopupMenuItem(value: 'announcement', child: Text('Publish announcement')),
+                if (widget.canPublishHomework)
+                  const PopupMenuItem(value: 'homework', child: Text('Publish homework')),
               ],
             ),
           IconButton(
@@ -330,7 +338,7 @@ class _SchoolCommunicationsScreenState
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (!widget.canPublish)
+              if (!widget.canPublishAnnouncements && !widget.canPublishHomework)
                 const Card(
                   child: Padding(
                     padding: EdgeInsets.all(16),
