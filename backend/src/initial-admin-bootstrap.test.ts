@@ -68,6 +68,7 @@ test("validates and normalizes the initial admin input", () => {
     schoolName: "  Lion of Judah International School  ",
     adminDisplayName: "  Approved Admin  ",
     firebaseUid: "  firebase-uid-approved-by-school  ",
+    operatorReference: "  Synthetic school-approved operator  ",
   }), {
     schoolName: "Lion of Judah International School",
     adminDisplayName: "Approved Admin",
