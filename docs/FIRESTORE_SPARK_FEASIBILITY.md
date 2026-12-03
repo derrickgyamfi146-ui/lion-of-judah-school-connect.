@@ -333,3 +333,6 @@ The new `FIRESTORE_ADMIN_BOOTSTRAP_RUNBOOK.md` records the owner-side first-admi
 The prototype intentionally provisions a `staff` role but grants it no school-data permissions yet. The school has not approved a detailed secretary/office-staff permission matrix, so this role remains deny-by-default rather than inheriting administrator access. Before production, define exactly which student, attendance, fee, results and communication actions office staff may perform, then add positive and negative tests for each permission.
 
 A further test now checks that teacher subject list queries must include the explicit `assignedTeacherUids array-contains currentUid` constraint; an unfiltered subject list must be denied. This query test and the default-deny staff test are part of the latest CI run and remain pending until that run completes.
+
+
+Clarification: active staff members may read the top-level school document, which is intended for basic school metadata. The deny-by-default staff role applies to student, attendance, results, invoice, payment and other operational records until a specific staff permission matrix is approved.
