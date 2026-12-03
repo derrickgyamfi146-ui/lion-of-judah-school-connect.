@@ -22,7 +22,15 @@ class LocalDataLifecycleRepository {
            AND sync_state IN ('pending', 'failed', 'conflict')""",
       [userId],
     );
-    return (rows.first['total'] as int?) ?? 0;
+    final encryptedDraftRows = await db.rawQuery(
+      """SELECT COUNT(*) AS total
+         FROM encrypted_student_registration_drafts
+         WHERE actor_user_id = ?
+           AND sync_state = 'pending'""",
+      [userId],
+    );
+    return ((rows.first['total'] as int?) ?? 0) +
+        ((encryptedDraftRows.first['total'] as int?) ?? 0);
   }
 
   /// Removes cached server snapshots but keeps drafts and sync history.
