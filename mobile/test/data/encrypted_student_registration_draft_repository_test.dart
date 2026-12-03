@@ -99,7 +99,7 @@ void main() {
     secureStorage.values.clear();
     await expectLater(
       repository.pendingDrafts(schoolId: 'school-1', actorUserId: 'staff-1'),
-      throwsA(anything),
+      throwsA(isA<StateError>()),
     );
   });
 }
