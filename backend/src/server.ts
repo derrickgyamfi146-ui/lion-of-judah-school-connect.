@@ -1224,7 +1224,8 @@ async function route(
       const result = await db.query(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, start_date::text AS "startDate",
-                end_date::text AS "endDate", status
+                end_date::text AS "endDate", status,
+                archived_at AS "archivedAt"
            FROM public.academic_years
           WHERE school_id = $1
           ORDER BY start_date DESC, id`,
@@ -1252,7 +1253,8 @@ async function route(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 academic_year_id::text AS "academicYearId",
                 name, start_date::text AS "startDate",
-                end_date::text AS "endDate"
+                end_date::text AS "endDate", is_active AS "isActive",
+                archived_at AS "archivedAt"
            FROM public.terms
           WHERE school_id = $1${yearFilter}
           ORDER BY start_date, id`,
@@ -1276,9 +1278,9 @@ async function route(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, code, is_active AS "isActive"
            FROM public.subjects
-          WHERE school_id = $1 AND is_active = true
+          WHERE school_id = $1 AND ($2 = 'school_admin' OR is_active = true)
           ORDER BY name, code, id`,
-        [schoolId],
+        [schoolId, role],
       );
       return { items: result.rows };
     });
@@ -1298,9 +1300,9 @@ async function route(
         `SELECT id::text AS id, school_id::text AS "schoolId",
                 name, stream_name AS "streamName", is_active AS "isActive"
            FROM public.school_classes
-          WHERE school_id = $1 AND is_active = true
+          WHERE school_id = $1 AND ($2 = 'school_admin' OR is_active = true)
           ORDER BY name, stream_name, id`,
-        [schoolId],
+        [schoolId, role],
       );
       return { items: result.rows };
     });
