@@ -301,7 +301,7 @@ BEGIN
 END $admin_check$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000012',true);
-DO $
+DO $guardian_scope$
 BEGIN
   -- Guardian retries must be safe without granting UPDATE on their request rows.
   INSERT INTO public.guardian_link_requests(
@@ -418,7 +418,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Guardian cannot see verified linked child';
   END IF;
-END $$;
+END $guardian_scope$;
 
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000013',true);
 DO $teacher_scope$
