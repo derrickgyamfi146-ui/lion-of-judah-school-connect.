@@ -137,16 +137,25 @@ class SchoolApiClient {
     );
   }
 
-  Future<List<Map<String, Object?>>> fetchAcademicYears(String schoolId) =>
-      _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years');
+  Future<List<Map<String, Object?>>> fetchAcademicYears(
+    String schoolId, {
+    bool includeArchived = false,
+  }) => _fetchSchoolItems(
+        '/v1/schools/${Uri.encodeComponent(schoolId)}/academic-years${includeArchived ? '?includeArchived=true' : ''}',
+      );
 
   Future<List<Map<String, Object?>>> fetchSchoolTerms(
     String schoolId, {
     String? academicYearId,
+    bool includeArchived = false,
   }) {
-    final query = academicYearId == null
-        ? ''
-        : '?academicYearId=${Uri.encodeQueryComponent(academicYearId)}';
+    final parameters = <String, String>{
+      if (academicYearId != null) 'academicYearId': academicYearId,
+      if (includeArchived) 'includeArchived': 'true',
+    };
+    final query = parameters.isEmpty ? '' : '?'
+        + parameters.entries.map((entry) =>
+            '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}').join('&');
     return _fetchSchoolItems(
       '/v1/schools/${Uri.encodeComponent(schoolId)}/terms$query',
     );
