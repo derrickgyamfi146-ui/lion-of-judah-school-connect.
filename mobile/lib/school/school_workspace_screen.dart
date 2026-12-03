@@ -21,6 +21,7 @@ import '../data/school_cache_repository.dart';
 import '../data/authenticated_roster_refresher.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
 import '../data/fee_payment_sync_coordinator.dart';
+import '../data/encrypted_student_registration_draft_repository.dart';
 
 /// Authenticated, cache-backed school workspace.
 ///
@@ -37,6 +38,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
     this.feeInvoiceRefresher,
     this.feePaymentSyncCoordinator,
     this.guardianApi,
+    this.studentRegistrationDraftRepository,
   });
 
   final AuthSessionController session;
@@ -47,6 +49,7 @@ class SchoolWorkspaceScreen extends StatefulWidget {
   final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
   final FeePaymentSyncCoordinator? feePaymentSyncCoordinator;
   final SchoolApiClient? guardianApi;
+  final EncryptedStudentRegistrationDraftRepository? studentRegistrationDraftRepository;
 
   @override
   State<SchoolWorkspaceScreen> createState() => _SchoolWorkspaceScreenState();
@@ -311,7 +314,9 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                       MaterialPageRoute(
                         builder: (_) => AcademicSetupScreen(
                           schoolId: membership.schoolId,
+                          actorUserId: widget.session.account!.user.id,
                           api: widget.guardianApi!,
+                          draftRepository: widget.studentRegistrationDraftRepository,
                         ),
                       ),
                     ),
