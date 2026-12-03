@@ -2,7 +2,7 @@
 
 Offline-first school management and parent communication platform for Lion of Judah International School, Ghana.
 
-**Current status: backend and attendance-sync foundation in development. Not production-ready.**
+**Current status: development preview; not production-ready and not yet launchable for real school data.** The Android debug build passes CI, but no shared production API/database is deployed.
 
 ## Permanent project rules
 - No AI dependency in the first release.
@@ -16,27 +16,36 @@ Offline-first school management and parent communication platform for Lion of Ju
 - Use synthetic student data until the school authorizes real data processing.
 
 ## Project documents
-- docs/PROJECT_SPEC.md — complete product scope and delivery plan.
-- docs/ARCHITECTURE.md — offline-first and synchronization design.
-- docs/SECURITY.md — role permissions and security requirements.
-- docs/AUTH_AND_ACCESS_CONTROL.md — account, membership, and authorization lifecycle.
-- docs/FIREBASE_SETUP.md — Firebase email/password setup and security release gates.
-- docs/API_CONTRACT.md — provider-neutral API, authorized snapshots, and offline sync contract.
-- docs/BACKEND_DATABASE_SECURITY.md — school-scoped database model, RLS implementation and security tests.
-- docs/SYNC_PROTOCOL.md — offline operation, retry, conflict and sync rules.
-- backend/README.md — API endpoints, database migrations, runtime configuration and deployment prerequisites.
-- mobile/pubspec.yaml and mobile/lib/main.dart — Flutter Android starter shell.
+- `docs/PROJECT_SPEC.md` — complete product scope and delivery plan.
+- `docs/ARCHITECTURE.md` — offline-first and synchronization design.
+- `docs/SECURITY.md` — role permissions and security requirements.
+- `docs/AUTH_AND_ACCESS_CONTROL.md` — account, membership, and authorization lifecycle.
+- `docs/FIREBASE_SETUP.md` — Firebase email/password setup and security release gates.
+- `docs/API_CONTRACT.md` — provider-neutral API, authorized snapshots, and offline sync contract.
+- `docs/BACKEND_DATABASE_SECURITY.md` — school-scoped database model, RLS implementation and security tests.
+- `docs/SYNC_PROTOCOL.md` — offline operation, retry, conflict and sync rules.
+- `backend/README.md` — API endpoints, database migrations, runtime configuration and deployment prerequisites.
+- `mobile/pubspec.yaml` and `mobile/lib/main.dart` — Flutter Android application entry point.
 
 ## Important hosting limitation
 Open-source software can be used without software licence subscriptions. However, remote multi-device access requires internet and an available server. The school's computer must not be the only live server because electricity is unreliable and internet availability is unknown. The school computer can be assessed later for backup or local office use. Do not enter real student data or deploy a public production database until hosting, access controls, backups and school authorization have been verified.
 
-## Development
-The Android app is being developed with Flutter. The repository now contains:
-- Local SQLite storage for school caches, attendance drafts and the sync outbox, with additive migrations.\n- Empty timetable, calendar, homework, communication, results and attendance sections that wait for school-approved records.
+## Development status
+The repository contains:
+- Local SQLite storage for school caches, attendance drafts and the sync outbox, with additive migrations.
+- Empty timetable, calendar, homework, communication, results and attendance sections that wait for school-approved records.
 - A PostgreSQL school schema, row-level security policies and synthetic security tests.
-- A Node.js/TypeScript API with JWT verification hooks, account/class/student reads, attendance history and offline attendance submission.
-- An Android attendance sync coordinator that maps local outbox items to the API and preserves pending work on network or response failures.
+- A Node.js/TypeScript API with JWT verification, account/class/student reads, attendance, fee, guardian-contact and other foundational endpoints.
+- Firebase email/password identity integration in the Android app. Firebase initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied at build time.
+- An Android attendance sync coordinator; production connectivity, end-to-end sync and real-device offline-to-online tests remain outstanding.
 
-A Firebase email/password adapter has been merged into the main branch, but it is not wired into the app and no Firebase project or production API is configured. Still outstanding: configure the Firebase Android app, provision approved accounts, deploy an approved database/API host, connect the app and attendance coordinator to the real token provider and connectivity trigger, wire attendance into main navigation, and complete security, backup/restore and real-device upgrade tests. No live server is deployed, and no real student data should be entered.
+## Launch blockers
+1. Select and approve a continuously available HTTPS API and PostgreSQL host that meets the school's no-paid-service requirement. No unlimited or permanent free hosting is promised.
+2. Deploy the API and database with TLS, restricted database credentials, migrations, shared production rate limiting, monitoring and protected secrets.
+3. Complete the first school administrator's account and membership provisioning using a verified Firebase UID and a trusted operator-controlled process. There is no public self-sign-up or safe bootstrap endpoint.
+4. Configure the real API URL, provision approved accounts, and test role restrictions, tenant isolation, account disablement and session-revocation limitations against the deployed service.
+5. Complete tested backup and restore, data-retention and school authorization procedures before real learner data is entered.
+6. Finish attendance navigation/connectivity integration, fee screens and reconciliation, results workflow, staff administration, and device-level offline/upgrade tests.
+7. Produce and verify a release-signed APK using the preserved Android application ID and signing key. CI currently builds a debug APK; that is not a Play Store or production release.
 
-School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records.
+School-data preview sections intentionally start empty. Only school-approved records may be added; the app does not ship with fictional pupil, staff, timetable, homework, notice, attendance or results records. No live server is deployed, and no real student data should be entered.
