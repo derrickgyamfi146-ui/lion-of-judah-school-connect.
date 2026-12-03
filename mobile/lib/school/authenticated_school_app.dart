@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/attendance_repository.dart';
+import '../data/attendance_sync_coordinator.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/school_api_client.dart';
 import '../auth/sign_in_screen.dart';
@@ -24,6 +25,7 @@ class AuthenticatedSchoolApp extends StatefulWidget {
     required this.session,
     required this.cache,
     this.attendanceRepository,
+    this.attendanceSyncCoordinator,
     this.rosterRefresher,
     this.feeInvoiceRefresher,
     this.feePaymentSyncCoordinator,
@@ -34,6 +36,7 @@ class AuthenticatedSchoolApp extends StatefulWidget {
   final AuthSessionController session;
   final SchoolCacheRepository cache;
   final AttendanceRepository? attendanceRepository;
+  final AttendanceSyncCoordinator? attendanceSyncCoordinator;
   final AuthenticatedRosterRefresher? rosterRefresher;
   final AuthenticatedFeeInvoiceRefresher? feeInvoiceRefresher;
   final FeePaymentSyncCoordinator? feePaymentSyncCoordinator;
@@ -175,6 +178,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
               session: widget.session,
               cache: widget.cache,
               attendanceRepository: widget.attendanceRepository,
+              attendanceSyncCoordinator: widget.attendanceSyncCoordinator,
               rosterRefresher: widget.rosterRefresher,
               feeInvoiceRefresher: widget.feeInvoiceRefresher,
               feePaymentSyncCoordinator: widget.feePaymentSyncCoordinator,
