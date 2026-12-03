@@ -57,7 +57,8 @@ The backend must provision the verified Firebase UID as `user_accounts.identity_
 
 - Verify the existing Firebase project, Android app registration, and Email/Password sign-in method in the Firebase Console.
 - Deploy the API/database and configure a real HTTPS `SCHOOL_API_BASE_URL` plus server-side secrets.
-- Add an approved administrator-only account invitation/provisioning workflow.
+- Deploy the schema and use the one-time trusted operator CLI in `INITIAL_ADMIN_BOOTSTRAP.md` to map the first school-approved Firebase UID to the first `school_admin` membership. This CLI is CI-tested but has not been run on production because no production database exists.
+- Complete the separate invitation/provisioning lifecycle for additional teachers, staff and guardians; do not add a public bootstrap or self-sign-up endpoint.
 - Verify the Firebase ID token against the Firebase issuer, audience and JWKS in a deployed API, and review the one-hour maximum token age against the school's session-revocation requirements.
 - Test expired/disabled accounts, token refresh, network failure, role restrictions, cross-school isolation, logout and device-loss procedures.
 - Run CI and a real-device test before merging the provider wiring into the production app.

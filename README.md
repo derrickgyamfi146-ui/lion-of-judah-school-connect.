@@ -21,6 +21,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/SECURITY.md` — role permissions and security requirements.
 - `docs/AUTH_AND_ACCESS_CONTROL.md` — account, membership, and authorization lifecycle.
 - `docs/FIREBASE_SETUP.md` — Firebase email/password setup and security release gates.
+- `docs/INITIAL_ADMIN_BOOTSTRAP.md` — safe, one-time first school administrator setup.
 - `docs/API_CONTRACT.md` — provider-neutral API, authorized snapshots, and offline sync contract.
 - `docs/BACKEND_DATABASE_SECURITY.md` — school-scoped database model, RLS implementation and security tests.
 - `docs/SYNC_PROTOCOL.md` — offline operation, retry, conflict and sync rules.
@@ -42,7 +43,7 @@ The repository contains:
 ## Launch blockers
 1. Select and approve a continuously available HTTPS API and PostgreSQL host that meets the school's no-paid-service requirement. No unlimited or permanent free hosting is promised.
 2. Deploy the API and database with TLS, restricted database credentials, migrations, shared production rate limiting, monitoring and protected secrets.
-3. Complete the first school administrator's account and membership provisioning using a verified Firebase UID and a trusted operator-controlled process. There is no public self-sign-up or safe bootstrap endpoint.
+3. Deploy the schema, create the school-approved administrator's Firebase account, and run the one-time trusted operator CLI with that account's verified UID. The CLI is implemented and CI-tested, but has not been run because no production database exists. There is no public bootstrap endpoint.
 4. Configure the real API URL, provision approved accounts, and test role restrictions, tenant isolation, account disablement and session-revocation limitations against the deployed service.
 5. Complete tested backup and restore, data-retention and school authorization procedures before real learner data is entered.
 6. Finish attendance navigation/connectivity integration, fee screens and reconciliation, results workflow, staff administration, and device-level offline/upgrade tests.

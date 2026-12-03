@@ -231,3 +231,8 @@ The provider-neutral adapter now exists in `mobile/lib/auth/secure_auth_reposito
 The adapter is covered by automated tests and the current CI run passes Flutter analysis/tests, Android debug build, backend API checks, and PostgreSQL schema/security tests. This is not a deployed sign-in system: no identity provider, production API endpoint, issuer/JWKS/audience configuration, or production credentials have been selected or deployed.
 
 The existing sign-in form currently collects an identifier and password for an injected provider SDK. Do not implement the deprecated OAuth password grant. If the chosen provider requires browser-based Authorization Code with PKCE, change the UI and adapter to launch that supported native-app flow rather than collecting the provider password in this app. See [Identity Provider Integration and Release Gate](IDENTITY_PROVIDER_INTEGRATION.md).
+
+
+## One-time first school administrator bootstrap (3 December 2026)
+
+A trusted operator-only CLI is now implemented at `backend/src/bootstrap-initial-admin-cli.ts`, with transactional logic in `backend/src/initial-admin-bootstrap.ts`. It maps a school-approved Firebase UID to the first active `school_admin` membership; it is not exposed over HTTP. The command requires a schema-owner/operator connection, refuses the runtime `school_app_api` role, acquires a transaction advisory lock, refuses any database with an existing school/account/membership, and creates the school, account, membership and audit event atomically. PostgreSQL CI covers successful provisioning and rejection of a second attempt. The tool has not been run against production because no production database exists. See `INITIAL_ADMIN_BOOTSTRAP.md` for the operator procedure.
