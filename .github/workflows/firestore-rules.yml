@@ -1,0 +1,31 @@
+name: Firestore rules security tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "firebase/**"
+      - ".github/workflows/firestore-rules.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install test dependencies
+        working-directory: firebase
+        run: npm install --no-audit --no-fund
+      - name: Run Firestore emulator security tests
+        working-directory: firebase
+        run: npx --yes firebase-tools emulators:exec --only firestore --project demo-lion-of-judah-rules "npm test"
