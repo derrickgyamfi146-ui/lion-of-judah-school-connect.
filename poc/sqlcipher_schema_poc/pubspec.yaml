@@ -1,0 +1,26 @@
+name: sqlcipher_schema_poc
+description: Isolated SQLCipher export test against the current school app LocalDatabase schema; not production app code.
+publish_to: "none"
+version: 0.0.1
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  lion_of_judah_school_connect:
+    path: ../../mobile
+  sqflite: ^2.4.2
+  sqflite_sqlcipher: 3.3.0
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
