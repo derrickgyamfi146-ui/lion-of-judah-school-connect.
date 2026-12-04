@@ -26,6 +26,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _formKey = GlobalKey<FormState>();
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _administratorCodeController = TextEditingController();
   bool _submitting = false;
   bool _obscurePassword = true;
   SchoolRole? _selectedRole;
@@ -59,6 +60,7 @@ class _SignInScreenState extends State<SignInScreen> {
   void dispose() {
     _identifierController.dispose();
     _passwordController.dispose();
+    _administratorCodeController.dispose();
     super.dispose();
   }
 
@@ -75,6 +77,11 @@ class _SignInScreenState extends State<SignInScreen> {
       final account = await widget.session.signIn(
         identifier: _identifierController.text.trim(),
         password: _passwordController.text,
+        administratorActivationCode:
+            requestedRole == SchoolRole.schoolAdmin &&
+                    _administratorCodeController.text.trim().isNotEmpty
+                ? _administratorCodeController.text.trim()
+                : null,
       );
 
       // The API supplies the trusted memberships. A choice on this screen
@@ -103,10 +110,16 @@ class _SignInScreenState extends State<SignInScreen> {
       widget.session.selectSchool(matchingMembership.id);
       if (!mounted) return;
       _passwordController.clear();
+      _administratorCodeController.clear();
       widget.onSignedIn();
     } on AuthFailure catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = error.message);
+      final isAdminActivationPending = requestedRole == SchoolRole.schoolAdmin &&
+          _administratorCodeController.text.trim().isEmpty &&
+          error.code == AuthFailureCode.membershipUnavailable;
+      setState(() => _errorMessage = isAdminActivationPending
+          ? 'This administrator account needs its one-time activation code. Enter the code supplied by the school owner for the first sign-in.'
+          : error.message);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -174,6 +187,24 @@ class _SignInScreenState extends State<SignInScreen> {
                           role == null ? 'Choose your section.' : null,
                     ),
                     if (_selectedRole == SchoolRole.schoolAdmin) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const Key('administrator-activation-code'),
+                        controller: _administratorCodeController,
+                        enabled: !_submitting,
+                        keyboardType: TextInputType.visiblePassword,
+                        textCapitalization: TextCapitalization.none,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        maxLength: 43,
+                        decoration: const InputDecoration(
+                          labelText: 'One-time administrator activation code',
+                          helperText: 'Enter the code supplied by the school for your first sign-in. Leave it blank on later sign-ins.',
+                          prefixIcon: Icon(Icons.key_outlined),
+                          border: OutlineInputBorder(),
+                          counterText: '',
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       Container(
                         key: const Key('administrator-access-notice'),
