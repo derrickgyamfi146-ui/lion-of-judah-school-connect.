@@ -59,7 +59,8 @@ class VoiceDictationButton extends StatefulWidget {
 
 class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
-  StreamSubscription<bool>? _listeningSubscription;
+  final Object _dictationOwner = Object();
+  StreamSubscription<VoiceListeningEvent>? _listeningSubscription;
   bool _listening = false;
   bool _starting = false;
   bool _ownsSession = false;
@@ -67,35 +68,34 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   @override
   void initState() {
     super.initState();
-    _listeningSubscription = _voice.listeningChanges.listen((active) {
-      if (mounted) {
-        setState(() {
-          _listening = active;
-          if (!active) _ownsSession = false;
-        });
-      }
+    _listeningSubscription = _voice.listeningChanges.listen((event) {
+      if (!mounted || !identical(event.owner, _dictationOwner)) return;
+      setState(() {
+        _listening = event.isListening;
+        _ownsSession = event.isListening;
+      });
     });
   }
 
   @override
   void didUpdateWidget(covariant VoiceDictationButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.language != widget.language && _listening) {
-      unawaited(_voice.stopDictation());
+    if (oldWidget.language != widget.language && _ownsSession) {
+      unawaited(_voice.stopDictation(owner: _dictationOwner));
     }
   }
 
   @override
   void dispose() {
     _listeningSubscription?.cancel();
-    if (_ownsSession) unawaited(_voice.stopDictation());
+    if (_ownsSession) unawaited(_voice.stopDictation(owner: _dictationOwner));
     super.dispose();
   }
 
   Future<void> _toggle() async {
     if (_starting) return;
-    if (_voice.isListening) {
-      await _voice.stopDictation();
+    if (_ownsSession) {
+      await _voice.stopDictation(owner: _dictationOwner);
       return;
     }
 
@@ -121,6 +121,7 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
       final originalText = widget.controller.text.trim();
       final started = await _voice.startDictation(
         localeId: locale.localeId,
+        owner: _dictationOwner,
         onResult: (result) {
           if (!mounted) return;
           final transcript = result.recognizedWords.trim();
@@ -135,7 +136,12 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
         },
       );
 
-      if (started) _ownsSession = true;
+      if (started && mounted) {
+        setState(() {
+          _ownsSession = true;
+          _listening = _voice.ownsDictation(_dictationOwner);
+        });
+      }
       if (!started && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -188,10 +194,11 @@ class VoiceReadAloudButton extends StatefulWidget {
 
 class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
+  final Object _speechOwner = Object();
   bool _busy = false;
 
   Future<void> _stop() async {
-    await _voice.stopSpeaking();
+    await _voice.stopSpeaking(owner: _speechOwner);
     if (mounted) setState(() => _busy = false);
   }
 
@@ -202,6 +209,7 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
       final started = await _voice.speak(
         widget.text,
         language: widget.language,
+        owner: _speechOwner,
       );
       if (!started && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -222,6 +230,22 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant VoiceReadAloudButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_busy &&
+        (oldWidget.text != widget.text ||
+            oldWidget.language != widget.language)) {
+      unawaited(_stop());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_busy) unawaited(_voice.stopSpeaking(owner: _speechOwner));
+    super.dispose();
   }
 
   @override
