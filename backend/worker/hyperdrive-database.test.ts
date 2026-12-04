@@ -94,6 +94,32 @@ test("preserves the runtime role and authenticated user transaction context", as
   assert.equal(client.ended, true);
 });
 
+test("permits only scoped SECURITY DEFINER invitation redemption for a new Firebase identity", async () => {
+  const client = new FakeClient();
+  const database = createHyperdriveUserDatabase(
+    "postgres://synthetic-invitation-user",
+    factoryFor(client, []),
+  );
+
+  await database.withIdentity(async (db) => {
+    await db.query(
+      "SELECT public.redeem_school_member_invitation($1, $2) AS accepted",
+      ["firebase-new-user", "a".repeat(64)],
+    );
+  });
+
+  assert.deepEqual(client.calls.map((call) => call.sql), [
+    "BEGIN",
+    "SET LOCAL ROLE school_app_api",
+    "SELECT public.redeem_school_member_invitation($1, $2) AS accepted",
+    "COMMIT",
+  ]);
+  assert.deepEqual(client.calls[2]?.values, ["firebase-new-user", "a".repeat(64)]);
+  assert.equal(client.calls.some((call) => call.sql.includes("resolve_identity_subject")), false);
+  assert.equal(client.calls.some((call) => call.sql.includes("set_config('app.user_id'")), false);
+  assert.equal(client.ended, true);
+});
+
 test("rolls back and rejects an identity not provisioned in the school database", async () => {
   const client = new FakeClient();
   client.userId = null;
