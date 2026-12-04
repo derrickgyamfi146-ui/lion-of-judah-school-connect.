@@ -4,19 +4,18 @@
 
 ## Evidence already obtained
 
-The isolated SQLCipher proof-of-concept is merged into `main` at commit `059d1b0a04f851df8abb29735689b5e155dd42d2`. Its Android emulator workflow passed on 3 December 2026 (workflow run `47164218093`).
+The isolated SQLCipher proof-of-concept is merged into `main` through PR #71 (merge commit `82662d73c97c9768ee5641696c36e5712b2ac376`). Its Android emulator run for the identical source tree completed successfully on 4 December 2026 (workflow run `47298237174`): **18 tests passed**.
 
-The test opens the real version-16 `LocalDatabase` schema using synthetic data and verifies:
-- expected app table names and index names are present in the encrypted export;
-- row counts and `PRAGMA user_version` match;
-- every column value in each synthetic fixture row across all 17 expected tables is compared between the plaintext source and SQLCipher export; the original source is also re-read and checked unchanged;
-- `PRAGMA integrity_check` returns `ok`, and `foreign_key_check` is empty;
-- pending attendance and fee operations and the encrypted-admission draft ciphertext remain readable;
-- the original plaintext database remains readable after export;
-- ordinary SQLite access and a wrong SQLCipher key are rejected.
+The proof uses the actual production `LocalDatabase` implementation at schema version 16, temporary database files, synthetic records and disposable test keys. It now covers:
 
-This is useful evidence that the current schema can be exported to SQLCipher. The comparison covers all values in the synthetic fixture (one inserted row per expected table), not a broad multi-row corpus or every possible SQLite value/type combination. It is **not** evidence that an existing production phone can be migrated safely. The proof uses synthetic records and a disposable hard-coded test key. It does not test WAL/SHM files during a live app session, exercise sudden power loss, establish recoverable production keys, or test backup/restore on a physical device.
+- **Current schema export:** expected table and index names, row counts, schema version, every column value in the fixture across all 17 expected tables, original-source unchanged, SQLCipher `integrity_check`, empty `foreign_key_check`, wrong-key rejection and ordinary-SQLite rejection.
+- **Multi-row equivalence:** three synthetic rows in each of five critical tables (`cached_students`, `cached_fee_invoices`, `fee_payment_drafts`, `student_result_drafts` and `sync_outbox`). Nulls, empty strings, numeric values, pending/failed/synced/conflict states, retry metadata and receipt fields are compared between source and encrypted export.
+- **WAL sidecar:** a separate SQLCipher database is opened in WAL mode; a committed synthetic record creates a WAL sidecar; the known plaintext marker is absent from the sidecar bytes; a second read-only SQLCipher connection can read the committed record while the writer remains open; the record remains readable after a normal close/reopen, with integrity checks passing.
+- **Key and recovery proof:** an Android emulator stores and reads a randomly generated 256-bit test key through secure storage; synthetic file-promotion tests exercise journal/rename interruptions, rollback and key-unavailable recovery while retaining the original plaintext backup.
 
+These are useful results for the export format, representative multi-row value preservation, synthetic WAL-sidecar confidentiality, and the simulated promotion state machine. They are **not** evidence that an existing production phone can be migrated safely. In particular, the proof does not exercise the live app's active database and WAL/SHM files during a real migration, actual power loss or OEM filesystem behavior, a physical phone, a production Keystore key, a school-approved recovery secret, app-data restoration/device replacement, a broad real-world multi-row dataset, or a completed backup/restore rehearsal on a replacement device. The WAL check is isolated and synthetic; it is not a test of migration while teachers are using the live database.
+
+The tests do not change the production app database driver or startup path, and no production database file is migrated, overwritten or deleted.
 ## Non-negotiable safety rules
 
 1. Never delete the existing database to make encryption work.
