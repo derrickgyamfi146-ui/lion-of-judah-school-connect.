@@ -37,6 +37,25 @@ void main() {
       expect(ownership.isCurrent(secondWidget, secondGeneration), isTrue);
     });
 
+    test('an older generation cannot release a newer session from the same owner', () {
+      final ownership = VoiceSessionOwnership();
+      final widget = Object();
+
+      final firstGeneration = ownership.claim(widget);
+      final secondGeneration = ownership.claim(widget);
+
+      expect(ownership.isCurrent(widget, secondGeneration), isTrue);
+      expect(
+        ownership.release(owner: widget, generation: firstGeneration),
+        isNull,
+      );
+      expect(ownership.isCurrent(widget, secondGeneration), isTrue);
+      expect(
+        ownership.release(owner: widget, generation: secondGeneration),
+        same(widget),
+      );
+    });
+
     test('unowned stop can release the active session explicitly', () {
       final ownership = VoiceSessionOwnership();
       final widget = Object();
