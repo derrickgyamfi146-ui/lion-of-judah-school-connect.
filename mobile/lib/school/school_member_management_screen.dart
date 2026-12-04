@@ -19,6 +19,7 @@ class SchoolMemberManagementScreen extends StatefulWidget {
 
 class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScreen> {
   late Future<List<Map<String, Object?>>> _members;
+  late Future<List<Map<String, Object?>>> _invitations;
   final Set<String> _busyMemberIds = <String>{};
   bool _creatingInvitation = false;
 
@@ -30,6 +31,7 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
 
   void _reload() {
     _members = widget.api.fetchSchoolMembers(widget.schoolId);
+    _invitations = widget.api.fetchSchoolMemberInvitations(widget.schoolId);
   }
 
   Future<void> _changeStatus(Map<String, Object?> member, String status) async {
@@ -68,6 +70,55 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update school access. Check the connection and try again.')));
     } finally {
       if (mounted) setState(() => _busyMemberIds.remove(id));
+    }
+  }
+
+  Future<void> _revokeInvitation(Map<String, Object?> invitation) async {
+    final id = invitation['id'] as String;
+    final name = (invitation['displayName'] as String).trim();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Revoke invitation?'),
+        content: Text('This will revoke the invitation for ${name.isEmpty ? 'this person' : name}. It will not affect other school accounts.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep invitation'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Revoke invitation'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final busyKey = 'invitation:$id';
+    setState(() => _busyMemberIds.add(busyKey));
+    try {
+      await widget.api.revokeSchoolMemberInvitation(
+        schoolId: widget.schoolId,
+        invitationId: id,
+      );
+      if (!mounted) return;
+      setState(_reload);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invitation revoked.')),
+      );
+    } on SchoolApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+      setState(_reload);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The invitation could not be revoked. Check the connection.')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyMemberIds.remove(busyKey));
     }
   }
 
@@ -276,9 +327,13 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
             ])));
           }
           final members = snapshot.data ?? const <Map<String, Object?>>[];
-          if (members.isEmpty) return const Center(child: Text('No school accounts have been provisioned yet.'));
           return ListView(padding: const EdgeInsets.all(12), children: [
             const Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 12), child: Text('Only school administrators can manage access. Changes apply to this school only.')),
+            if (members.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 18),
+                child: Text('No school accounts have been activated yet. Use the add button to invite a parent, teacher or staff member.'),
+              ),
             ...members.map((member) {
               final id = member['id'] as String;
               final name = (member['displayName'] as String).trim();
@@ -302,6 +357,83 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
                 ),
               ));
             }),
+            const Divider(height: 32),
+            Text('School invitations', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text('Pending codes can be used once. Accepted and revoked invitations remain visible for the audit trail.'),
+            const SizedBox(height: 8),
+            FutureBuilder<List<Map<String, Object?>>>(
+              future: _invitations,
+              builder: (context, invitationSnapshot) {
+                if (invitationSnapshot.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (invitationSnapshot.hasError) {
+                  return const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Invitation history could not be loaded. Refresh after checking the school service connection.'),
+                  );
+                }
+                final invitations = invitationSnapshot.data ?? const <Map<String, Object?>>[];
+                if (invitations.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('No invitations have been created.'),
+                  );
+                }
+                return Column(
+                  children: invitations.map((invitation) {
+                    final id = invitation['id'] as String;
+                    final name = (invitation['displayName'] as String).trim();
+                    final accepted = invitation['acceptedAt'] != null;
+                    final revoked = invitation['revokedAt'] != null;
+                    final expiry = DateTime.tryParse('${invitation['expiresAt'] ?? ''}');
+                    final expired = !accepted && !revoked && expiry != null && expiry.isBefore(DateTime.now());
+                    final status = accepted
+                        ? 'Accepted'
+                        : revoked
+                            ? 'Revoked'
+                            : expired
+                                ? 'Expired'
+                                : 'Pending';
+                    final role = invitation['role'] as String;
+                    final busy = _busyMemberIds.contains('invitation:$id');
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          child: Icon(accepted
+                              ? Icons.check_circle_outline
+                              : revoked || expired
+                                  ? Icons.key_off_outlined
+                                  : Icons.schedule_outlined),
+                        ),
+                        title: Text(name.isEmpty ? 'Unnamed invitee' : name),
+                        subtitle: Text(
+                          '${_roleLabel(role)} · $status'
+                          '${expiry == null ? '' : ' · Expires ${expiry.toLocal().toString().substring(0, 16)}'}',
+                        ),
+                        trailing: busy
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : status != 'Pending'
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Revoke invitation',
+                                    onPressed: () => _revokeInvitation(invitation),
+                                    icon: const Icon(Icons.block_outlined),
+                                  ),
+                      ),
+                    );
+                  }).toList(growable: false),
+                );
+              },
+            ),
           ]);
         },
       ),
