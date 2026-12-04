@@ -10,6 +10,13 @@ Do not change the Android organization, Flutter project name, namespace or appli
 
 The routine CI workflow builds an unsigned/debug APK for testing only. It is not the production release path.
 
+All three manual signed-output workflows are guarded: `android-release.yml` builds signed artifacts,
+`publish-android-signed.yml` publishes the production GitHub Release, and
+`publish-android-test.yml` publishes a signed prerelease for controlled testing. Each runs the
+same SQLCipher source-level guard before signing. Even the test prerelease is held until the
+production database encryption wiring exists, because it shares the permanent Android application
+ID and signing identity.
+
 ## Production database encryption check
 
 Before it checks signing secrets or builds a signed package, the manual release workflow runs
