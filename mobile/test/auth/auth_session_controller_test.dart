@@ -188,6 +188,12 @@ class _FakeAuthRepository implements AuthRepository {
   }) async {}
 
   @override
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
   Future<AccountContext> completeMemberInvitationRegistration({
     required String invitationCode,
   }) async => signInResult;
