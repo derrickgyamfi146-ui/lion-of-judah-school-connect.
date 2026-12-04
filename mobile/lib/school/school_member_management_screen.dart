@@ -214,8 +214,10 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
       ),
     );
 
-    nameController.dispose();
-    staffNumberController.dispose();
+    // The dialog route may still be running its reverse transition after
+    // showDialog completes. The short-lived controllers are left to be
+    // collected after the dialog subtree is removed rather than disposed
+    // while TextFormField is still listening during that transition.
     if (details == null || !mounted) return;
 
     setState(() => _creatingInvitation = true);
