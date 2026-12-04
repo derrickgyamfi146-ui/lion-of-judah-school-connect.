@@ -50,7 +50,7 @@ The API login must be a separate non-owner role that is a member of `school_app_
 ## Database setup order
 
 1. Provision a protected PostgreSQL database and TLS connection.
-2. Apply every migration in `backend/db/migrations/` in numeric order using a trusted migration/owner account. The current chain runs from `0001_core_school_schema.sql` through `0019_school_member_invitations.sql`; verify the latest numbered file on the exact release commit before deployment. Do not run migrations automatically on every API restart.
+2. Apply every migration in `backend/db/migrations/` in numeric order using a trusted migration/owner account. The current chain on this feature branch runs from `0001_core_school_schema.sql` through `0021_secure_student_user_links.sql`, including the timetable/calendar and secure student-account-link migrations. Apply every migration present on the exact release commit in numeric order; never stop at `0019`. Do not run migrations automatically on every API restart.
 3. Configure the API login as a member of `school_app_api`, with no table ownership, superuser or RLS-bypass rights.
 4. Configure the same protected activation pepper for the API and trusted bootstrap environment, then run the one-time initial school administrator CLI from the source checkout using a separate, temporary schema-owner connection. It creates a pending administrator membership, generates an eight-digit 48-hour PIN, stores only its keyed HMAC digest, and prints the PIN once for private delivery. Follow `docs/INITIAL_ADMIN_BOOTSTRAP.md`; do not put the bootstrap connection in the API container.
 5. Store the normal API database URL and Firebase JWT settings in the host's secret manager.
