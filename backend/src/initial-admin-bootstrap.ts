@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export interface BootstrapDatabase {
   query(
     statement: string,
@@ -10,6 +12,7 @@ export interface InitialSchoolAdminInput {
   adminDisplayName: string;
   firebaseUid: string;
   operatorReference: string;
+  activationCode: string;
   locale?: string;
 }
 
@@ -53,9 +56,24 @@ export function validateInitialSchoolAdminInput(
     2,
     160,
   );
+  const operatorReference = boundedText(
+    input.operatorReference,
+    "Operator reference",
+    2,
+    160,
+  );
+  const activationCode = boundedText(
+    input.activationCode,
+    "Administrator activation code",
+    43,
+    43,
+  );
+  if (!/^[A-Za-z0-9_-]{43}$/.test(activationCode)) {
+    throw new TypeError("Administrator activation code must be a 43-character base64url code.");
+  }
   const locale = boundedText(input.locale ?? "en-GH", "Locale", 2, 24);
 
-  return { schoolName, adminDisplayName, firebaseUid, operatorReference, locale };
+  return { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, locale };
 }
 
 /**
@@ -144,7 +162,7 @@ export async function bootstrapInitialSchoolAdmin(
 
     const membershipResult = await db.query(
       `INSERT INTO public.school_memberships (school_id, user_id, role, status)
-       VALUES ($1, $2, 'school_admin', 'active')
+       VALUES ($1, $2, 'school_admin', 'pending')
        RETURNING id::text AS id`,
       [schoolId, adminUserId],
     );
@@ -152,6 +170,17 @@ export async function bootstrapInitialSchoolAdmin(
     if (typeof membershipId !== "string" || membershipId.length === 0) {
       throw new Error("The database did not return the administrator membership ID.");
     }
+
+
+    const codeHash = createHash("sha256")
+      .update(input.activationCode, "utf8")
+      .digest("hex");
+    await db.query(
+      `INSERT INTO public.admin_activation_codes
+         (school_id, user_id, membership_id, code_sha256, expires_at)
+       VALUES ($1, $2, $3, $4, now() + interval '48 hours')`,
+      [schoolId, adminUserId, membershipId, codeHash],
+    );
 
     await db.query(
       `INSERT INTO public.audit_events
@@ -163,6 +192,8 @@ export async function bootstrapInitialSchoolAdmin(
         membershipId,
         JSON.stringify({
           provisioning_method: "trusted_operator_cli",
+          activation_required: true,
+          activation_code_lifetime_hours: 48,
           operator_reference: input.operatorReference,
           database_role: String(role.role_name ?? "unknown"),
         }),
