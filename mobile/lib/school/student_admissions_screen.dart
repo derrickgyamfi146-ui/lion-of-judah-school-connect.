@@ -35,6 +35,7 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
   bool _saving = false;
   bool _loadingDrafts = false;
   List<StudentRegistrationDraft> _pendingDrafts = [];
+  String? _syncingDraftId;
   String? _draftError;
   String? _error;
 
@@ -86,7 +87,8 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
 
   Future<void> _saveOfflineDraft() async {
     final drafts = widget.draftRepository;
-    if (_saving || drafts == null || !_formKey.currentState!.validate()) return;
+    if (_saving || _syncingDraftId != null || drafts == null ||
+        !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
       await drafts.saveDraft(
@@ -141,6 +143,43 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
     }
   }
 
+  Future<void> _syncDraft(StudentRegistrationDraft draft) async {
+    final drafts = widget.draftRepository;
+    if (_saving || _syncingDraftId != null || drafts == null) return;
+    setState(() => _syncingDraftId = draft.id);
+    try {
+      await widget.api.createSchoolStudent(
+        schoolId: draft.schoolId,
+        admissionNumber: draft.admissionNumber,
+        displayName: draft.displayName,
+        classId: draft.classId,
+        operationId: draft.operationId,
+      );
+      await drafts.markAccepted(
+        schoolId: draft.schoolId,
+        actorUserId: draft.actorUserId,
+        operationId: draft.operationId,
+      );
+      await _loadPendingDrafts();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Student admission submitted successfully. The saved draft is now marked complete.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is SchoolApiException
+          ? error.message
+          : 'The draft was not marked complete. Check the connection and try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted) setState(() => _syncingDraftId = null);
+    }
+  }
+
   Future<void> _showDraftDetails(StudentRegistrationDraft draft) async {
     final classRecord = _classes.where((item) => item['id'] == draft.classId);
     final className = draft.classId == null
@@ -192,7 +231,7 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
   }
 
   Future<void> _register() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving || _syncingDraftId != null || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
       await widget.api.createSchoolStudent(
@@ -423,7 +462,29 @@ class _StudentAdmissionsScreenState extends State<StudentAdmissionsScreen> {
                                     'Saved: ${draft.createdAt.toLocal().toString().split('.').first}',
                                   ),
                                   isThreeLine: true,
-                                  trailing: const Icon(Icons.visibility_outlined),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Submit this saved admission',
+                                        onPressed: _syncingDraftId == null
+                                            ? () => _syncDraft(draft)
+                                            : null,
+                                        icon: _syncingDraftId == draft.id
+                                            ? const SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child: CircularProgressIndicator(strokeWidth: 2),
+                                              )
+                                            : const Icon(Icons.cloud_upload_outlined),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'View saved draft',
+                                        onPressed: () => _showDraftDetails(draft),
+                                        icon: const Icon(Icons.visibility_outlined),
+                                      ),
+                                    ],
+                                  ),
                                   onTap: () => _showDraftDetails(draft),
                                 ),
                               ),
