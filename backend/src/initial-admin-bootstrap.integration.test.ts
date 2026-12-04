@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { hashAdminActivationCode } from "./admin-activation-code.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { Client } from "pg";
@@ -6,6 +7,7 @@ import test from "node:test";
 
 const databaseUrl = process.env.BOOTSTRAP_TEST_DATABASE_URL;
 const runtimeDatabaseUrl = process.env.READINESS_TEST_DATABASE_URL;
+const testAdminActivationPepper = "ci-only-admin-activation-pepper-secret-32-bytes";
 
 test("trusted CLI provisions and activates the first admin once, then refuses a second run", {
   skip: !databaseUrl || !runtimeDatabaseUrl,
@@ -26,6 +28,7 @@ test("trusted CLI provisions and activates the first admin once, then refuses a 
         BOOTSTRAP_ADMIN_DISPLAY_NAME: "Synthetic Approved Admin",
         BOOTSTRAP_FIREBASE_UID: "ci-synthetic-firebase-uid",
         BOOTSTRAP_OPERATOR_REFERENCE: "CI synthetic operator",
+        BOOTSTRAP_ADMIN_ACTIVATION_PEPPER: testAdminActivationPepper,
         BOOTSTRAP_CONFIRMATION: confirmation,
         BOOTSTRAP_DB_SSL: "false",
       },
@@ -40,7 +43,7 @@ test("trusted CLI provisions and activates the first admin once, then refuses a 
   );
 
   const activationCode = successfulRun.stdout.match(
-    /One-time administrator activation code[^\n]*\n([A-Za-z0-9_-]{43})/,
+    /One-time administrator activation code[^\n]*\n([0-9]{8})/,
   )?.[1];
   assert.ok(activationCode, "The bootstrap CLI must print its one-time activation code.");
 
@@ -99,7 +102,7 @@ test("trusted CLI provisions and activates the first admin once, then refuses a 
     assert.equal(storedCode.rows.length, 1);
     assert.equal(
       storedCode.rows[0]?.code_sha256,
-      createHash("sha256").update(activationCode, "utf8").digest("hex"),
+      hashAdminActivationCode(activationCode!, testAdminActivationPepper),
     );
     assert.notEqual(storedCode.rows[0]?.code_sha256, activationCode);
     assert.equal(storedCode.rows[0]?.redeemed_at, null);
@@ -125,7 +128,7 @@ test("trusted CLI provisions and activates the first admin once, then refuses a 
         "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
         [
           result.rows[0]?.admin_user_id,
-          createHash("sha256").update("not-the-activation-code").digest("hex"),
+          hashAdminActivationCode("87654321", testAdminActivationPepper),
         ],
       );
       assert.equal(wrongCode.rows[0]?.activated, false);
