@@ -9,8 +9,10 @@ import 'package:lion_of_judah_school_connect/main.dart';
 void main() {
   testWidgets('unconfigured app opens a tappable branded school workspace',
       (tester) async {
-    tester.view.physicalSize = const Size(900, 1800);
-    tester.view.devicePixelRatio = 1;
+    // Match the uploaded Galaxy A52 recording: 1080x2400 physical pixels
+    // at 3x density gives a 360x800 logical phone viewport.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -30,6 +32,9 @@ void main() {
     await tester.tap(find.text('Modules'));
     await tester.pumpAndSettle();
 
+    // A RenderFlex overflow is surfaced as a tester exception. This protects
+    // the two-column module cards at the actual handset width.
+    expect(tester.takeException(), isNull);
     expect(find.text('All school features'), findsOneWidget);
     for (final title in [
       'Student registration',
@@ -48,8 +53,10 @@ void main() {
 
   testWidgets('module cards open a detailed empty-state workflow',
       (tester) async {
-    tester.view.physicalSize = const Size(900, 1800);
-    tester.view.devicePixelRatio = 1;
+    // Match the uploaded Galaxy A52 recording: 1080x2400 physical pixels
+    // at 3x density gives a 360x800 logical phone viewport.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -72,8 +79,10 @@ void main() {
 
   testWidgets('setup tab clearly separates completed and blocked items',
       (tester) async {
-    tester.view.physicalSize = const Size(900, 1800);
-    tester.view.devicePixelRatio = 1;
+    // Match the uploaded Galaxy A52 recording: 1080x2400 physical pixels
+    // at 3x density gives a 360x800 logical phone viewport.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
