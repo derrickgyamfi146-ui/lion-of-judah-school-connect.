@@ -20,6 +20,7 @@ jobs:
   signed-release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: school-production-release
     steps:
       - name: Check out source
         uses: actions/checkout@v7
