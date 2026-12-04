@@ -1461,7 +1461,7 @@ test("archived academic years block term reactivation", async () => {
     },
   });
   const response = await fetch(
-    "${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/terms/20000000-0000-4000-8000-000000000011",
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/terms/20000000-0000-4000-8000-000000000011`,
     {
       method: "PATCH",
       headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
@@ -1521,7 +1521,7 @@ test("academic-year archival locks its parent row before checking active childre
     },
   });
   const response = await fetch(
-    "${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/academic-years/20000000-0000-4000-8000-000000000001",
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/academic-years/20000000-0000-4000-8000-000000000001`,
     {
       method: "PATCH",
       headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
