@@ -323,7 +323,7 @@ class _PreviewPill extends StatelessWidget {
             Icon(Icons.visibility_outlined, color: Colors.white, size: 15),
             SizedBox(width: 7),
             Text(
-              'SCHOOL WORKSPACE PREVIEW',
+              'APP PREVIEW',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
