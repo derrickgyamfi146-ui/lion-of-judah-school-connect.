@@ -20,6 +20,13 @@ abstract interface class AuthRepository {
     required String password,
   });
 
+  /// Signs an existing Firebase account in to finish an invitation after an
+  /// app restart or when the user already has an account at another school.
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  });
+
   /// Requires verified email and redeems the school-issued one-time invitation.
   Future<AccountContext> completeMemberInvitationRegistration({
     required String invitationCode,
