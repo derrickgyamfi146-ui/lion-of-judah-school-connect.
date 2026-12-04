@@ -57,6 +57,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), 'parent@example.test');
     await tester.enterText(find.byType(TextFormField).at(1), 'strong-pass-123');
     await tester.enterText(find.byType(TextFormField).at(2), 'strong-pass-123');
+    await tester.ensureVisible(find.text('Create account and send verification email'));
     await tester.tap(find.text('Create account and send verification email'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byType(TextFormField).at(3));
