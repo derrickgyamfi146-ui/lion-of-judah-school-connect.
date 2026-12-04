@@ -1429,18 +1429,17 @@ class SchoolStudentPage {
         'The administrator activation code must be 43 base64url characters.',
       );
     }
-    final response = await _postJson(
+    final body = await _postJson(
       '/v1/admin/activation/redeem',
       {'code': normalized},
     );
-    if (response['activated'] != true) {
+    if (body['activated'] != true) {
       throw const SchoolApiException(
         'admin_activation_not_confirmed',
         'The school service did not confirm administrator activation.',
       );
     }
   }
-
   Future<AccountContext> fetchAccountContext() async {
     final token = (await accessTokenProvider()).trim();
     if (token.isEmpty) {
