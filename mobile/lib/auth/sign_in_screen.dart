@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'account_models.dart';
 import 'auth_repository.dart';
@@ -198,6 +199,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         textCapitalization: TextCapitalization.none,
                         autocorrect: false,
                         enableSuggestions: false,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         maxLength: 8,
                         decoration: const InputDecoration(
                           labelText: '8-digit administrator PIN',
