@@ -4,6 +4,13 @@ Status: the trusted operator CLI and automated tests are implemented. It has **n
 
 ## Why this is a CLI, not an app screen
 
+## Sign-in role selection
+
+The Android sign-in screen lets a person choose Administrator, Teacher, Parent / Guardian, or Student before entering their school credentials. This is a navigation and membership-selection aid only: after authentication, the app matches the choice against an active membership returned by the trusted school API. A mismatch signs the session back out. The selected label never creates or grants a role.
+
+The initial administrator remains provisioned through the trusted operator CLI described below. A public administrator activation-code field is not enabled yet because this repository does not currently have a server-side, single-use code issuance and redemption flow. Do not add a local code comparison or hard-coded code: either would be bypassable and would falsely imply administrator security. A future code flow must be generated, stored as a protected hash, time-limited, single-use, rate-limited, audited, and redeemed by the server before it creates the initial membership.
+
+
 The first administrator must be created before any school user can be authorized. A public HTTP bootstrap endpoint would let an unauthenticated caller try to claim the school's administrator role. The mobile app therefore cannot create the first school, account, membership or role.
 
 The setup is performed once by an authorized operator in a trusted environment using the database schema-owner connection. The normal mobile/API database role `school_app_api` is explicitly rejected by the CLI.
