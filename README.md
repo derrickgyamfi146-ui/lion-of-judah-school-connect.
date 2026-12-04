@@ -28,6 +28,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/SYNC_PROTOCOL.md` — offline operation, retry, conflict and sync rules.
 - `backend/README.md` — API endpoints, database migrations, runtime configuration and deployment prerequisites.
 - `backend/DEPLOYMENT.md` — container build and secure deployment requirements.
+- `docs/HOSTING_EVALUATION_2026-12-04.md` — current no-fixed-cost hosting candidate, quotas, technical work and approval gates.
 - `mobile/pubspec.yaml` and `mobile/lib/main.dart` — Flutter Android application entry point.
 
 ## Important hosting limitation
