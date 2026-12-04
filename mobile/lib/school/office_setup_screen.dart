@@ -622,7 +622,7 @@ class _ModulePreviewScreen extends StatelessWidget {
                 leading: CircleAvatar(
                   backgroundColor: const Color(0xFFE9EEF5),
                   foregroundColor: navy,
-                  child: Text('\${i + 1}'),
+                  child: Text('${i + 1}'),
                 ),
                 title: Text(module.steps[i]),
               ),
