@@ -333,6 +333,12 @@ class _FakeIdentityProvider implements IdentityProviderSessionClient {
   }
 
   @override
+  Future<SessionTokens> signInForInvitation({
+    required String email,
+    required String password,
+  }) async => signIn(identifier: email, password: password);
+
+  @override
   Future<SessionTokens> refreshVerifiedEmailSession() async {
     final error = verifiedEmailError;
     if (error != null) throw error;
