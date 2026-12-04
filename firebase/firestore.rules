@@ -82,13 +82,18 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'displayName', 'createdAt'])
           && request.resource.data.uid == uid
           && request.resource.data.uid == resource.data.uid
+          // Client-side membership changes are limited to non-admin users.
+          // Admin membership recovery is a project-owner operation so rules
+          // cannot accidentally suspend the last active administrator.
+          && resource.data.role != 'school_admin'
           && request.resource.data.role == resource.data.role
           && request.resource.data.displayName == resource.data.displayName
           && request.resource.data.createdAt == resource.data.createdAt
           // Revocation is terminal. A revoked identity needs a separate,
           // reviewed provisioning process rather than an in-app reactivation.
           && resource.data.status != 'revoked'
-          && request.resource.data.status in ['active', 'suspended', 'revoked'];
+          // Suspended accounts are not reactivated through client rules.
+          && request.resource.data.status in ['suspended', 'revoked'];
         allow delete: if false;
       }
 
