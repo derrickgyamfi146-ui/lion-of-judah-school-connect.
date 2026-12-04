@@ -194,6 +194,7 @@ class VoiceAssistant {
     try {
       await _textToSpeech.stop();
       await _textToSpeech.setLanguage(locale);
+      await _textToSpeech.awaitSpeakCompletion(true);
       await _textToSpeech.setSpeechRate(0.42);
       await _textToSpeech.setVolume(1.0);
       final result = await _textToSpeech.speak(content);
