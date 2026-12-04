@@ -16,7 +16,7 @@ command -v age >/dev/null 2>&1 || fail "age is not installed."
 
 server_major=$(psql "$DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 \
   --tuples-only --no-align --command="SELECT current_setting('server_version_num')::integer / 10000")
-client_version=$(pg_dump --version | awk '{print $NF}')
+client_version=$(pg_dump --version | awk '{print $3}')
 client_major=${client_version%%.*}
 [[ "$server_major" == "$client_major" ]] ||
   fail "PostgreSQL server major version $server_major does not match pg_dump major version $client_major. Install matching PostgreSQL client tools."
