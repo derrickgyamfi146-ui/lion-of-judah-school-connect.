@@ -22,8 +22,8 @@ CREATE TABLE IF NOT EXISTS school_timetable_entries (
     REFERENCES school_classes(school_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, subject_id)
     REFERENCES subjects(school_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (school_id, teacher_user_id, (('teacher')::text))
-    REFERENCES school_memberships(school_id, user_id, role) ON DELETE RESTRICT,
+  FOREIGN KEY (school_id, teacher_user_id)
+    REFERENCES school_memberships(school_id, user_id) ON DELETE RESTRICT,
   FOREIGN KEY (school_id, created_by)
     REFERENCES school_memberships(school_id, user_id) ON DELETE RESTRICT,
   UNIQUE (school_id, id)
