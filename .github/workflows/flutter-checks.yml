@@ -267,6 +267,8 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0019_school_member_invitations.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0020_school_timetable_calendar.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0021_secure_student_user_links.sql
 
       - name: Run synthetic integrity tests
         env:
@@ -278,6 +280,8 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/tests/0002_row_level_security.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/tests/0003_fee_payment_reversals.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/tests/0004_student_account_links.sql
 
       - name: Verify encrypted PostgreSQL backup and clean-database restore
         env:
