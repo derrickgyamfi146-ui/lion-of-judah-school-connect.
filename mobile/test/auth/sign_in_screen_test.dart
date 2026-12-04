@@ -129,7 +129,7 @@ void main() {
     ));
 
     await _chooseRole(tester, 'Administrator');
-    const code = 'z'.padRight(43, 'z');
+    final code = 'z'.padRight(43, 'z');
     await tester.enterText(
       find.byKey(const Key('administrator-activation-code')),
       code,
