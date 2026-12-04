@@ -10,6 +10,20 @@ Do not change the Android organization, Flutter project name, namespace or appli
 
 The routine CI workflow builds an unsigned/debug APK for testing only. It is not the production release path.
 
+## Production database encryption check
+
+Before it checks signing secrets or builds a signed package, the manual release workflow runs
+`mobile/scripts/verify_local_database_encryption.py`. This source-level guard rejects the
+plain `sqflite` production driver and requires a SQLCipher driver import, a declared SQLCipher
+dependency, an encryption key passed into the database-open call, and a visible secure-storage
+key read. Routine CI also unit-tests the guard.
+
+**This check is only a backstop against an obvious plaintext-driver release.** It does not prove
+migration safety, WAL/SHM handling, crash recovery, key backup, replacement-device restore,
+physical-device behavior or real-world data equivalence. Those still require the full test
+matrix and school approval in `docs/LOCAL_DATABASE_ENCRYPTION_MIGRATION.md`. The guard
+currently blocks because production `LocalDatabase` still imports ordinary `sqflite`.
+
 ## Signed release workflow
 
 The manual workflow is `.github/workflows/android-release.yml`. It builds a signed Android App Bundle (AAB) and APK only after all required protected settings are present. The workflow does not generate a new signing key, does not upload a key to the repository, does not publish to the Play Store and does not deploy the backend.
