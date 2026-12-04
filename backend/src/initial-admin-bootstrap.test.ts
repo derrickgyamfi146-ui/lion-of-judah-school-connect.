@@ -1,18 +1,21 @@
-import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hashAdminActivationCode } from "./admin-activation-code.js";
 import {
   bootstrapInitialSchoolAdmin,
   validateInitialSchoolAdminInput,
   type BootstrapDatabase,
 } from "./initial-admin-bootstrap.js";
 
+const testPepper = "unit-test-only-admin-activation-pepper-32bytes";
+
 const input = {
   schoolName: "Lion of Judah International School",
   adminDisplayName: "Approved School Administrator",
   firebaseUid: "firebase-uid-approved-by-school",
   operatorReference: "Synthetic school-approved operator",
-  activationCode: "a".repeat(43),
+  activationCode: "01234567",
+  activationCodePepper: testPepper,
 };
 
 class FakeDatabase implements BootstrapDatabase {
@@ -71,13 +74,15 @@ test("validates and normalizes the initial admin input", () => {
     adminDisplayName: "  Approved Admin  ",
     firebaseUid: "  firebase-uid-approved-by-school  ",
     operatorReference: "  Synthetic school-approved operator  ",
-    activationCode: "  " + "a".repeat(43) + "  ",
+    activationCode: "  01234567  ",
+    activationCodePepper: testPepper,
   }), {
     schoolName: "Lion of Judah International School",
     adminDisplayName: "Approved Admin",
     firebaseUid: "firebase-uid-approved-by-school",
     operatorReference: "Synthetic school-approved operator",
-    activationCode: "a".repeat(43),
+    activationCode: "01234567",
+    activationCodePepper: testPepper,
     locale: "en-GH",
   });
 });
@@ -121,7 +126,7 @@ test("creates the school, administrator, membership and audit event in one trans
   assert.ok(activationInsert);
   assert.equal(
     activationInsert.values[3],
-    createHash("sha256").update(input.activationCode).digest("hex"),
+    hashAdminActivationCode(input.activationCode, input.activationCodePepper),
   );
   assert.notEqual(activationInsert.values[3], input.activationCode);
   assert.match(sql, /initial_school_admin_created_pending_activation/);
