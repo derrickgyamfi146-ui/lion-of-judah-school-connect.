@@ -184,11 +184,19 @@ jobs:
       - name: Validate OpenAPI YAML syntax
         run: ruby -e 'require "yaml"; YAML.load_file("backend/openapi.yaml")'
 
-      - name: Install PostgreSQL 16 and age clients
+      - name: Install age and configure PostgreSQL 16 client tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes postgresql-client-16 age
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          sudo apt-get install --yes age
+          mkdir -p "$RUNNER_TEMP/postgres16-bin"
+          for tool in pg_dump pg_restore psql; do
+            cat > "$RUNNER_TEMP/postgres16-bin/$tool" <<EOF
+          #!/usr/bin/env bash
+          exec docker run --rm --network host -i --entrypoint "$tool" postgres:16 "\$@"
+          EOF
+            chmod 700 "$RUNNER_TEMP/postgres16-bin/$tool"
+          done
+          echo "$RUNNER_TEMP/postgres16-bin" >> "$GITHUB_PATH"
 
       - name: Apply core schema migration
         env:
