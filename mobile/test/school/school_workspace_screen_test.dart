@@ -49,10 +49,10 @@ void main() {
     await tester.tap(find.text('Timetable & calendar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('No timetable added'), findsOneWidget);
+    expect(find.text('No timetable lessons have been added yet.'), findsOneWidget);
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
-    expect(find.text('No school events added'), findsOneWidget);
+    expect(find.text('No school events have been published.'), findsOneWidget);
   });
 
   testWidgets('school administrators receive the separate staff directory tool', (tester) async {
