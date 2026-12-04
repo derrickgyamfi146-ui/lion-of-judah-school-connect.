@@ -1457,7 +1457,7 @@ test("archived academic years block term reactivation", async () => {
     },
   });
   const response = await fetch(
-    "http://127.0.0.1:" + new URL(api.url).port + "/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/terms/20000000-0000-4000-8000-000000000011",
+    "${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/terms/20000000-0000-4000-8000-000000000011",
     {
       method: "PATCH",
       headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
