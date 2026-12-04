@@ -278,6 +278,20 @@ class _SchoolContactInboxScreenState extends State<SchoolContactInboxScreen> {
     appBar: AppBar(
       title: const Text('Parent contact inbox'),
       actions: [
+        PopupMenuButton<VoiceLanguageChoice>(
+          tooltip: 'Read-aloud language',
+          onSelected: (value) => setState(() => _voiceLanguage = value),
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: VoiceLanguageChoice.english,
+              child: Text('Read aloud in English'),
+            ),
+            PopupMenuItem(
+              value: VoiceLanguageChoice.twi,
+              child: Text('Read aloud in Twi'),
+            ),
+          ],
+        ),
         IconButton(
           tooltip: 'Refresh',
           onPressed: () => setState(() => _requests = widget.api.fetchGuardianContactRequests(widget.schoolId)),
