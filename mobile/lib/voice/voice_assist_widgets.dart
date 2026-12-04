@@ -188,10 +188,11 @@ class VoiceReadAloudButton extends StatefulWidget {
 
 class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
+  final Object _speechOwner = Object();
   bool _busy = false;
 
   Future<void> _stop() async {
-    await _voice.stopSpeaking();
+    await _voice.stopSpeaking(owner: _speechOwner);
     if (mounted) setState(() => _busy = false);
   }
 
@@ -202,6 +203,7 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
       final started = await _voice.speak(
         widget.text,
         language: widget.language,
+        owner: _speechOwner,
       );
       if (!started && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -222,6 +224,22 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant VoiceReadAloudButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_busy &&
+        (oldWidget.text != widget.text ||
+            oldWidget.language != widget.language)) {
+      unawaited(_stop());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_busy) unawaited(_voice.stopSpeaking(owner: _speechOwner));
+    super.dispose();
   }
 
   @override
