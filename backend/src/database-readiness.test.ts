@@ -16,6 +16,9 @@ test("school database readiness passes only when the database reports every gate
   assert.match(queryText, /rolsuper/);
   assert.match(queryText, /rolbypassrls/);
   assert.match(queryText, /pg_has_role/);
+  assert.match(queryText, /server_version_num/);
+  assert.match(queryText, /'SET'/);
+  assert.match(queryText, /'MEMBER'/);
   assert.match(queryText, /relowner/);
   assert.match(queryText, /relrowsecurity/);
   assert.match(queryText, /public\.fee_payment_reversals/);
