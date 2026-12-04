@@ -305,11 +305,29 @@ jobs:
           ALTER TABLE public.school_memberships OWNER TO bootstrap_operator;
           ALTER TABLE public.audit_events OWNER TO bootstrap_operator;
           ALTER TABLE public.staff_profiles OWNER TO bootstrap_operator;
+
+          CREATE ROLE readiness_runtime
+            LOGIN PASSWORD 'test_readiness_password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          GRANT school_app_api TO readiness_runtime WITH SET TRUE;
+
+          CREATE ROLE readiness_non_member
+            LOGIN PASSWORD 'test_readiness_password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+
+          CREATE ROLE readiness_no_set
+            LOGIN PASSWORD 'test_readiness_password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          GRANT school_app_api TO readiness_no_set WITH SET FALSE;
           SQL
 
       - name: Test initial administrator bootstrap against PostgreSQL
         env:
           BOOTSTRAP_TEST_DATABASE_URL: postgresql://bootstrap_operator:test_bootstrap_password@localhost:5432/school_app_test
+          READINESS_TEST_DATABASE_URL: postgresql://readiness_runtime:test_readiness_password@localhost:5432/school_app_test
+          READINESS_TEST_NON_MEMBER_DATABASE_URL: postgresql://readiness_non_member:test_readiness_password@localhost:5432/school_app_test
+          READINESS_TEST_NO_SET_DATABASE_URL: postgresql://readiness_no_set:test_readiness_password@localhost:5432/school_app_test
+          READINESS_TEST_ADMIN_DATABASE_URL: postgresql://school_app:test_only_password@localhost:5432/school_app_test
         run: npm test --prefix backend
 
       - name: Verify guardian provisioning does not create a child link

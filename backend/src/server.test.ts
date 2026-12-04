@@ -12,6 +12,7 @@ async function startApi(options?: {
   query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
   rateLimitMaxRequests?: number;
   guardianLinkRequestRateLimitMaxRequests?: number;
+  readiness?: () => Promise<boolean>;
 }) {
   const database: UserDatabase = {
     async withUser<T>(
@@ -34,6 +35,7 @@ async function startApi(options?: {
       },
     },
     database,
+    ...(options?.readiness ? { readiness: options.readiness } : {}),
     ...(options?.rateLimitMaxRequests === undefined
       ? {}
       : { rateLimitMaxRequests: options.rateLimitMaxRequests }),
@@ -62,6 +64,26 @@ test("health endpoint is available without a user session", async () => {
   const response = await fetch(`${api.url}/health`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json().then((x: unknown) => (x as { status: string }).status), "ok");
+});
+
+test("readiness endpoint reports not ready when database prerequisites fail", async () => {
+  const api = await startApi({
+    authenticated: false,
+    readiness: async () => false,
+  });
+  const response = await fetch(`${api.url}/ready`);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json() as { status: string }).status, "not_ready");
+});
+
+test("readiness endpoint reports ready only after its prerequisite check passes", async () => {
+  const api = await startApi({
+    authenticated: false,
+    readiness: async () => true,
+  });
+  const response = await fetch(`${api.url}/ready`);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json() as { status: string }).status, "ready");
 });
 
 test("API responses include defensive security headers", async () => {

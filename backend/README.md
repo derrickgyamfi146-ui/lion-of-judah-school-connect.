@@ -11,7 +11,7 @@ An optional Cloudflare Workers entry point is being evaluated under `worker/` wi
 The Node.js 22 + TypeScript service is in `src/`.
 
 - `GET /health`: process health.
-- `GET /ready`: database readiness.
+- `GET /ready`: fail-closed database readiness. It checks that the latest required schema (including fee reversals) exists, the API role is present and can be selected by the runtime login, neither role is superuser or has `BYPASSRLS`, and neither runtime role owns protected school tables, and row-level security is enabled on each protected table.
 - `GET /v1/me`: authenticated account and active school memberships.
 - School-scoped class and student reads; administrator-only student registration.
 - School-scoped attendance history and offline attendance submission with idempotency receipts.
@@ -53,7 +53,6 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 - No production hosting, database, backups or tested restore procedure.
 - A one-time, trusted operator CLI provisions the first school and school administrator; it rejects runtime API credentials and non-empty databases. PostgreSQL CI exercises a successful run, rollback safeguards and a rejected second run. It has not been run against production because no production database exists.
 - Additional teacher, guardian and staff mapping now has a separate trusted operator CLI. It requires a school approval reference, a pre-created Firebase UID, an active school and a schema-owner connection. It cannot create school admins, reactivate accounts, verify guardian-child links or assign teachers to classes. PostgreSQL CI exercises teacher and guardian provisioning and a safe retry. This is not a user-facing invitation portal.
-- No production monitoring, incident response, distributed rate limiting or independent security review.
 - No production monitoring, incident response, distributed rate limiting or independent security review.
 - Attendance sync still needs production connectivity integration and real-device offline-to-online tests.
 - Fee invoice/payment backend support exists, but Android fee screens, receipt PDF/print layout, reconciliation and reversal/refund workflow are not complete.

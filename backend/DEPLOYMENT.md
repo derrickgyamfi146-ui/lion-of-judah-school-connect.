@@ -9,7 +9,7 @@ Status: deployment packaging only. **No host, production database, domain, secre
 - Runs as the unprivileged `node` user.
 - Includes only the compiled API. SQL migrations and the one-time database-owner bootstrap CLI are intentionally not shipped in the runtime image.
 - Exposes port 8080 inside the container.
-- Provides `/health` for process health and `/ready` for API plus database readiness.
+- Provides `/health` for process health and `/ready` only when PostgreSQL is reachable, the latest required school tables and identity resolver exist, the runtime login can assume `school_app_api`, neither role is superuser or has `BYPASSRLS`, neither role owns protected school tables, and row-level security is enabled on every protected table.
 - Does not contain database passwords, Firebase service-account keys or any other environment secrets.
 
 ## Build locally or in a trusted build service
