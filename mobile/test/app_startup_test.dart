@@ -6,20 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/main.dart';
 
-Future<void> expectTextAfterScrolling(
-  WidgetTester tester,
-  Finder finder,
-) async {
-  final list = find.byType(ListView);
-  for (var attempt = 0; attempt < 12 && finder.evaluate().isEmpty; attempt++) {
-    await tester.drag(list, const Offset(0, -500));
-    await tester.pumpAndSettle();
-  }
-  expect(finder, findsOneWidget);
-}
-
 void main() {
-  testWidgets('setup opens the paper-first school office workspace',
+  testWidgets('unconfigured app opens a tappable branded school workspace',
       (tester) async {
     tester.view.physicalSize = const Size(900, 1800);
     tester.view.devicePixelRatio = 1;
@@ -28,14 +16,21 @@ void main() {
 
     await tester.pumpWidget(const SchoolSetupApp(
       message: 'The shared school service is not connected yet.',
-      detail: 'Office-first setup information.',
+      detail: 'The secure school service is required.',
     ));
 
     expect(find.text('School office'), findsOneWidget);
-    await expectTextAfterScrolling(
-      tester,
-      find.text('Lion of Judah\nSchool Connect'),
-    );
+    expect(find.text('LION OF JUDAH INTERNATIONAL SCHOOL'), findsOneWidget);
+    expect(find.text('APP PREVIEW'), findsOneWidget);
+    expect(find.text('Secure school service not connected'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Modules'), findsOneWidget);
+    expect(find.text('Setup'), findsOneWidget);
+
+    await tester.tap(find.text('Modules'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('All school features'), findsOneWidget);
     for (final title in [
       'Student registration',
       'Classes and subjects',
@@ -43,13 +38,15 @@ void main() {
       'Results',
       'School fees',
       'Parent communication',
+      'Homework',
+      'Staff and duties',
+      'Timetable and events',
     ]) {
-      await expectTextAfterScrolling(tester, find.text(title));
+      expect(find.text(title), findsOneWidget);
     }
   });
 
-
-  testWidgets('office module cards open their real readiness details',
+  testWidgets('module cards open a detailed empty-state workflow',
       (tester) async {
     tester.view.physicalSize = const Size(900, 1800);
     tester.view.devicePixelRatio = 1;
@@ -58,25 +55,22 @@ void main() {
 
     await tester.pumpWidget(const SchoolSetupApp(
       message: 'The shared school service is not connected yet.',
-      detail: 'Office-first setup information.',
+      detail: 'The secure school service is required.',
     ));
 
-    await expectTextAfterScrolling(tester, find.text('Student registration'));
+    await tester.tap(find.text('Modules'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Student registration'));
     await tester.pumpAndSettle();
 
-    expect(find.text('CURRENT STATUS'), findsOneWidget);
-    expect(
-      find.textContaining('Encrypted offline drafts are implemented'),
-      findsOneWidget,
-    );
-    expect(find.text('WHAT MUST HAPPEN NEXT'), findsOneWidget);
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
-    expect(find.text('CURRENT STATUS'), findsNothing);
+    expect(find.text('What this section does'), findsOneWidget);
+    expect(find.text('Typical workflow'), findsOneWidget);
+    expect(find.text('No student records loaded'), findsOneWidget);
+    expect(find.textContaining('No example pupil names'), findsOneWidget);
+    expect(find.text('Submit securely when staff access is active'), findsOneWidget);
   });
 
-  testWidgets('setup clearly says that records are not live yet',
+  testWidgets('setup tab clearly separates completed and blocked items',
       (tester) async {
     tester.view.physicalSize = const Size(900, 1800);
     tester.view.devicePixelRatio = 1;
@@ -84,21 +78,21 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const SchoolSetupApp(
-      message: 'Secure services are not configured.',
-      detail: 'The school service is required.',
+      message: 'The shared school service is not connected yet.',
+      detail: 'The secure school service is required.',
     ));
 
-    await expectTextAfterScrolling(
-      tester,
-      find.text('Secure shared school database'),
-    );
-    await expectTextAfterScrolling(tester, find.text('Not connected'));
-    await expectTextAfterScrolling(tester, find.text('Real school records'));
-    await expectTextAfterScrolling(tester, find.text('Not loaded'));
-    await expectTextAfterScrolling(
-      tester,
-      find.textContaining('No student or parent records are stored here.'),
-    );
-    expect(find.text('Sign in'), findsNothing);
+    await tester.tap(find.text('Setup'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Setup and connection'), findsOneWidget);
+    expect(find.text('School owner approval'), findsOneWidget);
+    expect(find.text('Received'), findsOneWidget);
+    expect(find.text('Shared school database'), findsOneWidget);
+    expect(find.text('Not connected'), findsOneWidget);
+    expect(find.text('Real school records'), findsOneWidget);
+    expect(find.text('Not loaded'), findsOneWidget);
+    expect(find.text('Production data encryption and recovery'), findsOneWidget);
+    expect(find.textContaining('Do not use it to enter real school records'), findsOneWidget);
   });
 }
