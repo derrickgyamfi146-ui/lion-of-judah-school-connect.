@@ -5,11 +5,10 @@ import 'school_api_client.dart';
 import 'secure_auth_repository.dart';
 import 'session_token_store.dart';
 
-/// Firebase email/password adapter for school-provisioned accounts.
+/// Firebase email/password adapter for school-authorized accounts.
 ///
-/// Account creation is intentionally not exposed in the mobile app. A school
-/// administrator must provision and approve accounts before they can access
-/// school records. Firebase proves identity; the school API grants membership.
+/// Invitees can create a Firebase identity, but the school API grants a role
+/// only after the school-issued single-use invitation is redeemed.
 class FirebaseIdentityProviderSessionClient
     implements IdentityProviderSessionClient {
   FirebaseIdentityProviderSessionClient({FirebaseAuth? auth})
@@ -42,6 +41,73 @@ class FirebaseIdentityProviderSessionClient
         );
       }
       return await _tokensFor(user);
+    } on FirebaseAuthException catch (error) {
+      throw _mapFirebaseError(error);
+    }
+  }
+
+  @override
+  Future<SessionTokens> createAccount({
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = email.trim();
+    if (!_looksLikeEmail(normalizedEmail)) {
+      throw const AuthFailure(
+        AuthFailureCode.invalidCredentials,
+        'Enter a valid email address.',
+      );
+    }
+    if (password.length < 8) {
+      throw const AuthFailure(
+        AuthFailureCode.invalidCredentials,
+        'Use a password with at least 8 characters.',
+      );
+    }
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+      final user = credential.user;
+      if (user == null) {
+        throw const AuthFailure(
+          AuthFailureCode.unexpected,
+          'The identity service did not create the account.',
+        );
+      }
+      await user.sendEmailVerification();
+      return await _tokensFor(user);
+    } on FirebaseAuthException catch (error) {
+      throw _mapFirebaseError(error);
+    }
+  }
+
+  @override
+  Future<SessionTokens> refreshVerifiedEmailSession() async {
+    var user = _auth.currentUser;
+    if (user == null) {
+      throw const AuthFailure(
+        AuthFailureCode.sessionExpired,
+        'Sign in again to continue.',
+      );
+    }
+    try {
+      await user.reload();
+      user = _auth.currentUser;
+      if (user == null) {
+        throw const AuthFailure(
+          AuthFailureCode.sessionExpired,
+          'Your sign-in has expired. Sign in again.',
+        );
+      }
+      if (!user.emailVerified) {
+        throw const AuthFailure(
+          AuthFailureCode.emailNotVerified,
+          'Open the verification email from Firebase, tap its verification link, then return and tap “I have verified”.',
+        );
+      }
+      return await _tokensFor(user, forceRefresh: true);
     } on FirebaseAuthException catch (error) {
       throw _mapFirebaseError(error);
     }
