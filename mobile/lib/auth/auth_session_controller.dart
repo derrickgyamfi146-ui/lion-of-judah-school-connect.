@@ -63,6 +63,16 @@ class AuthSessionController {
     );
   }
 
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  }) {
+    return _repository.startMemberInvitationSignIn(
+      email: email,
+      password: password,
+    );
+  }
+
   Future<AccountContext> completeMemberInvitationRegistration({
     required String invitationCode,
   }) async {
