@@ -7,9 +7,9 @@ fail() {
   exit 1
 }
 
-: "\${RESTORE_DATABASE_URL:?Set RESTORE_DATABASE_URL to a separately provisioned restore-test database.}"
-: "\${BACKUP_AGE_IDENTITY:?Set BACKUP_AGE_IDENTITY to the protected age private identity file.}"
-: "\${RESTORE_ALLOW_EMPTY_DATABASE:?Set RESTORE_ALLOW_EMPTY_DATABASE to the exact confirmation phrase.}"
+: "${RESTORE_DATABASE_URL:?Set RESTORE_DATABASE_URL to a separately provisioned restore-test database.}"
+: "${BACKUP_AGE_IDENTITY:?Set BACKUP_AGE_IDENTITY to the protected age private identity file.}"
+: "${RESTORE_ALLOW_EMPTY_DATABASE:?Set RESTORE_ALLOW_EMPTY_DATABASE to the exact confirmation phrase.}"
 
 [[ "$RESTORE_ALLOW_EMPTY_DATABASE" == "I_HAVE_VERIFIED_TARGET_IS_EMPTY" ]] ||
   fail "Set RESTORE_ALLOW_EMPTY_DATABASE=I_HAVE_VERIFIED_TARGET_IS_EMPTY only after checking the target."
@@ -19,7 +19,7 @@ backup_file=$1
 [[ -f "$BACKUP_AGE_IDENTITY" && -s "$BACKUP_AGE_IDENTITY" ]] ||
   fail "The age private identity file is missing or empty."
 
-if [[ -n "\${DATABASE_URL:-}" && "$RESTORE_DATABASE_URL" == "$DATABASE_URL" ]]; then
+if [[ -n "${DATABASE_URL:-}" && "$RESTORE_DATABASE_URL" == "$DATABASE_URL" ]]; then
   fail "The restore target must not be the configured source database."
 fi
 
