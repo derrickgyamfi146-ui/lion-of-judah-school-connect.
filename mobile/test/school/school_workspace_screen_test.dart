@@ -22,7 +22,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('School workspace'), findsOneWidget);
+    expect(find.text('Lion of Judah'), findsOneWidget);
     expect(find.text('No classes loaded yet'), findsOneWidget);
     expect(find.text('School fees'), findsOneWidget);
     expect(find.text('School overview'), findsOneWidget);
