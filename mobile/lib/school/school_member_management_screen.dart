@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../auth/school_api_client.dart';
 
@@ -19,6 +20,7 @@ class SchoolMemberManagementScreen extends StatefulWidget {
 class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScreen> {
   late Future<List<Map<String, Object?>>> _members;
   final Set<String> _busyMemberIds = <String>{};
+  bool _creatingInvitation = false;
 
   @override
   void initState() {
@@ -69,6 +71,172 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
     }
   }
 
+  Future<void> _createInvitation() async {
+    final nameController = TextEditingController();
+    final staffNumberController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var selectedRole = 'guardian';
+
+    final details = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Invite a school member'),
+          content: SizedBox(
+            width: 420,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Enter the name and role approved by the school. The invitation code can be used once and expires after seven days.',
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: nameController,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      maxLength: 160,
+                      decoration: const InputDecoration(
+                        labelText: 'Full name',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) => value == null || value.trim().isEmpty
+                          ? 'Enter the person’s name.'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedRole,
+                      decoration: const InputDecoration(
+                        labelText: 'Account type',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'guardian', child: Text('Parent / Guardian')),
+                        DropdownMenuItem(value: 'teacher', child: Text('Teacher')),
+                        DropdownMenuItem(value: 'staff', child: Text('Other staff')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) setDialogState(() => selectedRole = value);
+                      },
+                    ),
+                    if (selectedRole != 'guardian') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: staffNumberController,
+                        maxLength: 40,
+                        decoration: const InputDecoration(
+                          labelText: 'School staff number',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) => value == null || value.trim().isEmpty
+                            ? 'Enter the school-issued staff number.'
+                            : null,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!formKey.currentState!.validate()) return;
+                Navigator.of(dialogContext).pop({
+                  'displayName': nameController.text.trim(),
+                  'role': selectedRole,
+                  'staffNumber': staffNumberController.text.trim(),
+                });
+              },
+              child: const Text('Create invitation'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    nameController.dispose();
+    staffNumberController.dispose();
+    if (details == null || !mounted) return;
+
+    setState(() => _creatingInvitation = true);
+    try {
+      final invitation = await widget.api.createSchoolMemberInvitation(
+        schoolId: widget.schoolId,
+        displayName: details['displayName']!,
+        role: details['role']!,
+        staffNumber: details['staffNumber'],
+      );
+      if (!mounted) return;
+      final code = invitation['code'] as String?;
+      if (code == null || code.length != 43) {
+        throw const SchoolApiException(
+          'invalid_member_invitation_response',
+          'The school service did not return a valid invitation code.',
+        );
+      }
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Invitation created'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('For ${details['displayName']} · ${_roleLabel(details['role']!)}'),
+              const SizedBox(height: 12),
+              const Text('Give this code privately to the person. It can be used once and expires in seven days. It will not be shown again.'),
+              const SizedBox(height: 12),
+              SelectableText(
+                code,
+                key: const Key('school-member-invitation-code'),
+                style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.1),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy code'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) {
+        setState(_reload);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Invitation created. Share the code privately; do not post it in a group.')),
+        );
+      }
+    } on SchoolApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The invitation could not be created. Check the connection and try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _creatingInvitation = false);
+    }
+  }
+
   String _roleLabel(String role) => switch (role) {
     'school_admin' => 'School administrator',
     'teacher' => 'Teacher',
@@ -82,7 +250,21 @@ class _SchoolMemberManagementScreenState extends State<SchoolMemberManagementScr
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('School accounts'), actions: [IconButton(tooltip: 'Refresh accounts', onPressed: () => setState(_reload), icon: const Icon(Icons.refresh))]),
+      appBar: AppBar(
+        title: const Text('School accounts'),
+        actions: [
+          IconButton(
+            tooltip: 'Invite parent, teacher or staff',
+            onPressed: _creatingInvitation ? null : _createInvitation,
+            icon: const Icon(Icons.person_add_alt_1),
+          ),
+          IconButton(
+            tooltip: 'Refresh accounts',
+            onPressed: () => setState(_reload),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Map<String, Object?>>>(
         future: _members,
         builder: (context, snapshot) {
