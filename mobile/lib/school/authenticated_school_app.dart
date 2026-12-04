@@ -1,7 +1,7 @@
-// ignore: deprecated_member_use
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../data/connectivity_aware_sync_coordinator.dart';
