@@ -73,6 +73,35 @@ class _MemberInvitationAcceptScreenState
     }
   }
 
+  Future<void> _signInExistingAccount() async {
+    if (_submitting || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+      _message = null;
+    });
+    try {
+      await widget.session.startMemberInvitationSignIn(
+        email: _email.text.trim(),
+        password: _password.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _verificationSent = true;
+        _message =
+            'You are signed in. We sent a verification email if this address was not verified yet. Check your email, then enter the school invitation code below.';
+      });
+    } on AuthFailure catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'The account could not be signed in. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   Future<void> _finishInvitation() async {
     if (_submitting) return;
     final code = _invitationCode.text.trim();
@@ -238,6 +267,13 @@ class _MemberInvitationAcceptScreenState
                         _error!,
                         key: const Key('invitation-registration-error'),
                         style: TextStyle(color: colors.error),
+                      ),
+                    ],
+                    if (!_verificationSent) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: _submitting ? null : _signInExistingAccount,
+                        child: const Text('Already have an account? Sign in to accept invitation'),
                       ),
                     ],
                     const SizedBox(height: 20),
