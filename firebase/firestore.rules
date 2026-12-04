@@ -44,7 +44,9 @@ service cloud.firestore {
 
     function studentBelongsToClass(schoolId, studentId, classId) {
       let student = /databases/$(database)/documents/schools/$(schoolId)/students/$(studentId);
-      return exists(student) && get(student).data.classId == classId;
+      return exists(student)
+        && get(student).data.classId == classId
+        && get(student).data.studentStatus == 'active';
     }
 
     function assignedTeacher(schoolId, classId, subjectId) {
