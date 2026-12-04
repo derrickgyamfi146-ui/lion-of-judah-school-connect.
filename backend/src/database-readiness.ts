@@ -15,7 +15,11 @@ const READINESS_QUERY = `
     AND NOT api_role.rolcanlogin
     AND NOT api_role.rolsuper
     AND NOT api_role.rolbypassrls
-    AND pg_has_role(login_role.oid, api_role.oid, 'MEMBER')
+    AND CASE
+      WHEN current_setting('server_version_num')::integer >= 160000
+        THEN pg_has_role(login_role.oid, api_role.oid, 'SET')
+      ELSE pg_has_role(login_role.oid, api_role.oid, 'MEMBER')
+    END
     AND NOT EXISTS (
       SELECT 1
         FROM pg_class protected_table
