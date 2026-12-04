@@ -2433,8 +2433,8 @@ test("student admission retries return the original record without creating a du
       if (sql.includes("INSERT INTO public.sync_operation_receipts")) {
         receiptWrites += 1;
         savedReceipt = {
-          payloadHash: String(values[4]),
-          outcome: JSON.parse(String(values[5])) as { student: typeof student },
+          payloadHash: String(values[3]),
+          outcome: JSON.parse(String(values[4])) as { student: typeof student },
         };
         return { rows: [] };
       }
