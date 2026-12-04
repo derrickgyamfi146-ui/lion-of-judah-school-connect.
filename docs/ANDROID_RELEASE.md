@@ -6,7 +6,7 @@ The generated Android package/application ID is fixed as:
 
 `gh.lionofjudah.lion_of_judah_school_connect`
 
-Do not change the Android organization, Flutter project name, namespace or application ID after the first school release. Android treats a different application ID as a different app; it will not install over the existing app and cannot update its stored app data.
+Do not change the Android organization, Flutter project name, namespace or application ID after the first school release. The Firebase `google-services.json` Android `package_name` must remain identical to this ID. Android treats a different application ID as a different app; it will not install over the existing app and cannot update its stored app data.
 
 The routine CI workflow builds an unsigned/debug APK for testing only. It is not the production release path.
 
