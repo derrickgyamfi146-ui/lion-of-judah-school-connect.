@@ -208,6 +208,35 @@ void main() {
       coordinator.close();
     });
 
+    test('keeps payment pending when the server returns an empty receipt', () async {
+      final coordinator = FeePaymentSyncCoordinator(
+        apiBaseUri: Uri.parse('https://school.example'),
+        accessTokenProvider: () async => 'test-token',
+        httpClient: MockClient((_) async => http.Response(
+          jsonEncode({
+            'status': 'accepted',
+            'receiptNumber': '   ',
+          }),
+          200,
+        )),
+        localDatabase: localDatabase,
+      );
+
+      await expectLater(
+        coordinator.syncPending(schoolId: schoolId, actorUserId: actorUserId),
+        throwsA(
+          isA<FeePaymentSyncException>()
+              .having((error) => error.code, 'code', 'invalid_server_response'),
+        ),
+      );
+
+      expect((await _row(rawDatabase, 'sync_outbox'))['sync_state'], 'pending');
+      expect((await _row(rawDatabase, 'sync_outbox'))['last_error'], isNull);
+      expect((await _row(rawDatabase, 'fee_payment_drafts'))['sync_state'], 'pending');
+      expect((await _row(rawDatabase, 'fee_payment_drafts'))['receipt_number'], isNull);
+      coordinator.close();
+    });
+
     test('does not treat an ordinary client rejection as retryable', () async {
       final coordinator = FeePaymentSyncCoordinator(
         apiBaseUri: Uri.parse('https://school.example'),
