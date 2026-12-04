@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { AuthenticatedRequestRateLimiter } from "./request-rate-limiter.js";
 import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -1867,15 +1867,52 @@ async function route(
     const admissionNumber = typeof input.admissionNumber === "string" ? input.admissionNumber.trim() : "";
     const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
     const classId = input.classId === undefined || input.classId === null || input.classId === "" ? null : input.classId;
+    const operationId = input.operationId === undefined ? null : input.operationId;
     if (!admissionNumber || admissionNumber.length > 40
         || !displayName || displayName.length > 160
         || (classId !== null && (typeof classId !== "string" || !isUuid(classId)))) {
       throw new ApiError(400, "INVALID_STUDENT", "Admission number must be 1–40 characters, learner name 1–160 characters, and classId must be a valid class ID or omitted.");
     }
+    if (operationId !== null && (typeof operationId !== "string" || !isUuid(operationId))) {
+      throw new ApiError(400, "INVALID_OPERATION_ID", "The admission operation ID is invalid.");
+    }
+    const payloadHash = operationId === null ? null : createHash("sha256")
+      .update(JSON.stringify({ admissionNumber, displayName, classId }))
+      .digest("hex");
+    let replayed = false;
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const role = await assertSchoolMembership(db, userId, schoolId);
       if (role !== "school_admin") {
         throw new ApiError(403, "STUDENT_ADMISSION_DENIED", "Only school administrators can register students.");
+      }
+      if (operationId !== null && payloadHash !== null) {
+        await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [operationId]);
+        const previous = await db.query(
+          `SELECT school_id::text AS "schoolId", actor_user_id::text AS "actorUserId",
+                  operation_type AS "operationType", payload_sha256 AS "payloadHash",
+                  outcome_status AS "outcomeStatus", outcome_json AS outcome
+             FROM public.sync_operation_receipts
+            WHERE operation_id = $1`,
+          [operationId],
+        );
+        if (previous.rows[0]) {
+          const receipt = previous.rows[0];
+          if (receipt.schoolId !== schoolId || receipt.actorUserId !== userId
+              || receipt.operationType !== "student.admission"
+              || receipt.payloadHash !== payloadHash
+              || receipt.outcomeStatus !== "accepted") {
+            throw new ApiError(409, "STUDENT_ADMISSION_OPERATION_CONFLICT", "This saved admission could not be matched to its original submission. Keep the draft for school review.");
+          }
+          const outcome = receipt.outcome;
+          const savedStudent = typeof outcome === "object" && outcome !== null && !Array.isArray(outcome)
+            ? (outcome as Record<string, unknown>).student
+            : undefined;
+          if (typeof savedStudent !== "object" || savedStudent === null || Array.isArray(savedStudent)) {
+            throw new Error("The saved student admission receipt is incomplete.");
+          }
+          replayed = true;
+          return savedStudent as Record<string, unknown>;
+        }
       }
       if (classId !== null) {
         const activeClass = await db.query(
@@ -1921,6 +1958,15 @@ async function route(
            VALUES ($1, $2, 'student_admitted', 'student', $3, $4::jsonb)`,
           [schoolId, userId, inserted.rows[0].id, JSON.stringify({ classAssigned: classId !== null })],
         );
+        if (operationId !== null && payloadHash !== null) {
+          await db.query(
+            `INSERT INTO public.sync_operation_receipts(
+               operation_id, school_id, actor_user_id, operation_type,
+               payload_sha256, outcome_status, outcome_json
+             ) VALUES ($1,$2,$3,'student.admission',$4,'accepted',$5::jsonb)`,
+            [operationId, schoolId, userId, payloadHash, JSON.stringify({ student: inserted.rows[0] })],
+          );
+        }
         return inserted.rows[0];
       } catch (error) {
         if (isDatabaseConstraintError(error)) {
@@ -1929,7 +1975,7 @@ async function route(
         throw error;
       }
     });
-    return { status: 201, body: body as Record<string, unknown> };
+    return { status: replayed ? 200 : 201, body: body as Record<string, unknown> };
   }
 
   const studentMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/students$/);
