@@ -23,6 +23,7 @@ This document distinguishes implemented code from a deployable school system. A 
 - School administrators can create academic years, terms within a year, classes within a year, and subjects through school-scoped API endpoints.
 - Mobile administrator Academic Setup screen supports date-picker forms and authenticated creation for those academic structures.
 - Teacher assignment API and administrator screen support assigning active teachers to classes, subjects, and academic years. Administrators can archive or reactivate an assignment without deleting it; historical attendance and results remain intact.
+- School administrators can archive or reactivate academic years, terms, classes and subjects from Academic Setup. State changes are school-scoped and audited; active students/teacher assignments block unsafe class or subject archiving, active child terms/classes block academic-year archiving, and historical attendance/results/fees remain intact. A term or class cannot be reactivated while its academic year is archived.
 - Local sign-out lifecycle checks pending/failed/conflicted work, asks for confirmation when work remains, clears downloaded school snapshots, and preserves queued drafts/outbox records.
 - Encrypted offline student-registration drafts, actor/school isolation, draft review details, and search by student name or admission number.
 - Authenticated workspace keeps permitted administrator tools visible even when no class roster is cached; general staff, platform-owner, and not-yet-enabled student roles do not receive the teacher/administrator workspace.
@@ -49,17 +50,16 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 
 ## Next implementation sequence
 
-1. Extend safe archive/reactivate controls to academic years, terms, classes, and subjects, preserving records already referenced by attendance, results, and fees. Teacher-assignment archive/reactivate is now implemented with school-admin-only API authorization.
-2. Complete controlled school-admin workflows for admissions, guardian verification, staff assignments, and account provisioning.
-3. Finish parent-facing accessibility and communication improvements, then test every role against the deployed service.
-4. Prepare the live service configuration: Firebase issuer/JWKS/audience, server secrets, backups, restore and revocation checks. The owner has already authorised the project; record the owner-designated administrator and operational settings as part of rollout rather than treating development as blocked.
+1. Complete controlled school-admin workflows for admissions, guardian verification, staff assignments, and account provisioning.
+2. Finish parent-facing accessibility and communication improvements, including Twi/English parent guidance and voice-note workflows, then test every role against the deployed service.
+3. Prepare the live service configuration: Firebase issuer/JWKS/audience, server secrets, backups, restore and revocation checks. The owner has already authorised the project; record the owner-designated administrator and operational settings as part of rollout rather than treating development as blocked.
 
 ## Not yet production-ready
 
 - Without a build-time HTTPS `SCHOOL_API_BASE_URL`, `mobile/lib/main.dart` opens the paper-first office setup screen. With a valid URL, it initializes Firebase and opens the authenticated sign-in/workspace flow; the school service is still required for real access.
 - Firebase Authentication email/password is the selected and wired identity integration, and Firebase Android client configuration is present. The Email/Password method still needs to be verified/enabled in the Firebase Console, and approved staff accounts must be provisioned.
 - No production HTTPS API or continuously available PostgreSQL host has been provisioned.
-- No production secrets, signing/release pipeline, backup destination, or tested restore process is configured.
+- No production API/database secrets, permanent Android signing secrets, backup destination, or tested restore process are configured. The signed test/production workflows are implemented but require the school-owned signing key and release-gate configuration before use.
 - Development permission has been given by the school owner. Before loading real student data, configure the owner-designated school administrator, role assignments, approved hosting, backup/restore responsibilities, and the agreed privacy and retention settings. These are rollout configuration tasks, not a request for another general development permission.
 - The current CI APK is a debug build, not a signed production release.
 - Process-local API rate limiting is defense-in-depth only; a multi-instance production deployment needs shared gateway/proxy limits.
