@@ -68,6 +68,16 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
+  IF p_role IN ('teacher', 'staff') AND EXISTS (
+    SELECT 1
+      FROM public.staff_profiles sp
+     WHERE sp.school_id = p_school_id
+       AND sp.staff_number = trim(p_staff_number)
+  ) THEN
+    RAISE EXCEPTION 'Staff number already exists in this school'
+      USING ERRCODE = 'unique_violation';
+  END IF;
+
   INSERT INTO public.school_member_invitations
     (school_id, display_name, role, staff_number, created_by, code_sha256, expires_at)
   VALUES
@@ -185,11 +195,13 @@ BEGIN
 
   SELECT * INTO invitation
     FROM public.school_member_invitations i
+   JOIN public.schools school ON school.id = i.school_id
    WHERE i.code_sha256 = p_code_sha256
      AND i.accepted_at IS NULL
      AND i.revoked_at IS NULL
      AND i.expires_at > now()
-   FOR UPDATE;
+     AND school.status = 'active'
+   FOR UPDATE OF i;
 
   IF NOT FOUND THEN
     RETURN false;
