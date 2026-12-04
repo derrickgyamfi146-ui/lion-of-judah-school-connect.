@@ -21,6 +21,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/SECURITY.md` — role permissions and security requirements.
 - `docs/LOCAL_DATABASE_ENCRYPTION_MIGRATION.md` — SQLCipher evidence, key recovery, crash-safe migration and encryption release gates.
 - `docs/ANDROID_SECURE_STORAGE_KEY_BACKUP_REVIEW.md` — Android Keystore, secure-preference backup and lost-device risks.
+- `docs/VOICE_ASSISTANCE.md` — parent/staff voice dictation and read-aloud, supported-language checks, microphone permission and the distinction between dictated text and audio notes.
 - `docs/ANDROID_DATABASE_PROMOTION_RECOVERY_POC.md` — emulator-tested file-promotion recovery proof and remaining production requirements.
 - `docs/AUTH_AND_ACCESS_CONTROL.md` — account, membership, and authorization lifecycle.
 - `docs/FIREBASE_SETUP.md` — Firebase email/password setup and security release gates.
@@ -43,6 +44,7 @@ The repository contains:
 - A PostgreSQL school schema, row-level security policies and synthetic security tests.
 - A Node.js/TypeScript API with JWT verification, account/class/student reads, attendance, fee, guardian-contact and other foundational endpoints.
 - Firebase email/password identity integration in the Android app. Firebase initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied at build time.
+- Optional phone-native voice dictation and read-aloud controls in parent contact, the school inbox, announcements and homework. Dictation is inserted as editable text and the user reviews it before sending; there is no always-listening microphone, audio upload or stored voice-note feature. Twi is enabled only when the phone exposes a matching speech/TTS locale.
 - An Android attendance sync coordinator with a manual sync action and role-scoped foreground retry for already-saved attendance (teacher/school-admin) and fee payments (school-admin). Retries start after verified sign-in/session restoration, network return or app resume; no Android background sync is promised while the app is closed. Production API deployment and real-device offline-to-online tests remain outstanding.
 - An isolated SQLCipher Android-emulator proof-of-concept for the version-16 local schema. The 18-test suite now covers schema export, multi-row preservation in key tables, encrypted WAL sidecar contents, wrong-key/plain-SQLite rejection, test-key storage and simulated crash/key-loss recovery. It does not activate production encryption or prove a live-device migration, physical-device recovery or school-approved key recovery.
 
