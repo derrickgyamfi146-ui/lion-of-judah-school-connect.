@@ -198,7 +198,9 @@ test("invitation redemption binds membership to the verified Firebase token subj
     body: JSON.stringify({ code }),
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { accepted: true });
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.accepted, true);
+  assert.equal(typeof body.requestId, "string");
   assert.match(statement, /redeem_school_member_invitation/);
   assert.equal(values[0], "test-identity-subject");
   assert.equal(values[1], createHash("sha256").update(code, "utf8").digest("hex"));
