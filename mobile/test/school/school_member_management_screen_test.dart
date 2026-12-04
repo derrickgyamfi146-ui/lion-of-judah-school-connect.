@@ -97,6 +97,7 @@ void main() {
     await tester.tap(find.byTooltip('Invite parent, teacher or staff'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Approved Parent');
+    await tester.ensureVisible(find.text('Create invitation'));
     await tester.tap(find.text('Create invitation'));
     await tester.pumpAndSettle();
 
