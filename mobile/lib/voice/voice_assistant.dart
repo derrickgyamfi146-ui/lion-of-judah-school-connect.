@@ -6,6 +6,45 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 enum VoiceLanguageChoice { english, twi }
 
+/// A resource session belongs to the widget that explicitly started it.
+/// Generation numbers prevent an older async start/stop from taking control
+/// back after a newer widget has claimed the resource.
+class VoiceSessionOwnership {
+  Object? _owner;
+  int _generation = 0;
+
+  Object? get owner => _owner;
+
+  int claim(Object owner) {
+    _owner = owner;
+    return ++_generation;
+  }
+
+  bool owns(Object owner) => identical(_owner, owner);
+
+  bool isCurrent(Object owner, int generation) =>
+      identical(_owner, owner) && generation == _generation;
+
+  Object? release({Object? owner, int? generation}) {
+    if (owner != null && !owns(owner)) return null;
+    if (generation != null && generation != _generation) return null;
+    final released = _owner;
+    _owner = null;
+    _generation++;
+    return released;
+  }
+}
+
+class VoiceListeningEvent {
+  const VoiceListeningEvent({
+    required this.owner,
+    required this.isListening,
+  });
+
+  final Object owner;
+  final bool isListening;
+}
+
 extension VoiceLanguageChoiceLabel on VoiceLanguageChoice {
   String get label => switch (this) {
         VoiceLanguageChoice.english => 'English',
@@ -92,22 +131,37 @@ class VoiceAssistant {
 
   final SpeechToText _speech = SpeechToText();
   final FlutterTts _textToSpeech = FlutterTts();
-  final StreamController<bool> _listeningChanges =
-      StreamController<bool>.broadcast();
+  final StreamController<VoiceListeningEvent> _listeningChanges =
+      StreamController<VoiceListeningEvent>.broadcast();
+  final VoiceSessionOwnership _dictationOwnership = VoiceSessionOwnership();
+  final VoiceSessionOwnership _speechOwnership = VoiceSessionOwnership();
 
   Future<bool>? _speechInitialization;
   bool _speechAvailable = false;
+  int _dictationRequestGeneration = 0;
 
-  Stream<bool> get listeningChanges => _listeningChanges.stream;
+  Stream<VoiceListeningEvent> get listeningChanges => _listeningChanges.stream;
   bool get isListening => _speech.isListening;
+  bool ownsDictation(Object owner) => _dictationOwnership.owns(owner);
 
   Future<bool> _ensureSpeechInitialized() {
     return _speechInitialization ??= _speech.initialize(
       onStatus: (status) {
-        _listeningChanges.add(status == 'listening');
+        final owner = _dictationOwnership.owner;
+        if (owner == null) return;
+        final listening = status == 'listening';
+        if (!listening) _dictationOwnership.release(owner: owner);
+        _listeningChanges.add(
+          VoiceListeningEvent(owner: owner, isListening: listening),
+        );
       },
       onError: (_) {
-        _listeningChanges.add(false);
+        final owner = _dictationOwnership.release();
+        if (owner != null) {
+          _listeningChanges.add(
+            VoiceListeningEvent(owner: owner, isListening: false),
+          );
+        }
       },
     ).then((available) {
       _speechAvailable = available;
@@ -151,61 +205,132 @@ class VoiceAssistant {
 
   Future<bool> startDictation({
     required String localeId,
+    required Object owner,
     required void Function(SpeechRecognitionResult result) onResult,
   }) async {
-    if (!await _ensureSpeechInitialized() || !_speechAvailable) return false;
+    // Claim the request before any asynchronous initialization. This lets a
+    // newer tap or widget disposal cancel an older start that is still waiting
+    // for the phone's speech service to initialize.
+    final requestGeneration = ++_dictationRequestGeneration;
+    final previousOwner = _dictationOwnership.release();
+    if (previousOwner != null) {
+      _listeningChanges.add(
+        VoiceListeningEvent(owner: previousOwner, isListening: false),
+      );
+    }
+    final generation = _dictationOwnership.claim(owner);
+
+    if (!await _ensureSpeechInitialized() || !_speechAvailable) {
+      final releasedOwner = _dictationOwnership.release(
+        owner: owner,
+        generation: generation,
+      );
+      if (releasedOwner != null) {
+        _listeningChanges.add(
+          VoiceListeningEvent(owner: releasedOwner, isListening: false),
+        );
+      }
+      return false;
+    }
+    if (requestGeneration != _dictationRequestGeneration ||
+        !_dictationOwnership.isCurrent(owner, generation)) {
+      return false;
+    }
+
     try {
       if (_speech.isListening) await _speech.stop();
+      if (requestGeneration != _dictationRequestGeneration ||
+          !_dictationOwnership.isCurrent(owner, generation)) {
+        return false;
+      }
       await _speech.listen(
-        onResult: onResult,
+        onResult: (result) {
+          if (_dictationOwnership.isCurrent(owner, generation)) {
+            onResult(result);
+          }
+        },
         listenOptions: SpeechListenOptions(
           localeId: localeId,
           listenFor: const Duration(seconds: 30),
           pauseFor: const Duration(seconds: 4),
         ),
       );
-      _listeningChanges.add(_speech.isListening);
-      return _speech.isListening;
+      if (!_dictationOwnership.isCurrent(owner, generation)) return false;
+      final listening = _speech.isListening;
+      if (!listening) {
+        _dictationOwnership.release(owner: owner, generation: generation);
+      }
+      _listeningChanges.add(
+        VoiceListeningEvent(owner: owner, isListening: listening),
+      );
+      return listening;
     } catch (_) {
-      _listeningChanges.add(false);
+      final releasedOwner = _dictationOwnership.release(
+        owner: owner,
+        generation: generation,
+      );
+      if (releasedOwner != null) {
+        _listeningChanges.add(
+          VoiceListeningEvent(owner: releasedOwner, isListening: false),
+        );
+      }
       return false;
     }
   }
 
-  Future<void> stopDictation() async {
+  Future<void> stopDictation({Object? owner}) async {
+    // A stale widget must not cancel a newer owner's pending initialization.
+    if (owner != null && !_dictationOwnership.owns(owner)) return;
+    _dictationRequestGeneration++;
+    final releasedOwner = _dictationOwnership.release(owner: owner);
+    if (releasedOwner == null) return;
+    _listeningChanges.add(
+      VoiceListeningEvent(owner: releasedOwner, isListening: false),
+    );
     try {
       await _speech.stop();
     } catch (_) {
       // The screen still keeps any words already recognized.
-    } finally {
-      _listeningChanges.add(false);
     }
   }
 
   Future<bool> speak(
     String text, {
     required VoiceLanguageChoice language,
+    required Object owner,
   }) async {
     final content = text.trim();
     if (content.isEmpty) return false;
-    final languages = await availableTextToSpeechLanguages();
-    final locale = selectTextToSpeechLocale(languages, language);
-    if (locale == null) return false;
+    final generation = _speechOwnership.claim(owner);
 
     try {
       await _textToSpeech.stop();
+      if (!_speechOwnership.isCurrent(owner, generation)) return false;
+
+      final languages = await availableTextToSpeechLanguages();
+      if (!_speechOwnership.isCurrent(owner, generation)) return false;
+      final locale = selectTextToSpeechLocale(languages, language);
+      if (locale == null) return false;
+
       await _textToSpeech.setLanguage(locale);
+      if (!_speechOwnership.isCurrent(owner, generation)) return false;
       await _textToSpeech.awaitSpeakCompletion(true);
       await _textToSpeech.setSpeechRate(0.42);
       await _textToSpeech.setVolume(1.0);
+      if (!_speechOwnership.isCurrent(owner, generation)) return false;
       final result = await _textToSpeech.speak(content);
-      return result == 1 || result == '1';
+      return _speechOwnership.isCurrent(owner, generation) &&
+          (result == 1 || result == '1');
     } catch (_) {
       return false;
+    } finally {
+      _speechOwnership.release(owner: owner, generation: generation);
     }
   }
 
-  Future<void> stopSpeaking() async {
+  Future<void> stopSpeaking({Object? owner}) async {
+    final releasedOwner = _speechOwnership.release(owner: owner);
+    if (releasedOwner == null) return;
     try {
       await _textToSpeech.stop();
     } catch (_) {

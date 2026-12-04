@@ -2,6 +2,70 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lion_of_judah_school_connect/voice/voice_assistant.dart';
 
 void main() {
+  group('VoiceSessionOwnership', () {
+    test('a stale microphone control cannot release the current session', () {
+      final ownership = VoiceSessionOwnership();
+      final firstWidget = Object();
+      final secondWidget = Object();
+
+      final firstGeneration = ownership.claim(firstWidget);
+      expect(ownership.isCurrent(firstWidget, firstGeneration), isTrue);
+
+      final secondGeneration = ownership.claim(secondWidget);
+      expect(ownership.owns(secondWidget), isTrue);
+      expect(ownership.isCurrent(secondWidget, secondGeneration), isTrue);
+      expect(ownership.isCurrent(firstWidget, firstGeneration), isFalse);
+
+      // A disposed first widget cannot stop the second widget's microphone.
+      expect(ownership.release(owner: firstWidget), isNull);
+      expect(ownership.owns(secondWidget), isTrue);
+      expect(ownership.release(owner: secondWidget), same(secondWidget));
+      expect(ownership.owns(secondWidget), isFalse);
+    });
+
+    test('an old async generation cannot reclaim a newer session', () {
+      final ownership = VoiceSessionOwnership();
+      final firstWidget = Object();
+      final secondWidget = Object();
+
+      final firstGeneration = ownership.claim(firstWidget);
+      final secondGeneration = ownership.claim(secondWidget);
+
+      expect(ownership.isCurrent(firstWidget, firstGeneration), isFalse);
+      expect(ownership.isCurrent(secondWidget, secondGeneration), isTrue);
+      expect(ownership.release(owner: firstWidget), isNull);
+      expect(ownership.isCurrent(secondWidget, secondGeneration), isTrue);
+    });
+
+    test('an older generation cannot release a newer session from the same owner', () {
+      final ownership = VoiceSessionOwnership();
+      final widget = Object();
+
+      final firstGeneration = ownership.claim(widget);
+      final secondGeneration = ownership.claim(widget);
+
+      expect(ownership.isCurrent(widget, secondGeneration), isTrue);
+      expect(
+        ownership.release(owner: widget, generation: firstGeneration),
+        isNull,
+      );
+      expect(ownership.isCurrent(widget, secondGeneration), isTrue);
+      expect(
+        ownership.release(owner: widget, generation: secondGeneration),
+        same(widget),
+      );
+    });
+
+    test('unowned stop can release the active session explicitly', () {
+      final ownership = VoiceSessionOwnership();
+      final widget = Object();
+      ownership.claim(widget);
+
+      expect(ownership.release(), same(widget));
+      expect(ownership.owner, isNull);
+    });
+  });
+
   group('selectSpeechLocale', () {
     const locales = <VoiceLocale>[
       VoiceLocale(name: 'English United States', localeId: 'en-US'),
