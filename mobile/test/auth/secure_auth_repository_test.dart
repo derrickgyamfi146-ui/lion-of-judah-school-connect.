@@ -93,6 +93,35 @@ void main() {
       expect(httpClient.requestPaths, ['/v1/admin/activation/redeem']);
     });
 
+    test('clears tokens when Firebase identity has no active school membership', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider();
+      final httpClient = _AccountApiClient(emptyMemberships: true);
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: httpClient,
+        ),
+      );
+
+      await expectLater(
+        repository.signIn(
+          identifier: 'pending-admin@example.test',
+          password: 'test-only-password',
+        ),
+        throwsA(isA<AuthFailure>().having(
+          (error) => error.code,
+          'code',
+          AuthFailureCode.membershipUnavailable,
+        )),
+      );
+      expect(await tokenStore.read(), isNull);
+      expect(httpClient.requestPaths, ['/v1/me']);
+    });
+
     test('rotates stored tokens before revalidating account context',
         () async {
       final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
@@ -326,10 +355,15 @@ class _MemorySecureStorage implements SecureKeyValueStorage {
 }
 
 class _AccountApiClient extends http.BaseClient {
-  _AccountApiClient({this.statusCode = 200, this.activationStatusCode = 200});
+  _AccountApiClient({
+    this.statusCode = 200,
+    this.activationStatusCode = 200,
+    this.emptyMemberships = false,
+  });
 
   final int statusCode;
   final int activationStatusCode;
+  final bool emptyMemberships;
   String? authorizationHeader;
   final requestPaths = <String>[];
 
@@ -354,15 +388,17 @@ class _AccountApiClient extends http.BaseClient {
         'display_name': 'School Administrator',
         'account_active': true,
       },
-      'memberships': [
-        {
-          'id': 'membership-1',
-          'school_id': 'school-1',
-          'school_name': 'Lion of Judah International School',
-          'role': 'school_admin',
-          'status': 'active',
-        },
-      ],
+      'memberships': emptyMemberships
+          ? []
+          : [
+              {
+                'id': 'membership-1',
+                'school_id': 'school-1',
+                'school_name': 'Lion of Judah International School',
+                'role': 'school_admin',
+                'status': 'active',
+              },
+            ],
     });
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
