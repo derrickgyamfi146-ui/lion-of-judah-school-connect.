@@ -1503,6 +1503,12 @@ async function route(
         throw new ApiError(403, "ACADEMIC_RECORD_ARCHIVE_DENIED", "Only school administrators can archive or reactivate academic records.");
       }
       if (archived && recordType === "academic-years") {
+        // Serialize year archival with term/class reactivation. The child
+        // reactivation path locks this same parent row before checking it.
+        await db.query(
+          "SELECT id FROM public.academic_years WHERE school_id = $1 AND id = $2 FOR UPDATE",
+          [schoolId, recordId],
+        );
         const children = await db.query(
           `SELECT
              (SELECT count(*) FROM public.terms
@@ -1538,7 +1544,8 @@ async function route(
              FROM public.terms t
              JOIN public.academic_years ay
                ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
-            WHERE t.school_id = $1 AND t.id = $2`,
+            WHERE t.school_id = $1 AND t.id = $2
+            FOR UPDATE OF ay`,
           [schoolId, recordId],
         );
         if (parentYear.rows[0] && parentYear.rows[0].academic_year_active !== true) {
@@ -1551,7 +1558,8 @@ async function route(
              FROM public.school_classes sc
              JOIN public.academic_years ay
                ON ay.school_id = sc.school_id AND ay.id = sc.academic_year_id
-            WHERE sc.school_id = $1 AND sc.id = $2`,
+            WHERE sc.school_id = $1 AND sc.id = $2
+            FOR UPDATE OF ay`,
           [schoolId, recordId],
         );
         if (parentYear.rows[0] && parentYear.rows[0].academic_year_active !== true) {
