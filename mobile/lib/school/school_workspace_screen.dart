@@ -14,6 +14,7 @@ import 'guardian_link_management_screen.dart';
 import 'school_member_management_screen.dart';
 import 'staff_directory_screen.dart';
 import 'student_admissions_screen.dart';
+import 'student_home_screen.dart';
 import 'timetable_calendar_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
@@ -213,16 +214,45 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
       );
     }
 
-    if ([SchoolRole.platformOwner, SchoolRole.staff, SchoolRole.student].contains(membership.role)) {
-      final message = switch (membership.role) {
-        SchoolRole.platformOwner =>
-          'Platform accounts do not receive routine access to school student records.',
-        SchoolRole.staff =>
-          'This staff account has dashboard-only access. Ask the school administrator if you need additional duties.',
-        SchoolRole.student =>
-          'Student access has not been enabled for this school yet. Contact the school office.',
-        _ => 'This account does not have access to this workspace.',
-      };
+    if (membership.role == SchoolRole.student) {
+      final api = widget.guardianApi;
+      if (api == null) {
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(membership.schoolName),
+            actions: [
+              if (widget.onSignOut != null)
+                IconButton(
+                  tooltip: 'Sign out',
+                  onPressed: () => widget.onSignOut!.call(),
+                  icon: const Icon(Icons.logout),
+                ),
+            ],
+          ),
+          body: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'The approved school service is not connected yet. '
+                'Your published results and school updates will appear here after setup.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        );
+      }
+      return StudentHomeScreen(
+        schoolId: membership.schoolId,
+        userId: widget.session.account!.user.id,
+        api: api,
+        onSignOut: widget.onSignOut,
+      );
+    }
+
+    if ([SchoolRole.platformOwner, SchoolRole.staff].contains(membership.role)) {
+      final message = membership.role == SchoolRole.platformOwner
+          ? 'Platform accounts do not receive routine access to school student records.'
+          : 'This staff account has dashboard-only access. Ask the school administrator if you need additional duties.';
       return Scaffold(
         appBar: AppBar(
           title: Text(membership.schoolName),
@@ -650,6 +680,63 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                         ),
                       ),
                     ),
+                  ),
+                ),
+              if ([SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    key: const Key('school-workspace-attendance'),
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.fact_check_outlined),
+                    ),
+                    title: const Text('Attendance register'),
+                    subtitle: const Text(
+                      'Choose a class to take attendance or review saved registers',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      if (classes.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'No approved classes are loaded yet. Refresh the school roster first.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      showModalBottomSheet<void>(
+                        context: context,
+                        builder: (sheetContext) => SafeArea(
+                          child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              Text(
+                                'Choose a class',
+                                style: Theme.of(sheetContext).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              for (final schoolClass in classes)
+                                ListTile(
+                                  leading: const Icon(Icons.class_outlined),
+                                  title: Text(schoolClass.name),
+                                  subtitle: Text(
+                                    schoolClass.streamName?.isNotEmpty == true
+                                        ? schoolClass.streamName!
+                                        : 'Attendance register',
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    _openClass(schoolClass);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               if (classes.isEmpty)

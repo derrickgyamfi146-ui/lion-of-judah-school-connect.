@@ -910,6 +910,56 @@ class SchoolApiClient {
     }
   }
 
+  /// Returns only the signed-in student's published results.
+  ///
+  /// The request deliberately sends no studentId. The backend and database
+  /// row-level security derive the student's own record from the verified
+  /// membership, so the app cannot select another student's results.
+  Future<List<Map<String, Object?>>> fetchMyStudentResults(
+    String schoolId, {
+    String? termId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (termId != null && termId.trim().isEmpty) {
+      throw ArgumentError.value(termId, 'termId');
+    }
+    final query = termId == null ? null : <String, String>{'termId': termId};
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/results',
+      query: query,
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_student_results_response',
+        'Your results could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final row = item.map((key, value) => MapEntry(key.toString(), value));
+        for (final key in [
+          'id', 'studentId', 'subjectName', 'termName',
+          'assessmentName', 'score', 'maximumScore', 'status',
+        ]) {
+          if (row[key] == null) throw const FormatException();
+        }
+        if (row['status'] != 'published' ||
+            row['score'] is! String ||
+            row['maximumScore'] is! String) {
+          throw const FormatException();
+        }
+        return row;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_student_results_response',
+        'Your results contain an invalid or unpublished record.',
+      );
+    }
+  }
+
   /// Returns published results visible to the signed-in guardian for one verified child.
   Future<List<Map<String, Object?>>> fetchGuardianResults(
     String schoolId, {

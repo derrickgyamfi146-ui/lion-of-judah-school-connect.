@@ -973,7 +973,9 @@ test("guardian announcements include whole-school notices and only verified chil
   const body = await response.json() as { items: { title: string }[] };
   assert.equal(body.items[0]?.title, "School notice");
   assert.ok(listQuery.includes("WHERE school_id = $1"));
-  assert.ok(listQuery.includes("$3 <> 'guardian'"));
+  assert.ok(listQuery.includes("$3 = 'guardian'"));
+  assert.ok(listQuery.includes("$3 = 'student'"));
+  assert.ok(listQuery.includes("public.is_linked_student(st.school_id, st.id)"));
   assert.ok(listQuery.includes("gsl.verification_status = 'verified'"));
   assert.ok(listQuery.includes("st.class_id = public.school_announcements.class_id"));
   assert.ok(listQuery.includes("class_id IS NULL"));
@@ -982,6 +984,37 @@ test("guardian announcements include whole-school notices and only verified chil
     "10000000-0000-4000-8000-000000000001",
     "10000000-0000-4000-8000-000000000001",
     "guardian",
+  ]);
+});
+
+test("student announcements include whole-school notices and only their verified class notices", async () => {
+  let listQuery = "";
+  let listValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "student" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.school_announcements")) {
+        listQuery = sql;
+        listValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "Class notice" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/announcements`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  assert.ok(listQuery.includes("$3 = 'student'"));
+  assert.ok(listQuery.includes("public.is_linked_student(st.school_id, st.id)"));
+  assert.ok(listQuery.includes("st.class_id = public.school_announcements.class_id"));
+  assert.ok(listQuery.includes("class_id IS NULL"));
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "student",
   ]);
 });
 
@@ -1017,19 +1050,34 @@ test("guardian homework is restricted to active classes of verified linked child
   ]);
 });
 
-test("homework list rejects non-member roles", async () => {
+test("student homework is restricted to the student's verified class", async () => {
+  let listQuery = "";
+  let listValues: unknown[] = [];
   const api = await startApi({
-    query: async (sql) => {
+    query: async (sql, values) => {
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "student" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
-      throw new Error("Homework query must not run for a student role.");
+      if (sql.includes("public.class_homework")) {
+        listQuery = sql;
+        listValues = values ?? [];
+        return { rows: [] };
+      }
+      return { rows: [] };
     },
   });
   const response = await fetch(
     `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/homework`,
     { headers: { authorization: "Bearer valid-test-token" } },
   );
-  assert.equal(response.status, 403);
+  assert.equal(response.status, 200);
+  assert.ok(listQuery.includes("$3 = 'student'"));
+  assert.ok(listQuery.includes("public.is_linked_student(st.school_id, st.id)"));
+  assert.ok(listQuery.includes("st.class_id = public.class_homework.class_id"));
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "student",
+  ]);
 });
 
 

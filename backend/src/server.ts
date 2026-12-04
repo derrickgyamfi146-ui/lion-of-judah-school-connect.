@@ -393,7 +393,7 @@ export async function route(
     if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const role = await assertSchoolMembership(db, userId, schoolId);
-      if (!["school_admin", "teacher", "guardian", "staff"].includes(role)) {
+      if (!["school_admin", "teacher", "guardian", "staff", "student"].includes(role)) {
         throw new ApiError(403, "ANNOUNCEMENT_ACCESS_DENIED", "You do not have permission to view announcements.");
       }
       const values: unknown[] = [schoolId, userId, role];
@@ -404,18 +404,36 @@ export async function route(
            FROM public.school_announcements
           WHERE school_id = $1
             AND (
-              $3 <> 'guardian'
-              OR class_id IS NULL
-              OR EXISTS (
-                SELECT 1
-                  FROM public.guardian_student_links gsl
-                  JOIN public.students st
-                    ON st.school_id = gsl.school_id AND st.id = gsl.student_id
-                 WHERE gsl.school_id = $1
-                   AND gsl.guardian_user_id = $2
-                   AND gsl.verification_status = 'verified'
-                   AND st.student_status = 'active'
-                   AND st.class_id = public.school_announcements.class_id
+              $3 IN ('school_admin', 'teacher', 'staff')
+              OR (
+                $3 = 'guardian'
+                AND (
+                  class_id IS NULL
+                  OR EXISTS (
+                    SELECT 1
+                      FROM public.guardian_student_links gsl
+                      JOIN public.students st
+                        ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+                     WHERE gsl.school_id = $1
+                       AND gsl.guardian_user_id = $2
+                       AND gsl.verification_status = 'verified'
+                       AND st.student_status = 'active'
+                       AND st.class_id = public.school_announcements.class_id
+                  )
+                )
+              )
+              OR (
+                $3 = 'student'
+                AND (
+                  class_id IS NULL
+                  OR EXISTS (
+                    SELECT 1
+                      FROM public.students st
+                     WHERE st.school_id = $1
+                       AND st.class_id = public.school_announcements.class_id
+                       AND public.is_linked_student(st.school_id, st.id)
+                  )
+                )
               )
             )${classFilter}
           ORDER BY published_at DESC, id DESC
@@ -466,7 +484,7 @@ export async function route(
     if (classId && !isUuid(classId)) throw new ApiError(400, "INVALID_CLASS_ID", "The class ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const role = await assertSchoolMembership(db, userId, schoolId);
-      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+      if (!["school_admin", "teacher", "guardian", "student"].includes(role)) {
         throw new ApiError(403, "HOMEWORK_ACCESS_DENIED", "You do not have permission to view homework.");
       }
       const values: unknown[] = [schoolId, userId, role];
@@ -478,17 +496,30 @@ export async function route(
            FROM public.class_homework
           WHERE school_id = $1
             AND (
-              $3 <> 'guardian'
-              OR EXISTS (
-                SELECT 1
-                  FROM public.guardian_student_links gsl
-                  JOIN public.students st
-                    ON st.school_id = gsl.school_id AND st.id = gsl.student_id
-                 WHERE gsl.school_id = $1
-                   AND gsl.guardian_user_id = $2
-                   AND gsl.verification_status = 'verified'
-                   AND st.student_status = 'active'
-                   AND st.class_id = public.class_homework.class_id
+              $3 IN ('school_admin', 'teacher')
+              OR (
+                $3 = 'guardian'
+                AND EXISTS (
+                  SELECT 1
+                    FROM public.guardian_student_links gsl
+                    JOIN public.students st
+                      ON st.school_id = gsl.school_id AND st.id = gsl.student_id
+                   WHERE gsl.school_id = $1
+                     AND gsl.guardian_user_id = $2
+                     AND gsl.verification_status = 'verified'
+                     AND st.student_status = 'active'
+                     AND st.class_id = public.class_homework.class_id
+                )
+              )
+              OR (
+                $3 = 'student'
+                AND EXISTS (
+                  SELECT 1
+                    FROM public.students st
+                   WHERE st.school_id = $1
+                     AND st.class_id = public.class_homework.class_id
+                     AND public.is_linked_student(st.school_id, st.id)
+                )
               )
             )${classFilter}
           ORDER BY published_at DESC, id DESC
@@ -862,9 +893,11 @@ export async function route(
     if (termId && !isUuid(termId)) throw new ApiError(400, "INVALID_TERM_ID", "The term ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const role = await assertSchoolMembership(db, userId, schoolId);
-      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+      if (!["school_admin", "teacher", "guardian", "student"].includes(role)) {
         throw new ApiError(403, "RESULTS_ACCESS_DENIED", "You do not have permission to view student results.");
       }
+      // Student row-level security limits this query to that student's own
+      // published results. Do not require or trust a studentId from the app.
       if (role === "guardian" && !studentId) {
         throw new ApiError(400, "STUDENT_ID_REQUIRED", "Select one of your school-verified children to view published results.");
       }
