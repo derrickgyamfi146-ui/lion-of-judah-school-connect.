@@ -128,33 +128,7 @@ jobs:
           PY
 
       - name: Pin the permanent Android application ID
-        run: |
-          python3 - <<'PY'
-          import json
-          import re
-          from pathlib import Path
-
-          path = Path("android/app/build.gradle.kts")
-          source = path.read_text()
-          expected = "gh.lionofjudah.lion_of_judah_school_connect"
-          found = re.search(r'applicationId\s*=\s*"([^"]+)"', source)
-          if not found or found.group(1) != expected:
-              raise SystemExit(
-                  "Android application ID changed. Refusing to build an APK that "
-                  "cannot update the existing school app."
-              )
-
-          firebase = json.loads(Path("firebase/google-services.json").read_text())
-          firebase_packages = {
-              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
-              for client in firebase.get("client", [])
-          }
-          if expected not in firebase_packages:
-              raise SystemExit(
-                  "Firebase Android client package does not match the permanent app ID."
-              )
-          print(f"Verified stable Android application ID and Firebase client: {expected}")
-          PY
+        run: python3 scripts/configure_android_release_gradle.py
 
       - name: Set Android minimum SDK
         run: |
@@ -179,45 +153,7 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "ANDROID_KEYSTORE_FILE=$key_path" >> "$GITHUB_ENV"
 
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-
-          path = Path("android/app/build.gradle.kts")
-          source = path.read_text()
-          signing = """
-              signingConfigs {
-                  create("schoolRelease") {
-                      storeFile = file(System.getenv("ANDROID_KEYSTORE_FILE")
-                          ?: error("ANDROID_KEYSTORE_FILE is required"))
-                      storePassword = System.getenv("ANDROID_STORE_PASSWORD")
-                          ?: error("ANDROID_STORE_PASSWORD is required")
-                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                          ?: error("ANDROID_KEY_ALIAS is required")
-                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                          ?: error("ANDROID_KEY_PASSWORD is required")
-                  }
-              }
-          """
-          if 'create("schoolRelease")' not in source:
-              if "android {" not in source:
-                  raise SystemExit("Android Gradle block not found.")
-              source = source.replace("android {", "android {\n" + signing, 1)
-
-          pattern = r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
-          source, count = re.subn(
-              pattern,
-              'signingConfig = signingConfigs.getByName("schoolRelease")',
-              source,
-              count=1,
-          )
-          if count != 1:
-              raise SystemExit(
-                  "Could not find the generated debug signing assignment. "
-                  "Refusing to create an unsigned or debug-signed release."
-              )
-          path.write_text(source)
-          PY
+          python3 scripts/configure_android_release_gradle.py --apply
 
       - name: Build signed Android App Bundle and APK
         shell: bash
