@@ -85,6 +85,9 @@ service cloud.firestore {
           && request.resource.data.role == resource.data.role
           && request.resource.data.displayName == resource.data.displayName
           && request.resource.data.createdAt == resource.data.createdAt
+          // Revocation is terminal. A revoked identity needs a separate,
+          // reviewed provisioning process rather than an in-app reactivation.
+          && resource.data.status != 'revoked'
           && request.resource.data.status in ['active', 'suspended', 'revoked'];
         allow delete: if false;
       }
