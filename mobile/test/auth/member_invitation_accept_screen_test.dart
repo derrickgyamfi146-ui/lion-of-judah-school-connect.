@@ -21,6 +21,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), 'parent@example.test');
     await tester.enterText(find.byType(TextFormField).at(1), 'strong-pass-123');
     await tester.enterText(find.byType(TextFormField).at(2), 'strong-pass-123');
+    await tester.ensureVisible(find.text('Create account and send verification email'));
     await tester.tap(find.text('Create account and send verification email'));
     await tester.pumpAndSettle();
 
@@ -29,7 +30,9 @@ void main() {
     expect(accepted, isFalse);
 
     final code = 'x'.padRight(43, 'x');
+    await tester.ensureVisible(find.byType(TextFormField).at(3));
     await tester.enterText(find.byType(TextFormField).at(3), code);
+    await tester.ensureVisible(find.text('I have verified — accept invitation'));
     await tester.tap(find.text('I have verified — accept invitation'));
     await tester.pumpAndSettle();
 
@@ -56,7 +59,9 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(2), 'strong-pass-123');
     await tester.tap(find.text('Create account and send verification email'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(TextFormField).at(3));
     await tester.enterText(find.byType(TextFormField).at(3), 'x'.padRight(43, 'x'));
+    await tester.ensureVisible(find.text('I have verified — accept invitation'));
     await tester.tap(find.text('I have verified — accept invitation'));
     await tester.pumpAndSettle();
 
