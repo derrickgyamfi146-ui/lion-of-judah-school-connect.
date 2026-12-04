@@ -381,6 +381,9 @@ jobs:
       - name: Bundle optional Cloudflare Worker without deploying
         run: npx --yes wrangler@4.170.0 deploy --dry-run --config wrangler.jsonc
 
+      - name: Test Android voice manifest safeguards
+        run: python3 -m unittest discover -s ../mobile/scripts -p "test_configure_android_voice_permissions.py"
+
       - name: Validate GitHub Actions workflow YAML
         run: |
           ruby -e 'require "yaml"; Dir.glob("../.github/workflows/*.yml").each { |file| YAML.parse_file(file); puts "Valid YAML: #{file}" }'
