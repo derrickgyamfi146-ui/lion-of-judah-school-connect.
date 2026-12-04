@@ -29,6 +29,7 @@ function dependencies(overrides: {
   return {
     authenticator,
     database,
+    adminActivationPepper: "fetch-adapter-test-admin-activation-pepper-32-bytes",
     readiness: overrides.readiness ?? (async () => true),
   };
 }
