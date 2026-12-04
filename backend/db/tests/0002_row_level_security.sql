@@ -98,6 +98,30 @@ BEGIN
   IF public.resolve_identity_subject('unknown-subject') IS NOT NULL THEN
     RAISE EXCEPTION 'Unknown identity subject must not resolve to an account';
   END IF;
+  IF public.resolve_identity_subject('rls-disabled-admin') IS NOT NULL THEN
+    RAISE EXCEPTION 'A disabled account must not resolve to an API session';
+  END IF;
+
+  -- Even if an internal user ID is accidentally present in the transaction
+  -- context, the role helper must still reject a globally disabled account.
+  PERFORM set_config(
+    'app.user_id',
+    '10000000-0000-4000-8000-000000000014',
+    true
+  );
+  IF public.has_school_role(
+    '10000000-0000-4000-8000-000000000001',
+    ARRAY['school_admin']
+  ) THEN
+    RAISE EXCEPTION 'A disabled account must not retain school-admin authority';
+  END IF;
+
+  -- Restore the active administrator for the remainder of this test session.
+  PERFORM set_config(
+    'app.user_id',
+    '10000000-0000-4000-8000-000000000011',
+    true
+  );
 END $identity_lookup$;
 SELECT set_config('app.user_id','10000000-0000-4000-8000-000000000011',true);
 DO $admin_count$
