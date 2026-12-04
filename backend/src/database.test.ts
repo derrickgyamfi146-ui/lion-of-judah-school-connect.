@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createUserDatabase } from "./database.js";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 
 test("runs one-time invitation redemption in a restricted transaction without mapped user context", async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
