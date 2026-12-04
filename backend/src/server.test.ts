@@ -1445,6 +1445,54 @@ test("classes with active students cannot be archived", async () => {
   assert.equal(response.status, 409);
 });
 
+test("archived academic years block term reactivation", async () => {
+  let writes = 0;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.terms t")) return { rows: [{ academic_year_active: false }] };
+      if (sql.startsWith("UPDATE public.") || sql.includes("INSERT INTO public.audit_events")) writes += 1;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    "http://127.0.0.1:" + new URL(api.url).port + "/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/terms/20000000-0000-4000-8000-000000000011",
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ archived: false }),
+    },
+  );
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "PARENT_ACADEMIC_YEAR_ARCHIVED");
+  assert.equal(writes, 0);
+});
+
+test("archived academic years block class reactivation", async () => {
+  let writes = 0;
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("FROM public.school_classes sc")) return { rows: [{ academic_year_active: false }] };
+      if (sql.startsWith("UPDATE public.") || sql.includes("INSERT INTO public.audit_events")) writes += 1;
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/academic-records/classes/20000000-0000-4000-8000-000000000012`,
+    {
+      method: "PATCH",
+      headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+      body: JSON.stringify({ archived: false }),
+    },
+  );
+  assert.equal(response.status, 409);
+  assert.equal((await response.json() as { code: string }).code, "PARENT_ACADEMIC_YEAR_ARCHIVED");
+  assert.equal(writes, 0);
+});
+
 test("non-administrators cannot archive academic records", async () => {
   let writes = 0;
   const api = await startApi({
