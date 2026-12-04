@@ -155,6 +155,32 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     }));
   });
 
+  it('denies attendance and result writes for inactive or archived students', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(studentDoc(db, 'student-1'), {
+        displayName: 'Synthetic Student One',
+        classId: 'class-1',
+        studentStatus: 'inactive'
+      });
+      await setDoc(studentDoc(db, 'student-archived'), {
+        displayName: 'Synthetic Archived Student',
+        classId: 'class-1',
+        studentStatus: 'archived'
+      });
+    });
+    const db = testEnv.authenticatedContext('teacher-1').firestore();
+    await assertFails(setDoc(attendanceDoc(db, 'op-inactive-student'), {
+      studentId: 'student-1', classId: 'class-1', subjectId: 'subject-1',
+      date: '2026-12-01', status: 'present',
+      operationId: 'op-inactive-student', createdBy: 'teacher-1'
+    }));
+    await assertFails(setDoc(doc(db, 'schools/demo-school/results/result-archived-student'), {
+      studentId: 'student-archived', classId: 'class-1', subjectId: 'subject-1',
+      status: 'draft', createdBy: 'teacher-1'
+    }));
+  });
+
   it('denies a guardian reading a pending child link target', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'guardianLinks/student-3_guardian-1'), {
