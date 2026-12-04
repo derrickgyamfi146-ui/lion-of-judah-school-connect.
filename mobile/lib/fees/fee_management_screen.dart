@@ -44,6 +44,16 @@ class _FeeManagementScreenState extends State<FeeManagementScreen> {
       if (!mounted) return;
       setState(_load);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Payment sync: ' + summary.synced.toString() + ' confirmed, ' + summary.conflicted.toString() + ' need review, ' + summary.failed.toString() + ' not accepted.')));
+    } on FeePaymentSyncException catch (error) {
+      if (!mounted) return;
+      final retryAfter = error.retryAfterSeconds;
+      final message = retryAfter != null && retryAfter > 0
+          ? 'The school server asked us to retry in about $retryAfter seconds. '
+              'The payment remains saved on this phone.'
+          : error.message;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment sync could not finish. Pending entries remain saved on this device.')));
