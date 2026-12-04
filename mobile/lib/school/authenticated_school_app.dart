@@ -5,9 +5,9 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../data/connectivity_aware_sync_coordinator.dart';
+import '../data/pending_work_sync_policy.dart';
 import '../data/attendance_repository.dart';
 import '../data/attendance_sync_coordinator.dart';
-import '../auth/account_models.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/school_api_client.dart';
 import '../auth/sign_in_screen.dart';
@@ -128,8 +128,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
 
     // Attendance is queued only after a staff member saves the register.
     // The server rechecks the current identity, class assignment and date.
-    if (membership.role == SchoolRole.schoolAdmin ||
-        membership.role == SchoolRole.teacher) {
+    if (PendingWorkSyncPolicy.canSyncAttendance(membership.role)) {
       final attendance = widget.attendanceSyncCoordinator;
       if (attendance != null) {
         try {
@@ -145,7 +144,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
 
     // Fee payments are auto-retried only for school administrators. They
     // remain labelled unconfirmed until the API returns its receipt.
-    if (membership.role == SchoolRole.schoolAdmin) {
+    if (PendingWorkSyncPolicy.canSyncFeePayments(membership.role)) {
       final payments = widget.feePaymentSyncCoordinator;
       if (payments != null) {
         try {
