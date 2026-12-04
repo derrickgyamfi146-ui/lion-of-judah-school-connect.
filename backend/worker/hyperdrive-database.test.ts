@@ -29,7 +29,7 @@ class FakeClient {
     values?: unknown[],
   ): Promise<{ rows: Record<string, unknown>[] }> {
     this.calls.push({ sql, ...(values ? { values } : {}) });
-    if (this.failOn && sql === this.failOn) {
+    if (this.failOn && sql.includes(this.failOn)) {
       throw new Error("synthetic database failure");
     }
     if (sql.includes("resolve_identity_subject")) {
@@ -37,7 +37,7 @@ class FakeClient {
         rows: this.userId ? [{ user_id: this.userId }] : [],
       };
     }
-    if (sql === "SELECT 1") return { rows: [{ result: 1 }] };
+    if (sql.includes("pg_roles")) return { rows: [{ ready: true }] };
     if (sql === "SELECT synthetic_school_data") {
       return { rows: [{ value: "synthetic-result" }] };
     }
@@ -136,7 +136,7 @@ test("rolls back if route work fails and preserves the original error", async ()
   assert.equal(client.ended, true);
 });
 
-test("probes Hyperdrive with a short query and closes the client", async () => {
+test("probes Hyperdrive with a restricted-role and latest-schema check", async () => {
   const client = new FakeClient();
   const ready = await probeHyperdrive(
     "postgres://synthetic-health-check",
@@ -144,16 +144,35 @@ test("probes Hyperdrive with a short query and closes the client", async () => {
   );
 
   assert.equal(ready, true);
-  assert.deepEqual(
-    client.calls.map((call) => call.sql),
-    ["SELECT 1"],
-  );
+  assert.equal(client.calls.length, 1);
+  assert.match(client.calls[0]!.sql, /pg_roles/);
+  assert.match(client.calls[0]!.sql, /fee_payment_reversals/);
   assert.equal(client.ended, true);
 });
 
-test("reports Hyperdrive as not ready when the probe fails", async () => {
+test("reports Hyperdrive as not ready when role or schema verification fails", async () => {
   const client = new FakeClient();
-  client.failOn = "SELECT 1";
+  client.failOn = "pg_roles";
+  const ready = await probeHyperdrive(
+    "postgres://synthetic-health-check",
+    factoryFor(client, []),
+  );
+
+  assert.equal(ready, false);
+  assert.equal(client.ended, true);
+});
+
+test("reports Hyperdrive as not ready when database prerequisites are incomplete", async () => {
+  class MissingPrerequisiteClient extends FakeClient {
+    override async query(
+      sql: string,
+      values?: unknown[],
+    ): Promise<{ rows: Record<string, unknown>[] }> {
+      this.calls.push({ sql, ...(values ? { values } : {}) });
+      return sql.includes("pg_roles") ? { rows: [{ ready: false }] } : { rows: [] };
+    }
+  }
+  const client = new MissingPrerequisiteClient();
   const ready = await probeHyperdrive(
     "postgres://synthetic-health-check",
     factoryFor(client, []),
