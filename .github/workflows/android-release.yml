@@ -13,6 +13,7 @@ concurrency:
 jobs:
   signed-release:
     name: Build signed Android release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: school-production-release
