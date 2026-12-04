@@ -26,6 +26,12 @@ async function startApi(options?: {
       };
       return work(db, "10000000-0000-4000-8000-000000000001");
     },
+    async withIdentity<T>(work: (db: Queryable) => Promise<T>): Promise<T> {
+      const db: Queryable = {
+        query: options?.query ?? (async () => ({ rows: [] })),
+      };
+      return work(db);
+    },
   };
   const server = createApiServer({
     authenticator: {
