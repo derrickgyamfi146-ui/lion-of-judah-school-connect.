@@ -59,7 +59,7 @@ class VoiceDictationButton extends StatefulWidget {
 
 class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
-  final Object _dictationOwner = Object();
+  Object? _dictationOwner;
   StreamSubscription<VoiceListeningEvent>? _listeningSubscription;
   bool _listening = false;
   bool _starting = false;
@@ -73,6 +73,7 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
       setState(() {
         _listening = event.isListening;
         _ownsSession = event.isListening;
+        if (!event.isListening) _dictationOwner = null;
       });
     });
   }
@@ -80,50 +81,55 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   @override
   void didUpdateWidget(covariant VoiceDictationButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.language != widget.language && _ownsSession) {
-      unawaited(_voice.stopDictation(owner: _dictationOwner));
+    final owner = _dictationOwner;
+    if (oldWidget.language != widget.language && owner != null) {
+      unawaited(_voice.stopDictation(owner: owner));
     }
   }
 
   @override
   void dispose() {
     _listeningSubscription?.cancel();
-    if (_ownsSession) unawaited(_voice.stopDictation(owner: _dictationOwner));
+    final owner = _dictationOwner;
+    if (owner != null) unawaited(_voice.stopDictation(owner: owner));
     super.dispose();
   }
 
   Future<void> _toggle() async {
     if (_starting) return;
     if (_ownsSession) {
-      await _voice.stopDictation(owner: _dictationOwner);
+      final owner = _dictationOwner;
+      if (owner != null) await _voice.stopDictation(owner: owner);
       return;
     }
 
     setState(() => _starting = true);
+    Object? requestOwner;
     try {
       final locales = await _voice.availableSpeechLocales();
+      if (!mounted) return;
       final locale = selectSpeechLocale(locales, widget.language);
       if (locale == null) {
-        if (mounted) {
-          final language = widget.language.label;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                '$language speech is not available on this phone. '
-                'Choose another voice language or type your message.',
-              ),
+        final language = widget.language.label;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '$language speech is not available on this phone. '
+              'Choose another voice language or type your message.',
             ),
-          );
-        }
+          ),
+        );
         return;
       }
 
       final originalText = widget.controller.text.trim();
+      requestOwner = Object();
+      _dictationOwner = requestOwner;
       final started = await _voice.startDictation(
         localeId: locale.localeId,
-        owner: _dictationOwner,
+        owner: requestOwner,
         onResult: (result) {
-          if (!mounted) return;
+          if (!mounted || !identical(_dictationOwner, requestOwner)) return;
           final transcript = result.recognizedWords.trim();
           if (transcript.isEmpty) return;
           final combined = originalText.isEmpty
@@ -136,13 +142,20 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
         },
       );
 
-      if (started && mounted) {
+      if (started && mounted && identical(_dictationOwner, requestOwner)) {
         setState(() {
-          _ownsSession = true;
-          _listening = _voice.ownsDictation(_dictationOwner);
+          _ownsSession = _voice.ownsDictation(requestOwner!);
+          _listening = _ownsSession;
         });
       }
-      if (!started && mounted) {
+      if (!started &&
+          mounted &&
+          identical(_dictationOwner, requestOwner)) {
+        setState(() {
+          _dictationOwner = null;
+          _ownsSession = false;
+          _listening = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -152,6 +165,9 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
         );
       }
     } catch (_) {
+      if (requestOwner != null) {
+        unawaited(_voice.stopDictation(owner: requestOwner));
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not start voice typing. You can still type your message.')),
@@ -194,24 +210,41 @@ class VoiceReadAloudButton extends StatefulWidget {
 
 class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
-  final Object _speechOwner = Object();
+  Object? _speechOwner;
   bool _busy = false;
+  bool _stopping = false;
 
   Future<void> _stop() async {
-    await _voice.stopSpeaking(owner: _speechOwner);
-    if (mounted) setState(() => _busy = false);
+    final owner = _speechOwner;
+    if (owner == null || _stopping) return;
+    _stopping = true;
+    try {
+      await _voice.stopSpeaking(owner: owner);
+    } finally {
+      if (mounted && identical(_speechOwner, owner)) {
+        setState(() {
+          _speechOwner = null;
+          _busy = false;
+        });
+      }
+      _stopping = false;
+    }
   }
 
   Future<void> _speak() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    final owner = Object();
+    setState(() {
+      _busy = true;
+      _speechOwner = owner;
+    });
     try {
       final started = await _voice.speak(
         widget.text,
         language: widget.language,
-        owner: _speechOwner,
+        owner: owner,
       );
-      if (!started && mounted) {
+      if (!started && mounted && identical(_speechOwner, owner)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -222,13 +255,18 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
         );
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && identical(_speechOwner, owner)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Read-aloud is not available on this phone.')),
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && !_stopping && identical(_speechOwner, owner)) {
+        setState(() {
+          _speechOwner = null;
+          _busy = false;
+        });
+      }
     }
   }
 
@@ -244,7 +282,8 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
 
   @override
   void dispose() {
-    if (_busy) unawaited(_voice.stopSpeaking(owner: _speechOwner));
+    final owner = _speechOwner;
+    if (owner != null) unawaited(_voice.stopSpeaking(owner: owner));
     super.dispose();
   }
 
