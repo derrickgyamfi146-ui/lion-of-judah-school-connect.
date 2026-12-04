@@ -11,7 +11,7 @@ An optional Cloudflare Workers entry point is being evaluated under `worker/` wi
 The Node.js 22 + TypeScript service is in `src/`.
 
 - `GET /health`: process health.
-- `GET /ready`: fail-closed database readiness. It checks that the latest required schema (including fee reversals) exists, the API role is present and can be selected by the runtime login, neither role is superuser or has `BYPASSRLS`, and neither runtime role owns protected school tables.
+- `GET /ready`: fail-closed database readiness. It checks that the latest required schema (including fee reversals) exists, the API role is present and can be selected by the runtime login, neither role is superuser or has `BYPASSRLS`, and neither runtime role owns protected school tables, and row-level security is enabled on each protected table.
 - `GET /v1/me`: authenticated account and active school memberships.
 - School-scoped class and student reads; administrator-only student registration.
 - School-scoped attendance history and offline attendance submission with idempotency receipts.
