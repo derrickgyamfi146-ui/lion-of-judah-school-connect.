@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -11,6 +12,7 @@ const input = {
   adminDisplayName: "Approved School Administrator",
   firebaseUid: "firebase-uid-approved-by-school",
   operatorReference: "Synthetic school-approved operator",
+  activationCode: "a".repeat(43),
 };
 
 class FakeDatabase implements BootstrapDatabase {
@@ -69,11 +71,13 @@ test("validates and normalizes the initial admin input", () => {
     adminDisplayName: "  Approved Admin  ",
     firebaseUid: "  firebase-uid-approved-by-school  ",
     operatorReference: "  Synthetic school-approved operator  ",
+    activationCode: "  " + "a".repeat(43) + "  ",
   }), {
     schoolName: "Lion of Judah International School",
     adminDisplayName: "Approved Admin",
     firebaseUid: "firebase-uid-approved-by-school",
     operatorReference: "Synthetic school-approved operator",
+    activationCode: "a".repeat(43),
     locale: "en-GH",
   });
 });
@@ -88,6 +92,9 @@ test("rejects blank, overlong and control-character provisioning values", () => 
   assert.throws(() => validateInitialSchoolAdminInput({
     ...input, firebaseUid: "uid\nforged",
   }), /Firebase UID/);
+  assert.throws(() => validateInitialSchoolAdminInput({
+    ...input, activationCode: "guessable-code",
+  }), /activation code/);
 });
 
 test("creates the school, administrator, membership and audit event in one transaction", async () => {
@@ -106,8 +113,18 @@ test("creates the school, administrator, membership and audit event in one trans
   assert.match(sql, /pg_advisory_xact_lock/);
   assert.match(sql, /INSERT INTO public\.schools/);
   assert.match(sql, /INSERT INTO public\.user_accounts/);
-  assert.match(sql, /'school_admin', 'active'/);
-  assert.match(sql, /initial_school_admin_bootstrapped/);
+  assert.match(sql, /'school_admin', 'pending'/);
+  assert.match(sql, /INSERT INTO public\.admin_activation_codes/);
+  const activationInsert = db.statements.find((entry) =>
+    entry.statement.includes("INSERT INTO public.admin_activation_codes"),
+  );
+  assert.ok(activationInsert);
+  assert.equal(
+    activationInsert.values[3],
+    createHash("sha256").update(input.activationCode).digest("hex"),
+  );
+  assert.notEqual(activationInsert.values[3], input.activationCode);
+  assert.match(sql, /initial_school_admin_created_pending_activation/);
   assert.match(sql, /actor_user_id, action/);
   assert.equal(
     db.statements.find((entry) => entry.statement.includes("INSERT INTO public.user_accounts"))?.values[0],
