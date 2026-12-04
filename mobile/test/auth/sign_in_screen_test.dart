@@ -129,7 +129,7 @@ void main() {
     ));
 
     await _chooseRole(tester, 'Administrator');
-    final code = 'z'.padRight(43, 'z');
+    final code = '12345678';
     await tester.enterText(
       find.byKey(const Key('administrator-activation-code')),
       code,

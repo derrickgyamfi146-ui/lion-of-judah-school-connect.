@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { AuthenticatedRequestRateLimiter } from "./request-rate-limiter.js";
+import { hashAdminActivationCode, requireAdminActivationPepper } from "./admin-activation-code.js";
 import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AuthenticationError } from "./auth.js";
@@ -25,6 +26,7 @@ interface Authenticator {
 interface ApiDependencies {
   authenticator: Authenticator;
   database: UserDatabase;
+  adminActivationPepper: string;
   readiness?: () => Promise<boolean>;
 }
 
@@ -97,6 +99,7 @@ export async function route(
   url: URL,
   identitySubject: string,
   database: UserDatabase,
+  adminActivationPepper: string,
   requestBody?: unknown,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   if (method === "POST" && url.pathname === "/v1/admin/activation/redeem") {
@@ -105,10 +108,10 @@ export async function route(
     }
     const rawCode = (requestBody as Record<string, unknown>).code;
     const code = typeof rawCode === "string" ? rawCode.trim() : "";
-    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
+    if (!/^\d{8}$/.test(code)) {
       throw new ApiError(400, "INVALID_ADMIN_ACTIVATION_CODE", "The administrator activation code is invalid, expired, or already used.");
     }
-    const codeHash = createHash("sha256").update(code, "utf8").digest("hex");
+    const codeHash = hashAdminActivationCode(code, adminActivationPepper);
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const result = await db.query(
         "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
@@ -2213,6 +2216,7 @@ export function createApiServer(dependencies: ApiDependencies & {
   adminActivationCodeRateLimitMaxRequests?: number;
   adminActivationCodeRateLimitWindowMs?: number;
 }): Server {
+  requireAdminActivationPepper(dependencies.adminActivationPepper);
   const rateLimiter = new AuthenticatedRequestRateLimiter(
     dependencies.rateLimitMaxRequests ?? 600,
     dependencies.rateLimitWindowMs ?? 60_000,
@@ -2339,7 +2343,7 @@ async function handleRequest(
       || (request.method === "POST" && /^\/v1\/schools\/[^/]+\/students$/.test(url.pathname))
     );
     const requestBody = needsJsonBody ? await readJsonBody(request) : undefined;
-    const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, requestBody);
+    const result = await route(request.method ?? "GET", url, identitySubject, dependencies.database, dependencies.adminActivationPepper, requestBody);
     send(response, result.status, result.body, requestId);
   } catch (error) {
     if (error instanceof FeeInvoiceInputError) {

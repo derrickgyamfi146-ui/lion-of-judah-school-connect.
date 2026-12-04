@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { bootstrapInitialSchoolAdmin } from "./initial-admin-bootstrap.js";
+import { generateAdminActivationCode, requireAdminActivationPepper } from "./admin-activation-code.js";
 
 const CONFIRMATION = "CREATE_INITIAL_LION_OF_JUDAH_SCHOOL_ADMIN";
 
@@ -16,7 +16,10 @@ async function main(): Promise<void> {
   const adminDisplayName = requiredEnvironment("BOOTSTRAP_ADMIN_DISPLAY_NAME");
   const firebaseUid = requiredEnvironment("BOOTSTRAP_FIREBASE_UID");
   const operatorReference = requiredEnvironment("BOOTSTRAP_OPERATOR_REFERENCE");
-  const activationCode = randomBytes(32).toString("base64url");
+  const activationCode = generateAdminActivationCode();
+  const activationCodePepper = requireAdminActivationPepper(
+    requiredEnvironment("BOOTSTRAP_ADMIN_ACTIVATION_PEPPER"),
+  );
 
   if (process.env.BOOTSTRAP_CONFIRMATION !== CONFIRMATION) {
     throw new Error(
@@ -49,7 +52,7 @@ async function main(): Promise<void> {
           return { rows: response.rows as Record<string, unknown>[] };
         },
       },
-      { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, locale: "en-GH" },
+      { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, activationCodePepper, locale: "en-GH" },
     );
 
     process.stdout.write(

@@ -25,6 +25,7 @@ const authenticator = createJwtAuthenticator({
 const server = createApiServer({
   authenticator,
   database: createUserDatabase(pool),
+  adminActivationPepper: required("ADMIN_ACTIVATION_PEPPER"),
   readiness: () => isSchoolDatabaseReady(pool),
 });
 

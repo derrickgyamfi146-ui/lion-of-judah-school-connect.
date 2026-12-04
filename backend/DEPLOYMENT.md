@@ -40,6 +40,7 @@ Supply these values through the host's protected environment/secret manager, not
 - `AUTH_ISSUER`: exact issuer:
   `https://securetoken.google.com/lion-of-judah-school-connect`
 - `AUTH_AUDIENCE`: `lion-of-judah-school-connect`
+- `ADMIN_ACTIVATION_PEPPER`: protected secret of at least 32 random bytes, used to HMAC the short first-administrator PIN. It must exactly match `BOOTSTRAP_ADMIN_ACTIVATION_PEPPER` when the trusted bootstrap CLI runs. For the Cloudflare Worker, set it with `wrangler secret put ADMIN_ACTIVATION_PEPPER`.
 - `PORT`: optional, default 8080.
 - `DB_POOL_SIZE`: optional, default 5.
 - `DB_SSL`: keep unset or set to a value other than `false` in production so certificate verification remains enabled.
@@ -51,7 +52,7 @@ The API login must be a separate non-owner role that is a member of `school_app_
 1. Provision a protected PostgreSQL database and TLS connection.
 2. Apply every migration in `backend/db/migrations/` in numeric order using a trusted migration/owner account. The current chain runs from `0001_core_school_schema.sql` through `0019_school_member_invitations.sql`; verify the latest numbered file on the exact release commit before deployment. Do not run migrations automatically on every API restart.
 3. Configure the API login as a member of `school_app_api`, with no table ownership, superuser or RLS-bypass rights.
-4. Run the one-time initial school administrator CLI from the source checkout using a separate, temporary schema-owner connection. It creates a pending administrator membership, generates a random 48-hour activation code, stores only its SHA-256 hash, and prints the code once for private delivery. Follow `docs/INITIAL_ADMIN_BOOTSTRAP.md`; do not put the bootstrap connection in the API container.
+4. Configure the same protected activation pepper for the API and trusted bootstrap environment, then run the one-time initial school administrator CLI from the source checkout using a separate, temporary schema-owner connection. It creates a pending administrator membership, generates an eight-digit 48-hour PIN, stores only its keyed HMAC digest, and prints the PIN once for private delivery. Follow `docs/INITIAL_ADMIN_BOOTSTRAP.md`; do not put the bootstrap connection in the API container.
 5. Store the normal API database URL and Firebase JWT settings in the host's secret manager.
 6. Start the container and require `/ready` to return healthy before connecting the Android app.
 7. Configure the Android build with the real HTTPS API base URL using `--dart-define=SCHOOL_API_BASE_URL=https://your-approved-api-host`. Do not use a plain HTTP address for a public deployment.
@@ -77,7 +78,7 @@ An isolated Worker entry point is available at `backend/worker/worker.ts`. It re
 This is an **evaluation template only**:
 - `backend/wrangler.jsonc` contains an all-zero placeholder Hyperdrive ID and `workers_dev` is disabled. Replace the ID only after an approved Hyperdrive connection exists.
 - The Hyperdrive connection must use a dedicated database login that is a member of `school_app_api`, not the schema owner, table owner, superuser or an RLS-bypass role.
-- Supply `AUTH_JWKS_URL`, `AUTH_ISSUER` and `AUTH_AUDIENCE` as protected Worker settings/secrets. Do not write secrets to this repository or the APK.
+- Supply `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE` and `ADMIN_ACTIVATION_PEPPER` as protected Worker settings/secrets. Do not write secrets to this repository or the APK.
 - Add shared edge-level rate limiting. The API's in-memory limiter is isolate-local and is not a global limit across Worker instances.
 - Cloudflare Workers Free currently has a 10 ms CPU limit per HTTP request. Profile token verification and larger attendance payloads against this limit before considering a pilot. A Worker that regularly exceeds its CPU allowance is not an acceptable school API.
 - Neon Free currently has low storage, compute and network quotas, scales compute to zero after inactivity and offers only a short restore window. It is not a substitute for independent encrypted off-site backups and a rehearsed recovery process.

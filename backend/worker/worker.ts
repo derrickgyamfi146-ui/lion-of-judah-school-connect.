@@ -16,6 +16,7 @@ interface Env {
   AUTH_JWKS_URL: string;
   AUTH_ISSUER: string;
   AUTH_AUDIENCE: string;
+  ADMIN_ACTIVATION_PEPPER: string;
 }
 
 const SERVER_PORT = 8787;
@@ -35,6 +36,7 @@ function initializeServer(env: Env): Promise<void> {
         env.AUTH_JWKS_URL,
         env.AUTH_ISSUER,
         env.AUTH_AUDIENCE,
+        env.ADMIN_ACTIVATION_PEPPER,
       ];
       if (required.some((value) => typeof value !== "string" || !value.trim())) {
         throw new Error("Required Cloudflare Worker bindings are missing.");
@@ -50,6 +52,7 @@ function initializeServer(env: Env): Promise<void> {
           audience: env.AUTH_AUDIENCE,
         }),
         database,
+        adminActivationPepper: env.ADMIN_ACTIVATION_PEPPER,
         readiness: () => probeHyperdrive(env.HYPERDRIVE.connectionString),
       });
 

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { hashAdminActivationCode, requireAdminActivationPepper } from "./admin-activation-code.js";
 
 export interface BootstrapDatabase {
   query(
@@ -13,6 +13,7 @@ export interface InitialSchoolAdminInput {
   firebaseUid: string;
   operatorReference: string;
   activationCode: string;
+  activationCodePepper: string;
   locale?: string;
 }
 
@@ -59,15 +60,16 @@ export function validateInitialSchoolAdminInput(
   const activationCode = boundedText(
     input.activationCode,
     "Administrator activation code",
-    43,
-    43,
+    8,
+    8,
   );
-  if (!/^[A-Za-z0-9_-]{43}$/.test(activationCode)) {
-    throw new TypeError("Administrator activation code must be a 43-character base64url code.");
+  if (!/^\d{8}$/.test(activationCode)) {
+    throw new TypeError("Administrator activation code must be exactly eight digits.");
   }
+  const activationCodePepper = requireAdminActivationPepper(input.activationCodePepper);
   const locale = boundedText(input.locale ?? "en-GH", "Locale", 2, 24);
 
-  return { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, locale };
+  return { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, activationCodePepper, locale };
 }
 
 /**
@@ -166,9 +168,7 @@ export async function bootstrapInitialSchoolAdmin(
     }
 
 
-    const codeHash = createHash("sha256")
-      .update(input.activationCode, "utf8")
-      .digest("hex");
+    const codeHash = hashAdminActivationCode(input.activationCode, input.activationCodePepper);
     await db.query(
       `INSERT INTO public.admin_activation_codes
          (school_id, user_id, membership_id, code_sha256, expires_at)

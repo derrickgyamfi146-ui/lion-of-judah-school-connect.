@@ -2,7 +2,7 @@ name: Flutter and database checks
 
 on:
   push:
-    branches: [main, "feature/**", "integration/**"]
+    branches: [main, "feature/**", "feat/**", "integration/**"]
     paths:
       - "mobile/**"
       - "backend/**"
@@ -448,6 +448,7 @@ jobs:
             --env AUTH_JWKS_URL=https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com \
             --env AUTH_ISSUER=https://securetoken.google.com/lion-of-judah-school-connect \
             --env AUTH_AUDIENCE=lion-of-judah-school-connect \
+            --env ADMIN_ACTIVATION_PEPPER=ci-only-not-a-production-secret-activation-pepper-32bytes \
             lion-of-judah-school-connect-api:ci
 
           test "$(docker exec "$container_name" id -u)" = "1000"
