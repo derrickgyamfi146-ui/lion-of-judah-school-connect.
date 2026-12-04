@@ -17,6 +17,12 @@ same SQLCipher source-level guard before signing. Even the test prerelease is he
 production database encryption wiring exists, because it shares the permanent Android application
 ID and signing identity.
 
+All three signed workflows now use the protected `school-production-release` GitHub
+environment. The older production and test publishers cannot obtain the permanent signing
+secrets or environment approval settings outside that protected environment. Configure its
+authorized reviewers and secrets/variables before a real release; do not weaken protection to
+make a workflow pass.
+
 ## Production database encryption check
 
 Before it checks signing secrets or builds a signed package, the manual release workflow runs
