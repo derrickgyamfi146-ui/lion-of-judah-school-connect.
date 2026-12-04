@@ -11,12 +11,13 @@ import 'local_database.dart';
 class StudentRegistrationDraft {
   const StudentRegistrationDraft({
     required this.id, required this.schoolId, required this.actorUserId,
-    required this.admissionNumber, required this.displayName,
+    required this.operationId, required this.admissionNumber, required this.displayName,
     this.classId, required this.createdAt,
   });
   final String id;
   final String schoolId;
   final String actorUserId;
+  final String operationId;
   final String admissionNumber;
   final String displayName;
   final String? classId;
@@ -130,6 +131,7 @@ class EncryptedStudentRegistrationDraftRepository {
       drafts.add(StudentRegistrationDraft(
         id: row['id']! as String, schoolId: row['school_id']! as String,
         actorUserId: row['actor_user_id']! as String,
+        operationId: row['operation_id']! as String,
         admissionNumber: payload['admissionNumber'] as String,
         displayName: payload['displayName'] as String,
         classId: payload['classId'] as String?,
@@ -137,6 +139,35 @@ class EncryptedStudentRegistrationDraftRepository {
       ));
     }
     return drafts;
+  }
+
+  /// Marks a server-accepted draft as complete without deleting its encrypted audit trail.
+  /// Repeating this operation is safe when the server accepted the draft but the
+  /// app was interrupted before the local state update completed.
+  Future<void> markAccepted({
+    required String schoolId,
+    required String actorUserId,
+    required String operationId,
+  }) async {
+    final db = await _localDatabase.database;
+    final where = 'school_id = ? AND actor_user_id = ? AND operation_id = ?';
+    final whereArgs = [schoolId, actorUserId, operationId];
+    final existing = await db.query(
+      'encrypted_student_registration_drafts',
+      columns: ['id'],
+      where: where,
+      whereArgs: whereArgs,
+      limit: 1,
+    );
+    if (existing.isEmpty) {
+      throw StateError('The saved admission draft could not be found on this phone.');
+    }
+    await db.update(
+      'encrypted_student_registration_drafts',
+      {'sync_state': 'accepted'},
+      where: where,
+      whereArgs: whereArgs,
+    );
   }
 
   List<int> _randomBytes(int length) =>
