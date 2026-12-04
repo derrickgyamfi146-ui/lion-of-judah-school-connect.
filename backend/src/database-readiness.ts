@@ -38,7 +38,10 @@ const READINESS_QUERY = `
            'fee_payments',
            'fee_payment_reversals'
          ]::text[])
-         AND protected_table.relowner IN (login_role.oid, api_role.oid)
+         AND (
+           protected_table.relowner IN (login_role.oid, api_role.oid)
+           OR NOT protected_table.relrowsecurity
+         )
     )
     AND to_regclass('public.schools') IS NOT NULL
     AND to_regclass('public.user_accounts') IS NOT NULL
