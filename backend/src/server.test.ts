@@ -1387,6 +1387,55 @@ test("academic structure creation is school-admin only and uses validated school
 });
 
 
+test("archived academic years cannot receive new terms or classes", async () => {
+  const insertSql: Record<string, string> = {};
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("INSERT INTO public.terms")) {
+        insertSql.terms = sql;
+        return { rows: [] };
+      }
+      if (sql.includes("INSERT INTO public.school_classes")) {
+        insertSql.classes = sql;
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const headers = { authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const term = await fetch(`${api.url}/v1/schools/${schoolId}/terms`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+      name: "Term 1",
+      startDate: "2026-09-01",
+      endDate: "2026-12-15",
+    }),
+  });
+  assert.equal(term.status, 409);
+  assert.equal((await term.json() as { code: string }).code, "TERM_OUTSIDE_ACADEMIC_YEAR");
+
+  const schoolClass = await fetch(`${api.url}/v1/schools/${schoolId}/classes`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      academicYearId: "20000000-0000-4000-8000-000000000001",
+      name: "JHS 1",
+      streamName: "A",
+    }),
+  });
+  assert.equal(schoolClass.status, 409);
+  assert.equal((await schoolClass.json() as { code: string }).code, "ACADEMIC_YEAR_NOT_ACTIVE");
+  for (const sql of Object.values(insertSql)) {
+    assert.match(sql, /ay\.archived_at IS NULL/);
+    assert.match(sql, /FOR UPDATE/);
+  }
+});
+
 test("school administrators can archive and reactivate academic records without deleting them", async () => {
   const captured: string[] = [];
   const api = await startApi({
