@@ -32,6 +32,27 @@ void main() {
     expect(find.textContaining('You can still open the school tools'), findsNothing);
   });
 
+  testWidgets('authorised school members can open the timetable and calendar', (tester) async {
+    final session = AuthSessionController(_FakeAuthRepository());
+    await session.signIn(identifier: 'admin@example.com', password: 'test');
+
+    await tester.pumpWidget(MaterialApp(
+      home: SchoolWorkspaceScreen(
+        session: session,
+        cache: _EmptySchoolCacheRepository(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Timetable & calendar'), 300);
+    expect(find.text('Timetable & calendar'), findsOneWidget);
+    await tester.tap(find.text('Timetable & calendar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No timetable added'), findsOneWidget);
+    expect(find.text('No school events added'), findsOneWidget);
+  });
+
   testWidgets('school administrators receive the separate staff directory tool', (tester) async {
     final session = AuthSessionController(_FakeAuthRepository());
     await session.signIn(identifier: 'admin@example.com', password: 'test');
