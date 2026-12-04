@@ -146,6 +146,9 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key_path"
           test -s "$key_path"
           chmod 600 "$key_path"
+          keytool -list -keystore "$key_path" \\
+            -storepass "$ANDROID_STORE_PASSWORD" \\
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "ANDROID_KEYSTORE_FILE=$key_path" >> "$GITHUB_ENV"
 
           python3 - <<'PY'
