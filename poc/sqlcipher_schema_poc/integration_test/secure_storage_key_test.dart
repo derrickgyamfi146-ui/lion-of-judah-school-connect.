@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lion_of_judah_school_connect/auth/session_token_store.dart';
 
 void main() {
   group('Android secure storage for an SQLCipher key', () {
@@ -58,5 +59,37 @@ void main() {
 
       expect(await storage.read(key: keyName), isNull);
     });
+
+    testWidgets(
+      'production secure-storage adapter preserves a key across a new instance',
+      (tester) async {
+        const productionKeyName =
+            'lion_school.test.production_adapter.synthetic_key.v1';
+        const syntheticValue =
+            'synthetic-production-adapter-key-value-only';
+
+        final storage = FlutterSecureKeyValueStorage();
+        await storage.delete(key: productionKeyName);
+        try {
+          await storage.write(key: productionKeyName, value: syntheticValue);
+          expect(
+            await storage.read(key: productionKeyName),
+            syntheticValue,
+          );
+
+          // A fresh production adapter instance must read the same value.
+          final reopenedStorage = FlutterSecureKeyValueStorage();
+          expect(
+            await reopenedStorage.read(key: productionKeyName),
+            syntheticValue,
+          );
+
+          await reopenedStorage.delete(key: productionKeyName);
+          expect(await storage.read(key: productionKeyName), isNull);
+        } finally {
+          await storage.delete(key: productionKeyName);
+        }
+      },
+    );
   });
 }
