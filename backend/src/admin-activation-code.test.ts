@@ -12,7 +12,7 @@ const pepper = "test-only-admin-activation-pepper-with-32-bytes-minimum";
 test("generates eight-digit numeric activation PINs", () => {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const code = generateAdminActivationCode();
-    assert.match(code, /^\\d{8}$/);
+    assert.match(code, /^\d{8}$/);
   }
 });
 
