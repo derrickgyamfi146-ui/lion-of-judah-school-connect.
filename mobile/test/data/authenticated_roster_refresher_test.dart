@@ -19,6 +19,23 @@ class FakeAuthRepository implements AuthRepository {
   }) async => context;
 
   @override
+  Future<void> startMemberInvitationRegistration({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
+  Future<AccountContext> completeMemberInvitationRegistration({
+    required String invitationCode,
+  }) async => context;
+
+  @override
   Future<AccountContext> refreshAccountContext() async => context;
 
   @override
