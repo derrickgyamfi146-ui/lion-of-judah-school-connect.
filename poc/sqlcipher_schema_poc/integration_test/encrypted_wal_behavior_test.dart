@@ -59,7 +59,7 @@ void main() {
           journalMode.single.values.single.toString().toLowerCase(),
           'wal',
         );
-        await writer.execute('PRAGMA wal_autocheckpoint = 0');
+        await writer.rawQuery('PRAGMA wal_autocheckpoint = 0');
 
         await writer.insert('synthetic_wal_records', {
           'marker': marker,
