@@ -8,6 +8,7 @@ import { createApiFetchHandler } from "./fetch-server.js";
 function dependencies(overrides: {
   authenticate?: Authenticator["authenticate"];
   withUser?: UserDatabase["withUser"];
+  withIdentity?: UserDatabase["withIdentity"];
   readiness?: () => Promise<boolean>;
 } = {}) {
   const authenticator: Authenticator = {
@@ -21,6 +22,9 @@ function dependencies(overrides: {
       { query: async () => ({ rows: [] }) },
       "00000000-0000-4000-8000-000000000001",
     )),
+    withIdentity: overrides.withIdentity ?? (async <T>(
+      work: (db: Queryable) => Promise<T>,
+    ) => work({ query: async () => ({ rows: [] }) })),
   };
   return {
     authenticator,
@@ -114,6 +118,38 @@ test("GET /v1/me uses the shared school API route and validated identity", async
     account_active: true,
   });
   assert.deepEqual(body.memberships, []);
+});
+
+test("invitation redemption uses the authenticated Firebase subject in the fetch adapter", async () => {
+  let statement = "";
+  let values: unknown[] = [];
+  const handler = createApiFetchHandler(dependencies({
+    withIdentity: async (work) => work({
+      query: async (sql, queryValues = []) => {
+        statement = sql;
+        values = queryValues;
+        return { rows: [{ accepted: true }] };
+      },
+    }),
+  }));
+  const code = "a".repeat(43);
+  const response = await handler(new Request("https://school.example/v1/member-invitations/redeem", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer provider-token",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ code }),
+  }));
+  const body = await response.json() as Record<string, unknown>;
+
+  assert.equal(response.status, 200);
+  assert.equal(body.accepted, true);
+  assert.match(statement, /redeem_school_member_invitation/);
+  assert.deepEqual(values, [
+    "firebase-user-123",
+    (await import("node:crypto")).createHash("sha256").update(code, "utf8").digest("hex"),
+  ]);
 });
 
 test("mutating endpoints require JSON content type", async () => {
