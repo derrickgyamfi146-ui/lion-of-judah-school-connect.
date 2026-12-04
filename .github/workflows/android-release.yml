@@ -2,11 +2,6 @@ name: Guarded Android release
 
 on:
   workflow_dispatch:
-    inputs:
-      release-notes:
-        description: Short internal note for this signed build
-        required: false
-        type: string
 
 permissions:
   contents: read
