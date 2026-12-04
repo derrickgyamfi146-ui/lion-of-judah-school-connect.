@@ -123,13 +123,14 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
       }
 
       final originalText = widget.controller.text.trim();
-      requestOwner = Object();
-      _dictationOwner = requestOwner;
+      final owner = Object();
+      requestOwner = owner;
+      _dictationOwner = owner;
       final started = await _voice.startDictation(
         localeId: locale.localeId,
-        owner: requestOwner,
+        owner: owner,
         onResult: (result) {
-          if (!mounted || !identical(_dictationOwner, requestOwner)) return;
+          if (!mounted || !identical(_dictationOwner, owner)) return;
           final transcript = result.recognizedWords.trim();
           if (transcript.isEmpty) return;
           final combined = originalText.isEmpty
@@ -142,15 +143,15 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
         },
       );
 
-      if (started && mounted && identical(_dictationOwner, requestOwner)) {
+      if (started && mounted && identical(_dictationOwner, owner)) {
         setState(() {
-          _ownsSession = _voice.ownsDictation(requestOwner!);
+          _ownsSession = _voice.ownsDictation(owner);
           _listening = _ownsSession;
         });
       }
       if (!started &&
           mounted &&
-          identical(_dictationOwner, requestOwner)) {
+          identical(_dictationOwner, owner)) {
         setState(() {
           _dictationOwner = null;
           _ownsSession = false;
