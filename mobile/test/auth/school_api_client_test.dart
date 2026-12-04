@@ -303,7 +303,6 @@ void main() {
         calls++;
         expect(request.url.path.endsWith('/homework'), isTrue);
         expect(payload['classId'], '10000000-0000-4000-8000-000000000041');
-        expect(payload['operationId'], '40000000-0000-4000-8000-000000000001');
         expect(payload['dueDate'], '2026-12-05');
         return http.Response(jsonEncode({'id': 'homework-1', ...payload}), 201);
       }),
@@ -812,6 +811,7 @@ void main() {
         expect(payload['admissionNumber'], 'LOJ-2027-001');
         expect(payload['displayName'], 'Synthetic Learner');
         expect(payload['classId'], '10000000-0000-4000-8000-000000000041');
+        expect(payload['operationId'], '40000000-0000-4000-8000-000000000001');
         return http.Response(jsonEncode({
           'id': '20000000-0000-4000-8000-000000000051',
           'schoolId': '10000000-0000-4000-8000-000000000001',
