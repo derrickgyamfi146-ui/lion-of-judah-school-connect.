@@ -372,6 +372,146 @@ class SchoolApiClient {
         '/v1/schools/${Uri.encodeComponent(schoolId)}/subjects${includeArchived ? '?includeArchived=true' : ''}',
       );
 
+  /// Loads the signed-in staff member's school timetable.
+  Future<List<Map<String, Object?>>> fetchSchoolTimetable(
+    String schoolId, {
+    String? classId,
+  }) async {
+    _requireSchoolId(schoolId);
+    final query = classId == null ? null : {'classId': classId};
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/timetable',
+      query: query,
+    );
+    return _parseSchoolRecordList(body, 'invalid_timetable_response');
+  }
+
+  /// Adds a timetable lesson. The server permits this only for school admins.
+  Future<Map<String, Object?>> createTimetableEntry({
+    required String schoolId,
+    required String academicYearId,
+    required String classId,
+    required String subjectId,
+    String? teacherUserId,
+    required int weekday,
+    required String startsAt,
+    required String endsAt,
+    String room = '',
+  }) {
+    _requireSchoolId(schoolId);
+    if (weekday < 1 || weekday > 7 || startsAt.compareTo(endsAt) >= 0) {
+      throw ArgumentError('Check the day and lesson times.');
+    }
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/timetable',
+      {
+        'academicYearId': academicYearId,
+        'classId': classId,
+        'subjectId': subjectId,
+        'teacherUserId': teacherUserId,
+        'weekday': weekday,
+        'startsAt': startsAt,
+        'endsAt': endsAt,
+        'room': room.trim(),
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> updateTimetableEntry({
+    required String schoolId,
+    required String entryId,
+    required int weekday,
+    required String startsAt,
+    required String endsAt,
+    String room = '',
+  }) {
+    _requireSchoolId(schoolId);
+    if (weekday < 1 || weekday > 7 || startsAt.compareTo(endsAt) >= 0) {
+      throw ArgumentError('Check the day and lesson times.');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/timetable/${Uri.encodeComponent(entryId)}',
+      {
+        'weekday': weekday,
+        'startsAt': startsAt,
+        'endsAt': endsAt,
+        'room': room.trim(),
+      },
+    );
+  }
+
+  Future<List<Map<String, Object?>>> fetchSchoolCalendarEvents(
+    String schoolId,
+  ) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/calendar-events',
+    );
+    return _parseSchoolRecordList(body, 'invalid_calendar_response');
+  }
+
+  Future<Map<String, Object?>> createSchoolCalendarEvent({
+    required String schoolId,
+    required String title,
+    String description = '',
+    required String eventDate,
+    String? endDate,
+    String audience = 'all',
+    String status = 'published',
+  }) {
+    _requireSchoolId(schoolId);
+    if (title.trim().length < 2 || title.trim().length > 160 ||
+        description.length > 4000 ||
+        !const {'all', 'students', 'parents', 'staff'}.contains(audience) ||
+        !const {'draft', 'published', 'cancelled'}.contains(status)) {
+      throw ArgumentError('Check the event details.');
+    }
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/calendar-events',
+      {
+        'title': title.trim(),
+        'description': description.trim(),
+        'eventDate': eventDate,
+        'endDate': endDate,
+        'audience': audience,
+        'status': status,
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> updateSchoolCalendarEventStatus({
+    required String schoolId,
+    required String eventId,
+    required String status,
+  }) {
+    _requireSchoolId(schoolId);
+    if (!const {'draft', 'published', 'cancelled'}.contains(status)) {
+      throw ArgumentError.value(status, 'status');
+    }
+    return _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/calendar-events/${Uri.encodeComponent(eventId)}',
+      {'status': status},
+    );
+  }
+
+  List<Map<String, Object?>> _parseSchoolRecordList(
+    Map<String, Object?> body,
+    String errorCode,
+  ) {
+    final items = body['items'];
+    if (items is! List) {
+      throw SchoolApiException(errorCode, 'The school records could not be loaded.');
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        return item.map((key, value) => MapEntry(key.toString(), value));
+      }).toList(growable: false);
+    } catch (_) {
+      throw SchoolApiException(errorCode, 'The school records contained an invalid entry.');
+    }
+  }
+
   Future<List<Map<String, Object?>>> _fetchSchoolItems(String path) async {
     final body = await _getJson(path);
     final items = body['items'];
