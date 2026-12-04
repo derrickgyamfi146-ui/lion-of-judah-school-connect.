@@ -73,7 +73,7 @@ afterEach(async () => {
   ));
 });
 
-test("administrator activation code redeems only for the authenticated account and sends only its SHA-256 hash to SQL", async () => {
+test("administrator activation PIN redeems only for its authenticated account and sends only a keyed digest to SQL", async () => {
   let statement = "";
   let values: unknown[] = [];
   const api = await startApi({
