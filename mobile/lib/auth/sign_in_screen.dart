@@ -162,7 +162,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         borderRadius: BorderRadius.circular(22),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF8E2430).withOpacity(.16),
+                            color: const Color(0xFF8E2430).withValues(alpha: .16),
                             blurRadius: 18,
                             offset: const Offset(0, 8),
                           ),
