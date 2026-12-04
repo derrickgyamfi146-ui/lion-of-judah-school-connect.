@@ -32,6 +32,9 @@ This document distinguishes implemented code from a deployable school system. A 
 - Repository security policy, Dependabot configuration, defensive HTTP response headers, and authenticated request rate limiting.
 - Encrypted PostgreSQL backup and guarded restore scripts. CI creates an encrypted backup from synthetic PostgreSQL data, restores it to a separate empty database, and verifies a row; production backup scheduling, off-site storage and school recovery-key custody are still not configured.
 - Connectivity-aware foreground sync retry for already-saved attendance (teacher/school-admin) and fee payments (school-admin). Retry begins only after a verified session is restored or the user signs in, and also runs after connectivity returns or the app resumes. Failures leave work pending; admission drafts remain manual-submit only.
+- An explicit `PendingWorkSyncPolicy` now guards automatic foreground retries: only teachers and school administrators may trigger attendance retry, and only school administrators may trigger fee-payment retry. Unit tests cover every defined school role; server authorization remains authoritative.
+- An optional Cloudflare Workers entry point and Hyperdrive PostgreSQL adapter have passed CI type-checking, synthetic transaction/identity tests and a Wrangler dry-run bundle. The adapter preserves the existing `school_app_api` role and request-scoped `app.user_id`; it is not deployed and the existing Node/Docker service remains the current backend path.
+- A no-fixed-monthly-cost hosting evaluation is documented for Cloudflare Workers Free + Neon Free. This is only a candidate: the 10 ms Worker CPU ceiling and Neon free-tier storage, compute, transfer and restore limits need workload profiling and owner approval before even a synthetic deployment.
 
 ## Latest verified attendance-history change
 
@@ -64,8 +67,8 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 - No production HTTPS API or continuously available PostgreSQL host has been provisioned.
 - No production API/database secrets, permanent Android signing secrets, or off-site backup destination are configured. The synthetic encrypted backup/restore round-trip is tested in CI, but a production backup schedule, separately protected school recovery key, and real-host restore rehearsal are not configured. The signed test/production workflows are implemented but require the school-owned signing key and release-gate configuration before use.
 - Development permission has been given by the school owner. Before loading real student data, configure the owner-designated school administrator, role assignments, approved hosting, backup/restore responsibilities, and the agreed privacy and retention settings. These are rollout configuration tasks, not a request for another general development permission.
-- The current CI APK is a debug build, not a signed production release.
-- Process-local API rate limiting is defense-in-depth only; a multi-instance production deployment needs shared gateway/proxy limits.
+- The current CI APK is a debug build, not a signed production release. The optional Cloudflare Worker is also only an evaluated adapter: no Cloudflare account, Hyperdrive binding, Neon database, DNS, runtime secrets or deployment has been created.
+- Process-local API rate limiting is defense-in-depth only; a multi-instance production deployment needs shared gateway/proxy limits. The optional Worker path also requires shared edge-level rate limiting before any school pilot.
 
 ## Release rule
 

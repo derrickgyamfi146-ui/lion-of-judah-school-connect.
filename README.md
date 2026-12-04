@@ -41,7 +41,7 @@ The repository contains:
 - A PostgreSQL school schema, row-level security policies and synthetic security tests.
 - A Node.js/TypeScript API with JWT verification, account/class/student reads, attendance, fee, guardian-contact and other foundational endpoints.
 - Firebase email/password identity integration in the Android app. Firebase initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied at build time.
-- An Android attendance sync coordinator and teacher-controlled sync action. Attendance is uploaded only after the teacher taps; production API deployment and real-device offline-to-online tests remain outstanding.
+- An Android attendance sync coordinator with a manual sync action and role-scoped foreground retry for already-saved attendance (teacher/school-admin) and fee payments (school-admin). Retries start after verified sign-in/session restoration, network return or app resume; no Android background sync is promised while the app is closed. Production API deployment and real-device offline-to-online tests remain outstanding.
 - An isolated SQLCipher emulator proof-of-concept for the current version-16 local schema. It verifies schema/index preservation, row counts, integrity checks and representative pending operations; it does not activate encryption or prove production migration/recovery safety.
 
 ## Launch blockers
@@ -50,7 +50,7 @@ The repository contains:
 3. Deploy the schema, create the school-approved administrator's Firebase account, and run the one-time trusted operator CLI with that account's verified UID. The CLI is implemented and CI-tested, but has not been run because no production database exists. There is no public bootstrap endpoint.
 4. Configure the real API URL, provision approved accounts, and test role restrictions, tenant isolation, account disablement and session-revocation limitations against the deployed service.
 5. Complete tested backup and restore, data-retention and school authorization procedures before real learner data is entered.
-6. Complete real-device attendance sync/upgrade tests, fee screens and reconciliation, results workflow, and staff administration. Automatic background sync is intentionally not enabled, so mobile data is not used unexpectedly.
+6. Complete real-device attendance sync/upgrade tests, fee reconciliation, results workflow, and staff administration. Foreground retry is role-limited and only operates on already-saved work; Android background execution while the app is closed is not enabled.
 7. Produce and verify a release-signed APK using the preserved Android application ID and signing key. CI currently builds a debug APK; that is not a Play Store or production release.
    The signed-release workflow also requires explicit repository variables confirming full local-database encryption, a tested backup/restore procedure, and school approval before it will publish.
 8. Complete whole-database encryption. The isolated SQLCipher schema-export proof has passed on an Android emulator, but key recovery, full row-value comparison, WAL/SHM handling, crash/power-loss migration, physical-device testing and backup/restore remain unproven. The current version-16 cache/outbox database is plaintext except separately AES-GCM-encrypted student-registration draft payloads; real student data must not be entered yet.
