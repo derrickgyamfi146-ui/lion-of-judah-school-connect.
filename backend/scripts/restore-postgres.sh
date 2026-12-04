@@ -27,6 +27,13 @@ command -v age >/dev/null 2>&1 || fail "age is not installed."
 command -v pg_restore >/dev/null 2>&1 || fail "pg_restore is not installed."
 command -v psql >/dev/null 2>&1 || fail "psql is not installed."
 
+server_major=$(psql "$RESTORE_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 \
+  --tuples-only --no-align --command="SELECT current_setting('server_version_num')::integer / 10000")
+client_version=$(pg_restore --version | awk '{print $NF}')
+client_major=${client_version%%.*}
+[[ "$server_major" == "$client_major" ]] ||
+  fail "PostgreSQL target major version $server_major does not match pg_restore major version $client_major. Install matching PostgreSQL client tools."
+
 # Never clean or overwrite a database during restore. It must be empty already.
 existing_objects=$(psql "$RESTORE_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 \
   --tuples-only --no-align --command="
