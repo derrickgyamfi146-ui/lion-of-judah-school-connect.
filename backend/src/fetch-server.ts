@@ -13,10 +13,12 @@ import { FeePaymentReversalInputError } from "./fee-payment-reversals.js";
 import { FeeInvoiceInputError } from "./fee-invoices.js";
 import { UnknownAccountError, type UserDatabase } from "./database.js";
 import { ApiError, route } from "./server.js";
+import { requireAdminActivationPepper } from "./admin-activation-code.js";
 
 export interface ApiFetchDependencies {
   authenticator: Authenticator;
   database: UserDatabase;
+  adminActivationPepper: string;
   readiness?: () => Promise<boolean>;
   rateLimitMaxRequests?: number;
   rateLimitWindowMs?: number;
@@ -121,6 +123,7 @@ function requiresJsonBody(method: string, pathname: string): boolean {
  * route() implementation used by the existing Node server.
  */
 export function createApiFetchHandler(dependencies: ApiFetchDependencies) {
+  requireAdminActivationPepper(dependencies.adminActivationPepper);
   const rateLimiter = new AuthenticatedRequestRateLimiter(
     dependencies.rateLimitMaxRequests ?? 600,
     dependencies.rateLimitWindowMs ?? 60_000,
@@ -232,6 +235,7 @@ export function createApiFetchHandler(dependencies: ApiFetchDependencies) {
         url,
         identitySubject,
         dependencies.database,
+        dependencies.adminActivationPepper,
         requestBody,
       );
       return jsonResponse(result.status, result.body, requestId);
