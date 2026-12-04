@@ -28,6 +28,8 @@ Firebase's no-cost plan and quotas can change. Check the current Firebase pricin
 
 The adapter is wired into `main.dart`, but it is reached only after a valid HTTPS `SCHOOL_API_BASE_URL` is supplied. Without that setting, the app stays on the clearly labelled office setup screen.
 
+For GitHub Actions Android debug builds, set the repository Actions **variable** `SCHOOL_API_BASE_URL` to the school's approved HTTPS API base URL only after the API is deployed and its `/ready` endpoint is healthy. The Flutter workflow passes this value through `--dart-define` to the APK. If the variable is absent, CI deliberately produces a setup-preview APK; it does not create a fake server address or imply that shared school services are connected. The URL is configuration, not a secret; database credentials and Firebase service-account keys must never be stored in this variable or in the APK.
+
 ## Firebase Console steps
 
 1. Open the existing Firebase project `lion-of-judah-school-connect` in the Firebase Console and verify its settings.
