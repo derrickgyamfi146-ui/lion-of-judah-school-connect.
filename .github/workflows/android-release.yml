@@ -100,14 +100,14 @@ jobs:
           if plugin not in source:
               if marker not in source:
                   raise SystemExit("Gradle settings plugins block not found.")
-              settings.write_text(source.replace(marker, marker + "\\n" + plugin, 1))
+              settings.write_text(source.replace(marker, marker + "\n" + plugin, 1))
 
           source = app_gradle.read_text()
           app_plugin = '    id("com.google.gms.google-services")'
           if app_plugin not in source:
               if marker not in source:
                   raise SystemExit("App Gradle plugins block not found.")
-              app_gradle.write_text(source.replace(marker, marker + "\\n" + app_plugin, 1))
+              app_gradle.write_text(source.replace(marker, marker + "\n" + app_plugin, 1))
           PY
 
       - name: Pin the permanent Android application ID
@@ -119,7 +119,7 @@ jobs:
           path = Path("android/app/build.gradle.kts")
           source = path.read_text()
           expected = "gh.lionofjudah.lion_of_judah_school_connect"
-          found = re.search(r'applicationId\\s*=\\s*"([^"]+)"', source)
+          found = re.search(r'applicationId\s*=\s*"([^"]+)"', source)
           if not found or found.group(1) != expected:
               raise SystemExit(
                   "Android application ID changed. Refusing to build an APK that "
@@ -171,9 +171,9 @@ jobs:
           if 'create("schoolRelease")' not in source:
               if "android {" not in source:
                   raise SystemExit("Android Gradle block not found.")
-              source = source.replace("android {", "android {\\n" + signing, 1)
+              source = source.replace("android {", "android {\n" + signing, 1)
 
-          pattern = r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\("debug"\\)'
+          pattern = r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
           source, count = re.subn(
               pattern,
               'signingConfig = signingConfigs.getByName("schoolRelease")',
@@ -197,11 +197,11 @@ jobs:
         run: |
           set -euo pipefail
           build_number=$((100000 + GITHUB_RUN_NUMBER))
-          flutter build appbundle --release \\
-            --build-number="$build_number" \\
+          flutter build appbundle --release \
+            --build-number="$build_number" \
             --dart-define="SCHOOL_API_BASE_URL=$SCHOOL_API_BASE_URL"
-          flutter build apk --release \\
-            --build-number="$build_number" \\
+          flutter build apk --release \
+            --build-number="$build_number" \
             --dart-define="SCHOOL_API_BASE_URL=$SCHOOL_API_BASE_URL"
           test -s build/app/outputs/bundle/release/app-release.aab
           test -s build/app/outputs/flutter-apk/app-release.apk
