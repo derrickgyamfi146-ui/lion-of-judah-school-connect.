@@ -307,6 +307,8 @@ class _FakeIdentityProvider implements IdentityProviderSessionClient {
   Object? signOutError;
   Object? signInError;
   Object? refreshError;
+  Object? createAccountError;
+  Object? verifiedEmailError;
   int refreshCalls = 0;
   int signOutCalls = 0;
 
@@ -316,6 +318,23 @@ class _FakeIdentityProvider implements IdentityProviderSessionClient {
     required String password,
   }) async {
     final error = signInError;
+    if (error != null) throw error;
+    return refreshedTokens;
+  }
+
+  @override
+  Future<SessionTokens> createAccount({
+    required String email,
+    required String password,
+  }) async {
+    final error = createAccountError;
+    if (error != null) throw error;
+    return refreshedTokens;
+  }
+
+  @override
+  Future<SessionTokens> refreshVerifiedEmailSession() async {
+    final error = verifiedEmailError;
     if (error != null) throw error;
     return refreshedTokens;
   }
@@ -371,6 +390,13 @@ class _AccountApiClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     authorizationHeader = request.headers['authorization'];
     requestPaths.add(request.url.path);
+    if (request.url.path == '/v1/member-invitations/redeem') {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode({'accepted': true}))),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     if (request.url.path == '/v1/admin/activation/redeem') {
       return http.StreamedResponse(
         Stream.value(utf8.encode(jsonEncode(
