@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           if [ -z "${SCHOOL_API_BASE_URL:-}" ]; then
             echo "::warning::SCHOOL_API_BASE_URL is not configured. This artifact will open the School Office setup screen and is not a connected school app."
-            flutter build apk --debug
+            flutter build apk --debug --target-platform android-arm64
             exit 0
           fi
 
@@ -166,12 +166,12 @@ jobs:
               ;;
           esac
 
-          flutter build apk --debug --dart-define="SCHOOL_API_BASE_URL=$SCHOOL_API_BASE_URL"
+          flutter build apk --debug --target-platform android-arm64 --dart-define="SCHOOL_API_BASE_URL=$SCHOOL_API_BASE_URL"
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: lion-of-judah-school-connect-debug-apk
+          name: lion-of-judah-school-connect-arm64-debug-apk
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
