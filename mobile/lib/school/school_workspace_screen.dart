@@ -14,7 +14,7 @@ import 'guardian_link_management_screen.dart';
 import 'school_member_management_screen.dart';
 import 'staff_directory_screen.dart';
 import 'student_admissions_screen.dart';
-import 'timetable_calendar_preview_screen.dart';
+import 'timetable_calendar_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../attendance/attendance_sync_tile.dart';
@@ -361,7 +361,25 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) => const TimetableCalendarPreviewScreen(),
+                        builder: (_) {
+                          final api = widget.guardianApi;
+                          if (api == null) {
+                            return Scaffold(
+                              appBar: AppBar(title: const Text('Timetable & calendar')),
+                              body: const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Text('The approved school service is not connected. Timetable and calendar records will appear after it is configured.'),
+                                ),
+                              ),
+                            );
+                          }
+                          return TimetableCalendarScreen(
+                            api: api,
+                            schoolId: membership.schoolId,
+                            canManage: membership.role == SchoolRole.schoolAdmin,
+                          );
+                        },
                       ),
                     ),
                   ),
