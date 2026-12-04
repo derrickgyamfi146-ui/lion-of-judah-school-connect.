@@ -136,7 +136,13 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign in')),
+      appBar: AppBar(
+        title: const Text('School Connect'),
+        centerTitle: true,
+        backgroundColor: const Color(0xFFFFFBFB),
+        foregroundColor: const Color(0xFF8E2430),
+        elevation: 0,
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -148,20 +154,90 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.school_outlined, size: 56),
-                    const SizedBox(height: 12),
+                    Container(
+                      key: const Key('school-sign-in-brand'),
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8E2430),
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF8E2430).withOpacity(.16),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: const Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 30,
+                            backgroundColor: Colors.white,
+                            child: Icon(
+                              Icons.school_rounded,
+                              color: Color(0xFF8E2430),
+                              size: 34,
+                            ),
+                          ),
+                          SizedBox(height: 14),
+                          Text(
+                            'LION OF JUDAH',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'INTERNATIONAL SCHOOL',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Color(0xFFFFE8E8),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            'Welcome back',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Your school community, together.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Color(0xFFFFE8E8),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
                     Text(
-                      'Lion of Judah School Connect',
+                      'Sign in to your school account',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: const Color(0xFF29252A),
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 7),
                     const Text(
-                      'Welcome. Choose the section you belong to, then sign in '
-                      'with the details provided by your school.',
+                      'Choose your section and use the details provided by your school.',
                       textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF68636A), height: 1.4),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     DropdownButtonFormField<SchoolRole>(
                       key: const Key('sign-in-role'),
                       initialValue: _selectedRole,
