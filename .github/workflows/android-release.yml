@@ -1,0 +1,224 @@
+name: Guarded Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release-notes:
+        description: Short internal note for this signed build
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: school-connect-android-release
+  cancel-in-progress: false
+
+jobs:
+  signed-release:
+    name: Build signed Android release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: school-production-release
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED: ${{ vars.SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED }}
+      SCHOOL_BACKUP_RESTORE_VERIFIED: ${{ vars.SCHOOL_BACKUP_RESTORE_VERIFIED }}
+      SCHOOL_DATA_PROCESSING_APPROVED: ${{ vars.SCHOOL_DATA_PROCESSING_APPROVED }}
+      SCHOOL_RELEASE_APPROVED: ${{ vars.SCHOOL_RELEASE_APPROVED }}
+      SCHOOL_API_BASE_URL: ${{ vars.SCHOOL_API_BASE_URL }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Verify release gates and signing secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD SCHOOL_API_BASE_URL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required protected release configuration is missing: $name" >&2
+              exit 1
+            fi
+          done
+          for gate in SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED SCHOOL_BACKUP_RESTORE_VERIFIED SCHOOL_DATA_PROCESSING_APPROVED SCHOOL_RELEASE_APPROVED; do
+            if [[ "${!gate:-}" != "true" ]]; then
+              echo "Release blocked: $gate must be exactly true after its evidence is approved." >&2
+              exit 1
+            fi
+          done
+          if [[ ! "$SCHOOL_API_BASE_URL" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "SCHOOL_API_BASE_URL must be a valid HTTPS base URL." >&2
+            exit 1
+          fi
+          echo "Release gates and required configuration are present."
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Generate Android platform wrapper
+        run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
+
+      - name: Configure Firebase Android client
+        run: |
+          set -euo pipefail
+          test -f firebase/google-services.json
+          mkdir -p android/app
+          cp firebase/google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+
+          settings = Path("android/settings.gradle.kts")
+          app_gradle = Path("android/app/build.gradle.kts")
+          if not settings.is_file() or not app_gradle.is_file():
+              raise SystemExit("Expected the generated Kotlin Gradle files.")
+
+          marker = "plugins {"
+          plugin = '    id("com.google.gms.google-services") version "4.4.4" apply false'
+          source = settings.read_text()
+          if plugin not in source:
+              if marker not in source:
+                  raise SystemExit("Gradle settings plugins block not found.")
+              settings.write_text(source.replace(marker, marker + "\\n" + plugin, 1))
+
+          source = app_gradle.read_text()
+          app_plugin = '    id("com.google.gms.google-services")'
+          if app_plugin not in source:
+              if marker not in source:
+                  raise SystemExit("App Gradle plugins block not found.")
+              app_gradle.write_text(source.replace(marker, marker + "\\n" + app_plugin, 1))
+          PY
+
+      - name: Pin the permanent Android application ID
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text()
+          expected = "gh.lionofjudah.lion_of_judah_school_connect"
+          found = re.search(r'applicationId\\s*=\\s*"([^"]+)"', source)
+          if not found or found.group(1) != expected:
+              raise SystemExit(
+                  "Android application ID changed. Refusing to build an APK that "
+                  "cannot update the existing school app."
+              )
+          print(f"Verified stable Android application ID: {expected}")
+          PY
+
+      - name: Set Android minimum SDK
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle.kts
+          grep -q 'minSdk = 23' android/app/build.gradle.kts
+
+      - name: Configure protected signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          key_path="$RUNNER_TEMP/lion-of-judah-upload-key.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key_path"
+          test -s "$key_path"
+          chmod 600 "$key_path"
+          echo "ANDROID_KEYSTORE_FILE=$key_path" >> "$GITHUB_ENV"
+
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text()
+          signing = """
+              signingConfigs {
+                  create("schoolRelease") {
+                      storeFile = file(System.getenv("ANDROID_KEYSTORE_FILE")
+                          ?: error("ANDROID_KEYSTORE_FILE is required"))
+                      storePassword = System.getenv("ANDROID_STORE_PASSWORD")
+                          ?: error("ANDROID_STORE_PASSWORD is required")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                          ?: error("ANDROID_KEY_ALIAS is required")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                          ?: error("ANDROID_KEY_PASSWORD is required")
+                  }
+              }
+          """
+          if 'create("schoolRelease")' not in source:
+              if "android {" not in source:
+                  raise SystemExit("Android Gradle block not found.")
+              source = source.replace("android {", "android {\\n" + signing, 1)
+
+          pattern = r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\("debug"\\)'
+          source, count = re.subn(
+              pattern,
+              'signingConfig = signingConfigs.getByName("schoolRelease")',
+              source,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit(
+                  "Could not find the generated debug signing assignment. "
+                  "Refusing to create an unsigned or debug-signed release."
+              )
+          path.write_text(source)
+          PY
+
+      - name: Build signed Android App Bundle and APK
+        shell: bash
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          build_number=$((100000 + GITHUB_RUN_NUMBER))
+          flutter build appbundle --release \\
+            --build-number="$build_number" \\
+            --dart-define="SCHOOL_API_BASE_URL=$SCHOOL_API_BASE_URL"
+          flutter build apk --release \\
+            --build-number="$build_number" \\
+            --dart-define="SCHOOL_API_BASE_URL=$SCHOOL_API_BASE_URL"
+          test -s build/app/outputs/bundle/release/app-release.aab
+          test -s build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/lion-of-judah-upload-key.jks"
+          rm -f android/key.properties android/app/key.properties
+
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: lion-of-judah-school-connect-signed-release
+          path: |
+            mobile/build/app/outputs/bundle/release/app-release.aab
+            mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
