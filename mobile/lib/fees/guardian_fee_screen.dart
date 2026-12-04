@@ -6,6 +6,9 @@ import '../data/guardian_data_cache_repository.dart';
 import '../school/school_communications_screen.dart';
 import '../school/guardian_link_request_screen.dart';
 import '../school/guardian_contact_screen.dart';
+import '../voice/school_record_speech.dart';
+import '../voice/voice_assistant.dart';
+import '../voice/voice_assist_widgets.dart';
 
 /// Guardian-only, read-only fee view. Cached records are partitioned by account.
 class GuardianFeeScreen extends StatefulWidget {
@@ -39,6 +42,7 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
   bool _offlineInvoices = false;
   bool _offlineAttendance = false;
   bool _offlineResults = false;
+  VoiceLanguageChoice _voiceLanguage = VoiceLanguageChoice.english;
 
   @override
   void initState() {
@@ -315,6 +319,10 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
+                VoiceReadAloudButton(
+                  text: guardianResultSpeechText(result),
+                  language: _voiceLanguage,
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -466,6 +474,16 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                       'Only children verified by the school are shown here.',
                     ),
                     const SizedBox(height: 12),
+                    VoiceLanguagePicker(
+                      value: _voiceLanguage,
+                      onChanged: (value) => setState(() => _voiceLanguage = value),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Tap the speaker to hear a fee, result or attendance detail.',
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                    const SizedBox(height: 8),
                     if (_offlineChildren || _offlineInvoices || _offlineAttendance || _offlineResults)
                       const Card(
                         child: ListTile(
@@ -529,6 +547,13 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                             'Balance: ${_money(invoice['balancePesewas'])}',
                           ),
                           isThreeLine: true,
+                          trailing: VoiceReadAloudButton(
+                            text: guardianInvoiceSpeechText(
+                              invoice,
+                              formatMoney: _money,
+                            ),
+                            language: _voiceLanguage,
+                          ),
                         ),
                       )),
                     const SizedBox(height: 20),
@@ -540,6 +565,19 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                     const SizedBox(height: 20),
                     const Text('Attendance summary', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                     const Text('Counts are based on the attendance records currently available.'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: VoiceReadAloudButton(
+                        text: guardianAttendanceSummarySpeechText(
+                          present: _attendanceCount('present'),
+                          absent: _attendanceCount('absent'),
+                          late: _attendanceCount('late'),
+                          excused: _attendanceCount('excused'),
+                        ),
+                        language: _voiceLanguage,
+                        label: 'Read attendance summary',
+                      ),
+                    ),
                     Wrap(
                       spacing: 4,
                       runSpacing: 4,
@@ -565,6 +603,10 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                           ),
                           title: Text((row['status'] as String).toUpperCase()),
                           subtitle: Text('${row['attendanceDate'] as String}${(row['reason'] as String?)?.isNotEmpty == true ? ' • ${row['reason']}' : ''}'),
+                          trailing: VoiceReadAloudButton(
+                            text: guardianAttendanceRecordSpeechText(row),
+                            language: _voiceLanguage,
+                          ),
                         ),
                       )),
                     const SizedBox(height: 12),

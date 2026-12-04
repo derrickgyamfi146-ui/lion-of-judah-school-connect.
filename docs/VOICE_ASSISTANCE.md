@@ -2,7 +2,7 @@
 
 ## What is included
 
-The Android app provides optional short-form voice dictation and read-aloud controls in the parent contact screen, school contact inbox, announcements and homework feed.
+The Android app provides optional short-form voice dictation and read-aloud controls in the parent contact screen, school contact inbox, announcements, homework feed and parent dashboard fee/result/attendance information.
 
 - Parents can choose English or Twi before dictating a message.
 - Recognized words are inserted into the normal text field. The parent can correct the words and must tap **Send to school** to submit the text.
