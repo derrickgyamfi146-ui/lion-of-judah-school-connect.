@@ -2301,6 +2301,8 @@ test("only school administrators can reply to parent contact requests", async ()
 
 test("only school administrators can register students in their school", async () => {
   let insertedValues: unknown[] | undefined;
+  let enrollmentValues: unknown[] | undefined;
+  let enrollmentSql: string | undefined;
   let auditValues: unknown[] | undefined;
   const schoolId = "10000000-0000-4000-8000-000000000001";
   const api = await startApi({
@@ -2308,6 +2310,11 @@ test("only school administrators can register students in their school", async (
       if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
       if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
       if (sql.includes("FROM public.school_classes sc")) return { rows: [{ id: "20000000-0000-4000-8000-000000000041" }] };
+      if (sql.includes("INSERT INTO public.student_class_enrollments")) {
+        enrollmentSql = sql;
+        enrollmentValues = values;
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000061" }] };
+      }
       if (sql.includes("INSERT INTO public.audit_events")) {
         auditValues = values;
         return { rows: [] };
@@ -2337,6 +2344,12 @@ test("only school administrators can register students in their school", async (
   });
   assert.equal(response.status, 201);
   assert.deepEqual(insertedValues, [schoolId, "LOJ-2027-001", "Synthetic Learner", "20000000-0000-4000-8000-000000000041"]);
+  assert.ok(enrollmentSql?.includes("CURRENT_DATE"));
+  assert.deepEqual(enrollmentValues, [
+    schoolId,
+    "20000000-0000-4000-8000-000000000051",
+    "20000000-0000-4000-8000-000000000041",
+  ]);
   assert.deepEqual(auditValues, [
     schoolId,
     schoolId,
@@ -2347,6 +2360,38 @@ test("only school administrators can register students in their school", async (
   assert.equal(body.admissionNumber, "LOJ-2027-001");
   assert.equal(body.displayName, "Synthetic Learner");
   assert.equal(body.schoolId, schoolId);
+});
+
+test("admitting a student without a class does not create a class enrollment", async () => {
+  let enrollmentWrite = false;
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const api = await startApi({
+    query: async (sql) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("INSERT INTO public.students")) return { rows: [{
+        id: "20000000-0000-4000-8000-000000000052",
+        schoolId,
+        admissionNumber: "LOJ-UNASSIGNED-001",
+        displayName: "Synthetic Unassigned Learner",
+        classId: null,
+        studentStatus: "active",
+      }] };
+      if (sql.includes("INSERT INTO public.student_class_enrollments")) enrollmentWrite = true;
+      if (sql.includes("INSERT INTO public.audit_events")) return { rows: [] };
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/students`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      admissionNumber: "LOJ-UNASSIGNED-001",
+      displayName: "Synthetic Unassigned Learner",
+    }),
+  });
+  assert.equal(response.status, 201);
+  assert.equal(enrollmentWrite, false);
 });
 
 test("student admission rejects an inactive or archived class before creating a record", async () => {
