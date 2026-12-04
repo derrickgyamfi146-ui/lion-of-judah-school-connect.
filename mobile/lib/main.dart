@@ -115,9 +115,9 @@ class SchoolSetupApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF142B4A),
-          primary: const Color(0xFF142B4A),
-          secondary: const Color(0xFFD5A83A),
+          seedColor: const Color(0xFF991B1B),
+          primary: const Color(0xFF991B1B),
+          secondary: const Color(0xFFD97706),
         ),
         scaffoldBackgroundColor: const Color(0xFFF7F8FA),
       ),

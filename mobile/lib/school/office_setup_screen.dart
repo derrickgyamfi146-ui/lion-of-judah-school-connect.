@@ -18,7 +18,7 @@ class OfficeSetupScreen extends StatefulWidget {
 }
 
 class _OfficeSetupScreenState extends State<OfficeSetupScreen> {
-  static const _navy = Color(0xFF142B4A);
+  static const _navy = Color(0xFF991B1B);
   int _tab = 0;
 
   static const _modules = <_OfficeModule>[
@@ -179,7 +179,7 @@ class _OverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF142B4A);
+    const navy = Color(0xFF991B1B);
     const gold = Color(0xFFD5A83A);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -190,7 +190,7 @@ class _OverviewTab extends StatelessWidget {
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [navy, Color(0xFF244C78)],
+              colors: [navy, Color(0xFF6F1720)],
             ),
             borderRadius: BorderRadius.circular(22),
           ),
@@ -383,8 +383,8 @@ class _ModulesTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         CircleAvatar(
-                          backgroundColor: const Color(0xFFE9EEF5),
-                          foregroundColor: const Color(0xFF142B4A),
+                          backgroundColor: const Color(0xFFF5E9E8),
+                          foregroundColor: const Color(0xFF991B1B),
                           child: Icon(module.icon),
                         ),
                         const SizedBox(height: 12),
@@ -413,7 +413,7 @@ class _ModulesTab extends StatelessWidget {
                             Text(
                               'Explore',
                               style: TextStyle(
-                                color: Color(0xFF142B4A),
+                                color: Color(0xFF991B1B),
                                 fontWeight: FontWeight.w700,
                                 fontSize: 12,
                               ),
@@ -452,8 +452,8 @@ class _ModuleListCard extends StatelessWidget {
         child: ListTile(
           onTap: onTap,
           leading: CircleAvatar(
-            backgroundColor: const Color(0xFFE9EEF5),
-            foregroundColor: const Color(0xFF142B4A),
+            backgroundColor: const Color(0xFFF5E9E8),
+            foregroundColor: const Color(0xFF991B1B),
             child: Icon(module.icon),
           ),
           title: Text(
@@ -535,7 +535,7 @@ class _ModulePreviewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF142B4A);
+    const navy = Color(0xFF991B1B);
     return Scaffold(
       appBar: AppBar(title: Text(module.title)),
       body: ListView(
@@ -621,7 +621,7 @@ class _ModulePreviewScreen extends StatelessWidget {
               elevation: 0,
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFE9EEF5),
+                  backgroundColor: const Color(0xFFF5E9E8),
                   foregroundColor: navy,
                   child: Text('${i + 1}'),
                 ),
