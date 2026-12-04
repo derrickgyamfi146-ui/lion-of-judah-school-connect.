@@ -1,6 +1,6 @@
 # Implementation Status
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-04
 Working branch: `main`
 
 This document distinguishes implemented code from a deployable school system. A passing CI build is not a production-readiness approval.
@@ -26,7 +26,7 @@ This document distinguishes implemented code from a deployable school system. A 
 - Teacher assignment API and administrator screen support assigning active teachers to classes, subjects, and academic years. Administrators can archive or reactivate an assignment without deleting it; historical attendance and results remain intact.
 - School administrators can archive or reactivate academic years, terms, classes and subjects from Academic Setup. State changes are school-scoped and audited; active students/teacher assignments block unsafe class or subject archiving, active child terms/classes block academic-year archiving, and historical attendance/results/fees remain intact. New terms/classes cannot be created and existing terms/classes cannot be reactivated while their academic year is archived.
 - Local sign-out lifecycle checks pending/failed/conflicted work, asks for confirmation when work remains, clears downloaded school snapshots, and preserves queued drafts/outbox records.
-- Encrypted offline student-registration drafts, actor/school isolation, draft review details, and search by student name or admission number.
+- Encrypted offline student-registration drafts, actor/school isolation, draft review and search, and online submission with stable operation IDs. The API stores each successful admission receipt in the same transaction as the student, dated class enrollment and audit event, so retries return the original student instead of creating a duplicate. A draft is marked accepted on the phone only after the API confirms success; its encrypted local copy is retained.
 - Authenticated workspace keeps permitted administrator tools visible even when no class roster is cached; general staff, platform-owner, and not-yet-enabled student roles do not receive the teacher/administrator workspace.
 - School administrator dashboard shows class and student counts from the signed-in school's local cache, clearly labels them as cached phone records, and avoids presenting partial offline data as official school totals.
 - Repository security policy, Dependabot configuration, defensive HTTP response headers, and authenticated request rate limiting.
