@@ -72,10 +72,16 @@ void main() {
 
     expect(find.text('What this section does'), findsOneWidget);
     expect(find.text('Typical workflow'), findsOneWidget);
-    expect(find.text('Submit securely when staff access is active'), findsOneWidget);
 
-    // The empty state is below the fold on a phone. Scroll to it so the test
-    // checks the real handset layout rather than assuming a desktop viewport.
+    // The third workflow step and empty state are below the fold on a phone.
+    // Scroll to each so the test checks the real handset layout rather than
+    // assuming a desktop viewport.
+    await tester.scrollUntilVisible(
+      find.text('Submit securely when staff access is active'),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Submit securely when staff access is active'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('No student records loaded'),
       250,
