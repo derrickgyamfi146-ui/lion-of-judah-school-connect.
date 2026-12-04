@@ -24,6 +24,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
 
+      - name: Verify SQLCipher production database wiring
+        working-directory: mobile
+        run: python3 scripts/verify_local_database_encryption.py
+
       - name: Validate test release request
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -82,6 +86,10 @@ jobs:
         working-directory: mobile
         run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
 
+      - name: Configure Android voice permissions
+        working-directory: mobile
+        run: python3 scripts/configure_android_voice_permissions.py
+
       - name: Configure Firebase Android client
         working-directory: mobile
         run: |
@@ -108,40 +116,11 @@ jobs:
       - name: Configure permanent release signing
         working-directory: mobile
         env:
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/android-signing/release.jks"
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path("android/app/build.gradle.kts")
-          source = path.read_text()
-          if 'signingConfigs.create("release")' not in source:
-              marker = '    buildTypes {'
-              signing = """    signingConfigs {
-                  create("release") {
-                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
-                      storePassword = System.getenv("ANDROID_STORE_PASSWORD")
-                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                  }
-              }
-
-          """
-              if marker not in source:
-                  raise SystemExit("Could not find Android buildTypes block")
-              source = source.replace(marker, signing + marker, 1)
-          source = source.replace(
-              'signingConfig = signingConfigs.getByName("debug")',
-              'signingConfig = signingConfigs.getByName("release")'
-          )
-          if 'signingConfig = signingConfigs.getByName("release")' not in source:
-              raise SystemExit("Release signing was not applied to the Android build.")
-          path.write_text(source)
-          PY
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: python3 scripts/configure_android_release_gradle.py --apply
 
       - name: Verify permanent Android application ID
         working-directory: mobile
@@ -188,7 +167,7 @@ jobs:
       - name: Build signed test APK
         working-directory: mobile
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/android-signing/release.jks
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -198,6 +177,14 @@ jobs:
           flutter build apk --release \
             --build-name="$TEST_BUILD_NAME" \
             --build-number="$TEST_BUILD_NUMBER"
+
+      - name: Remove temporary signing material
+        if: always()
+        working-directory: mobile
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/android-signing/release.jks"
+          rm -f android/key.properties android/app/key.properties
 
       - name: Publish signed GitHub test release
         uses: softprops/action-gh-release@v2
