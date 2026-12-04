@@ -19,7 +19,6 @@ class OfficeSetupScreen extends StatefulWidget {
 
 class _OfficeSetupScreenState extends State<OfficeSetupScreen> {
   static const _navy = Color(0xFF142B4A);
-  static const _gold = Color(0xFFD5A83A);
   int _tab = 0;
 
   static const _modules = <_OfficeModule>[
