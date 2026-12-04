@@ -9,12 +9,13 @@ The isolated SQLCipher proof-of-concept is merged into `main` at commit `059d1b0
 The test opens the real version-16 `LocalDatabase` schema using synthetic data and verifies:
 - expected app table names and index names are present in the encrypted export;
 - row counts and `PRAGMA user_version` match;
+- every column value in each synthetic fixture row across all 17 expected tables is compared between the plaintext source and SQLCipher export; the original source is also re-read and checked unchanged;
 - `PRAGMA integrity_check` returns `ok`, and `foreign_key_check` is empty;
-- representative pending attendance and fee operations and the encrypted-admission draft ciphertext remain readable;
+- pending attendance and fee operations and the encrypted-admission draft ciphertext remain readable;
 - the original plaintext database remains readable after export;
 - ordinary SQLite access and a wrong SQLCipher key are rejected.
 
-This is useful evidence that the current schema can be exported to SQLCipher. It is **not** evidence that an existing production phone can be migrated safely. The proof uses synthetic records and a disposable hard-coded test key. It does not compare every cell in every row, test WAL/SHM files during a live app session, exercise sudden power loss, establish recoverable production keys, or test backup/restore on a physical device.
+This is useful evidence that the current schema can be exported to SQLCipher. The comparison covers all values in the synthetic fixture (one inserted row per expected table), not a broad multi-row corpus or every possible SQLite value/type combination. It is **not** evidence that an existing production phone can be migrated safely. The proof uses synthetic records and a disposable hard-coded test key. It does not test WAL/SHM files during a live app session, exercise sudden power loss, establish recoverable production keys, or test backup/restore on a physical device.
 
 ## Non-negotiable safety rules
 
