@@ -64,6 +64,9 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
   late final LocalDataLifecycleRepository _localDataLifecycle =
       widget.localDataLifecycleRepository ?? LocalDataLifecycleRepository();
   ConnectivityAwareSyncCoordinator? _autoSync;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -190,7 +193,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
       // If local work cannot be inspected, do not risk silently signing out
       // while the user may have unsynchronized records.
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      _scaffoldMessengerKey.currentState?.showSnackBar(
         const SnackBar(
           content: Text('Could not check pending work. Please try again.'),
         ),
@@ -200,8 +203,12 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
 
     if (!mounted) return;
     if (outstandingWork > 0) {
+      // This State is above the MaterialApp returned by build(), so its
+      // context has no MaterialLocalizations. Use the app's Navigator context.
+      final dialogContext = _navigatorKey.currentContext;
+      if (dialogContext == null) return;
       final shouldContinue = await showDialog<bool>(
-        context: context,
+        context: dialogContext,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Unsent work is still on this device'),
           content: Text(
@@ -231,7 +238,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
       // Fail closed: do not end the session while another account's private
       // school snapshots may still be present on this shared device.
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _scaffoldMessengerKey.currentState?.showSnackBar(
           const SnackBar(
             content: Text(
               'Downloaded school data could not be cleared. You are still '
@@ -258,6 +265,8 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
     const navy = Color(0xFF142B4A);
     const gold = Color(0xFFD5A83A);
     return MaterialApp(
+      navigatorKey: _navigatorKey,
+      scaffoldMessengerKey: _scaffoldMessengerKey,
       title: 'Lion of Judah School Connect',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
