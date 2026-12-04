@@ -108,7 +108,8 @@ class FeePaymentSyncCoordinator {
           final decoded = jsonDecode(response.body);
           if (decoded is! Map ||
               !const {'accepted', 'already_applied'}.contains(decoded['status']) ||
-              decoded['receiptNumber'] is! String) {
+              decoded['receiptNumber'] is! String ||
+              (decoded['receiptNumber'] as String).trim().isEmpty) {
             throw const FormatException();
           }
           receiptNumber = decoded['receiptNumber'] as String;
