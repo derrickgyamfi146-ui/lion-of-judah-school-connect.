@@ -36,6 +36,7 @@ class AuthenticatedSchoolApp extends StatefulWidget {
     this.feePaymentSyncCoordinator,
     this.guardianApi,
     this.studentRegistrationDraftRepository,
+    this.localDataLifecycleRepository,
   });
 
   final AuthSessionController session;
@@ -48,6 +49,10 @@ class AuthenticatedSchoolApp extends StatefulWidget {
   final SchoolApiClient? guardianApi;
   final EncryptedStudentRegistrationDraftRepository? studentRegistrationDraftRepository;
 
+  /// Injectable so shared-device sign-out safety can be tested without a real
+  /// platform database or destructive cleanup of a developer's local data.
+  final LocalDataLifecycleRepository? localDataLifecycleRepository;
+
   @override
   State<AuthenticatedSchoolApp> createState() => _AuthenticatedSchoolAppState();
 }
@@ -56,8 +61,8 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
     with WidgetsBindingObserver {
   bool _showWorkspace = false;
   bool _restoringSession = true;
-  final LocalDataLifecycleRepository _localDataLifecycle =
-      LocalDataLifecycleRepository();
+  late final LocalDataLifecycleRepository _localDataLifecycle =
+      widget.localDataLifecycleRepository ?? LocalDataLifecycleRepository();
   ConnectivityAwareSyncCoordinator? _autoSync;
 
   @override
