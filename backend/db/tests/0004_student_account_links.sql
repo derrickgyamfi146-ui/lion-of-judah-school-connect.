@@ -32,6 +32,9 @@ INSERT INTO public.student_user_links(
  'TEST-ADMIN-APPROVAL-001'
 );
 
+-- Switch to the linked student's identity before checking student-scoped access.
+SELECT set_config('app.user_id','30000000-0000-4000-8000-000000000012',true);
+
 DO $student_link_checks$
 BEGIN
   IF NOT public.is_linked_student(
