@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../auth/school_api_client.dart';
 import '../data/school_cache_repository.dart';
 import '../data/communications_cache_repository.dart';
+import '../voice/voice_assistant.dart';
+import '../voice/voice_assist_widgets.dart';
 
 /// Communications feed with an authenticated online refresh and staff publishing.
 class SchoolCommunicationsScreen extends StatefulWidget {
@@ -36,6 +38,7 @@ class _SchoolCommunicationsScreenState
   late Future<List<SchoolClassRecord>> _classes;
   final CommunicationsCacheRepository _cache = CommunicationsCacheRepository();
   bool _largeText = false;
+  VoiceLanguageChoice _voiceLanguage = VoiceLanguageChoice.english;
 
   @override
   void initState() {
@@ -347,6 +350,11 @@ class _SchoolCommunicationsScreenState
                     ),
                   ),
                 ),
+              VoiceLanguagePicker(
+                value: _voiceLanguage,
+                onChanged: (value) => setState(() => _voiceLanguage = value),
+              ),
+              const SizedBox(height: 8),
               _feed(
               heading: 'Announcements / Nsɛm a sukuu no de ma',
               future: _announcements,
@@ -359,6 +367,10 @@ class _SchoolCommunicationsScreenState
                     '${item['body'] as String? ?? ''}\n\nPublished / Beree: ${_date(item['publishedAt'])}',
                   ),
                   isThreeLine: true,
+                  trailing: VoiceReadAloudButton(
+                    text: '${item['title'] as String? ?? 'Announcement'}. ${item['body'] as String? ?? ''}',
+                    language: _voiceLanguage,
+                  ),
                 ),
               ),
             ),
@@ -375,6 +387,10 @@ class _SchoolCommunicationsScreenState
                     '${item['instructions'] as String? ?? ''}\n\nDue / Da a ɛsɛ sɛ wode ba: ${_date(item['dueDate'])}',
                   ),
                   isThreeLine: true,
+                  trailing: VoiceReadAloudButton(
+                    text: '${item['title'] as String? ?? 'Homework'}. ${item['instructions'] as String? ?? ''}',
+                    language: _voiceLanguage,
+                  ),
                 ),
               ),
             ),
