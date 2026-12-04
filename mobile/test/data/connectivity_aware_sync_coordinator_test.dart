@@ -23,7 +23,7 @@ void main() {
       final coordinator = ConnectivityAwareSyncCoordinator(
         connectivityChanges: changes.stream,
         checkConnectivity: () async => currentConnection,
-        syncPending: () async => syncCalls++,
+        syncPending: () async { syncCalls++; },
       );
 
       coordinator.start();
@@ -39,7 +39,7 @@ void main() {
       final coordinator = ConnectivityAwareSyncCoordinator(
         connectivityChanges: changes.stream,
         checkConnectivity: () async => currentConnection,
-        syncPending: () async => syncCalls++,
+        syncPending: () async { syncCalls++; },
       );
 
       coordinator.start();
@@ -132,7 +132,7 @@ void main() {
       final coordinator = ConnectivityAwareSyncCoordinator(
         connectivityChanges: changes.stream,
         checkConnectivity: () async => currentConnection,
-        syncPending: () async => syncCalls++,
+        syncPending: () async { syncCalls++; },
       );
 
       coordinator
