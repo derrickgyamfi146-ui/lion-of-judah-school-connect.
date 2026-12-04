@@ -2182,6 +2182,193 @@ export async function route(
     return { status: 200, body };
   }
 
+
+  const timetableMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/timetable(?:\/([^/]+))?$/);
+  if (timetableMatch) {
+    const schoolId = timetableMatch[1]!;
+    const entryId = timetableMatch[2];
+    if (!isUuid(schoolId) || (entryId && !isUuid(entryId))) {
+      throw new ApiError(400, "INVALID_TIMETABLE_ID", "The school or timetable ID is invalid.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (method === "GET") {
+        if (role !== "school_admin" && role !== "teacher") {
+          throw new ApiError(403, "TIMETABLE_ACCESS_DENIED", "Only school administrators and teachers can view staff timetable records.");
+        }
+        const result = await db.query(
+          `SELECT e.id::text AS id, e.school_id::text AS "schoolId",
+                  e.academic_year_id::text AS "academicYearId",
+                  e.class_id::text AS "classId", c.name AS "className",
+                  e.subject_id::text AS "subjectId", s.name AS "subjectName",
+                  e.teacher_user_id::text AS "teacherUserId",
+                  ua.display_name AS "teacherName",
+                  e.weekday AS weekday, to_char(e.starts_at, 'HH24:MI') AS "startsAt",
+                  to_char(e.ends_at, 'HH24:MI') AS "endsAt", e.room AS room
+             FROM public.school_timetable_entries e
+             JOIN public.school_classes c ON c.school_id=e.school_id AND c.id=e.class_id
+             JOIN public.subjects s ON s.school_id=e.school_id AND s.id=e.subject_id
+             LEFT JOIN public.user_accounts ua ON ua.id=e.teacher_user_id
+            WHERE e.school_id=$1 AND ($2::uuid IS NULL OR e.class_id=$2)
+            ORDER BY e.weekday, e.starts_at, c.name`,
+          [schoolId, url.searchParams.get("classId")],
+        );
+        return { items: result.rows };
+      }
+      if (role !== "school_admin") {
+        throw new ApiError(403, "TIMETABLE_MANAGE_DENIED", "Only school administrators can change the timetable.");
+      }
+      if (method === "POST") {
+        const input = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody)
+          ? requestBody as Record<string, unknown> : {};
+        const academicYearId = typeof input.academicYearId === "string" ? input.academicYearId : "";
+        const classId = typeof input.classId === "string" ? input.classId : "";
+        const subjectId = typeof input.subjectId === "string" ? input.subjectId : "";
+        const teacherUserId = input.teacherUserId === null || input.teacherUserId === undefined || input.teacherUserId === "" ? null : input.teacherUserId;
+        const weekday = input.weekday;
+        const startsAt = typeof input.startsAt === "string" ? input.startsAt : "";
+        const endsAt = typeof input.endsAt === "string" ? input.endsAt : "";
+        const room = typeof input.room === "string" ? input.room.trim() : "";
+        if (![academicYearId, classId, subjectId].every(isUuid) ||
+            !Number.isInteger(weekday) || Number(weekday) < 1 || Number(weekday) > 7 ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt) ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt) || endsAt <= startsAt ||
+            room.length > 80 || (teacherUserId !== null && (typeof teacherUserId !== "string" || !isUuid(teacherUserId)))) {
+          throw new ApiError(400, "INVALID_TIMETABLE_ENTRY", "Check the class, subject, day, teacher and lesson times.");
+        }
+        const result = await db.query(
+          `INSERT INTO public.school_timetable_entries
+             (school_id, academic_year_id, class_id, subject_id, teacher_user_id,
+              weekday, starts_at, ends_at, room, created_by)
+           SELECT $1, ay.id, c.id, s.id, $5, $6, $7::time, $8::time, $9, $10
+             FROM public.academic_years ay
+             JOIN public.school_classes c ON c.school_id=ay.school_id AND c.academic_year_id=ay.id
+             JOIN public.subjects s ON s.school_id=ay.school_id AND s.id=$4 AND s.is_active=true
+            WHERE ay.school_id=$1 AND ay.id=$2 AND ay.archived_at IS NULL
+              AND c.id=$3 AND c.is_active=true
+              AND ($5::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM public.school_memberships sm
+                 WHERE sm.school_id=$1 AND sm.user_id=$5 AND sm.role='teacher' AND sm.status='active'
+              ))
+           RETURNING id::text AS id, school_id::text AS "schoolId",
+             academic_year_id::text AS "academicYearId", class_id::text AS "classId",
+             subject_id::text AS "subjectId", teacher_user_id::text AS "teacherUserId",
+             weekday, to_char(starts_at,'HH24:MI') AS "startsAt",
+             to_char(ends_at,'HH24:MI') AS "endsAt", room`,
+          [schoolId, academicYearId, classId, subjectId, teacherUserId, weekday, startsAt, endsAt, room, userId],
+        );
+        if (!result.rows[0]) throw new ApiError(409, "TIMETABLE_REFERENCE_INVALID", "Choose an active class, subject and academic year from this school. The teacher must be an active teacher.");
+        await db.query(
+          `INSERT INTO public.audit_events (school_id, actor_user_id, action, entity_type, entity_id)
+           VALUES ($1,$2,'timetable_entry_created','timetable_entry',$3)`,
+          [schoolId, userId, result.rows[0].id],
+        );
+        return result.rows[0];
+      }
+      if (method === "PATCH" && entryId) {
+        const input = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody)
+          ? requestBody as Record<string, unknown> : {};
+        const startsAt = typeof input.startsAt === "string" ? input.startsAt : "";
+        const endsAt = typeof input.endsAt === "string" ? input.endsAt : "";
+        const weekday = input.weekday;
+        const room = typeof input.room === "string" ? input.room.trim() : "";
+        if (!Number.isInteger(weekday) || Number(weekday) < 1 || Number(weekday) > 7 ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt) ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt) || endsAt <= startsAt || room.length > 80) {
+          throw new ApiError(400, "INVALID_TIMETABLE_ENTRY", "Check the day, lesson times and room.");
+        }
+        const result = await db.query(
+          `UPDATE public.school_timetable_entries
+              SET weekday=$3, starts_at=$4::time, ends_at=$5::time, room=$6, updated_at=now()
+            WHERE school_id=$1 AND id=$2
+            RETURNING id::text AS id, weekday, to_char(starts_at,'HH24:MI') AS "startsAt",
+                      to_char(ends_at,'HH24:MI') AS "endsAt", room`,
+          [schoolId, entryId, weekday, startsAt, endsAt, room],
+        );
+        if (!result.rows[0]) throw new ApiError(404, "TIMETABLE_ENTRY_NOT_FOUND", "The timetable entry was not found.");
+        return result.rows[0];
+      }
+    });
+    return { status: method === "POST" ? 201 : 200, body: body as Record<string, unknown> };
+  }
+
+  const calendarMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/calendar-events(?:\/([^/]+))?$/);
+  if (calendarMatch) {
+    const schoolId = calendarMatch[1]!;
+    const eventId = calendarMatch[2];
+    if (!isUuid(schoolId) || (eventId && !isUuid(eventId))) {
+      throw new ApiError(400, "INVALID_CALENDAR_ID", "The school or event ID is invalid.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (method === "GET") {
+        const audience = role === "guardian" ? "parents" : role === "student" ? "students" : role === "teacher" || role === "staff" ? "staff" : "all";
+        const result = await db.query(
+          `SELECT id::text AS id, school_id::text AS "schoolId", title, description,
+                  event_date::text AS "eventDate", end_date::text AS "endDate",
+                  audience, status
+             FROM public.school_calendar_events
+            WHERE school_id=$1 AND status='published'
+              AND (audience='all' OR audience=$2)
+            ORDER BY event_date, title`,
+          [schoolId, audience],
+        );
+        return { items: result.rows };
+      }
+      if (role !== "school_admin") {
+        throw new ApiError(403, "CALENDAR_MANAGE_DENIED", "Only school administrators can change school calendar events.");
+      }
+      if (method === "POST") {
+        const input = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody)
+          ? requestBody as Record<string, unknown> : {};
+        const title = typeof input.title === "string" ? input.title.trim() : "";
+        const description = typeof input.description === "string" ? input.description.trim() : "";
+        const eventDate = typeof input.eventDate === "string" ? input.eventDate : "";
+        const endDate = input.endDate === null || input.endDate === undefined || input.endDate === "" ? null : input.endDate;
+        const audience = input.audience ?? "all";
+        const status = input.status ?? "published";
+        if (title.length < 2 || title.length > 160 || description.length > 4000 ||
+            !isDateOnly(eventDate) || (endDate !== null && (typeof endDate !== "string" || !isDateOnly(endDate) || endDate < eventDate)) ||
+            !["all","students","parents","staff"].includes(String(audience)) ||
+            !["draft","published","cancelled"].includes(String(status))) {
+          throw new ApiError(400, "INVALID_CALENDAR_EVENT", "Check the event title, dates, audience and status.");
+        }
+        const result = await db.query(
+          `INSERT INTO public.school_calendar_events
+             (school_id,title,description,event_date,end_date,audience,status,created_by)
+           VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8)
+           RETURNING id::text AS id, school_id::text AS "schoolId", title, description,
+             event_date::text AS "eventDate", end_date::text AS "endDate", audience, status`,
+          [schoolId,title,description,eventDate,endDate,audience,status,userId],
+        );
+        if (!result.rows[0]) throw new Error("Calendar event insert did not return a record.");
+        await db.query(
+          `INSERT INTO public.audit_events (school_id,actor_user_id,action,entity_type,entity_id)
+           VALUES ($1,$2,'calendar_event_created','calendar_event',$3)`,
+          [schoolId,userId,result.rows[0].id],
+        );
+        return result.rows[0];
+      }
+      if (method === "PATCH" && eventId) {
+        const input = typeof requestBody === "object" && requestBody !== null && !Array.isArray(requestBody)
+          ? requestBody as Record<string, unknown> : {};
+        const status = input.status;
+        if (!["draft","published","cancelled"].includes(String(status))) {
+          throw new ApiError(400, "INVALID_CALENDAR_EVENT_STATUS", "Choose draft, published or cancelled.");
+        }
+        const result = await db.query(
+          `UPDATE public.school_calendar_events SET status=$3, updated_at=now()
+            WHERE school_id=$1 AND id=$2
+            RETURNING id::text AS id, title, status`,
+          [schoolId,eventId,status],
+        );
+        if (!result.rows[0]) throw new ApiError(404, "CALENDAR_EVENT_NOT_FOUND", "The calendar event was not found.");
+        return result.rows[0];
+      }
+    });
+    return { status: method === "POST" ? 201 : 200, body: body as Record<string, unknown> };
+  }
+
   throw new ApiError(404, "NOT_FOUND", "The requested endpoint does not exist.");
 }
 
@@ -2326,6 +2513,10 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/timetable$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/timetable\/[^/]+$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/calendar-events$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/calendar-events\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/results$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/results\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/(academic-years|terms|classes|subjects)$/.test(url.pathname)
