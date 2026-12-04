@@ -183,6 +183,11 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
   bool _busy = false;
 
+  Future<void> _stop() async {
+    await _voice.stopSpeaking();
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _speak() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -215,13 +220,13 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
   @override
   Widget build(BuildContext context) => IconButton(
         tooltip: widget.label,
-        onPressed: _busy || widget.text.trim().isEmpty ? null : _speak,
+        onPressed: _busy ? _stop : (widget.text.trim().isEmpty ? null : _speak),
         icon: _busy
             ? const SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Icon(Icons.volume_up_outlined),
+            : Icon(_busy ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
       );
 }
