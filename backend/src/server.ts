@@ -2341,6 +2341,7 @@ export async function route(
              event_date::text AS "eventDate", end_date::text AS "endDate", audience, status`,
           [schoolId,title,description,eventDate,endDate,audience,status,userId],
         );
+        if (!result.rows[0]) throw new Error("Calendar event insert did not return a record.");
         await db.query(
           `INSERT INTO public.audit_events (school_id,actor_user_id,action,entity_type,entity_id)
            VALUES ($1,$2,'calendar_event_created','calendar_event',$3)`,
