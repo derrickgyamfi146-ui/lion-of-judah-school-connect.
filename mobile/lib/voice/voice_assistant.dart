@@ -25,8 +25,9 @@ class VoiceSessionOwnership {
   bool isCurrent(Object owner, int generation) =>
       identical(_owner, owner) && generation == _generation;
 
-  Object? release({Object? owner}) {
+  Object? release({Object? owner, int? generation}) {
     if (owner != null && !owns(owner)) return null;
+    if (generation != null && generation != _generation) return null;
     final released = _owner;
     _owner = null;
     _generation++;
@@ -207,11 +208,9 @@ class VoiceAssistant {
     required Object owner,
     required void Function(SpeechRecognitionResult result) onResult,
   }) async {
-    if (!await _ensureSpeechInitialized() || !_speechAvailable) return false;
-
-    // Latest user action wins even when an earlier asynchronous stop is still
-    // completing. A late start cannot reclaim the microphone after a newer
-    // control has already requested dictation.
+    // Claim the request before any asynchronous initialization. This lets a
+    // newer tap or widget disposal cancel an older start that is still waiting
+    // for the phone's speech service to initialize.
     final requestGeneration = ++_dictationRequestGeneration;
     final previousOwner = _dictationOwnership.release();
     if (previousOwner != null) {
@@ -219,10 +218,31 @@ class VoiceAssistant {
         VoiceListeningEvent(owner: previousOwner, isListening: false),
       );
     }
+    final generation = _dictationOwnership.claim(owner);
+
+    if (!await _ensureSpeechInitialized() || !_speechAvailable) {
+      final releasedOwner = _dictationOwnership.release(
+        owner: owner,
+        generation: generation,
+      );
+      if (releasedOwner != null) {
+        _listeningChanges.add(
+          VoiceListeningEvent(owner: releasedOwner, isListening: false),
+        );
+      }
+      return false;
+    }
+    if (requestGeneration != _dictationRequestGeneration ||
+        !_dictationOwnership.isCurrent(owner, generation)) {
+      return false;
+    }
+
     try {
       if (_speech.isListening) await _speech.stop();
-      if (requestGeneration != _dictationRequestGeneration) return false;
-      final generation = _dictationOwnership.claim(owner);
+      if (requestGeneration != _dictationRequestGeneration ||
+          !_dictationOwnership.isCurrent(owner, generation)) {
+        return false;
+      }
       await _speech.listen(
         onResult: (result) {
           if (_dictationOwnership.isCurrent(owner, generation)) {
@@ -235,22 +255,32 @@ class VoiceAssistant {
           pauseFor: const Duration(seconds: 4),
         ),
       );
+      if (!_dictationOwnership.isCurrent(owner, generation)) return false;
       final listening = _speech.isListening;
-      if (!listening) _dictationOwnership.release(owner: owner);
+      if (!listening) {
+        _dictationOwnership.release(owner: owner, generation: generation);
+      }
       _listeningChanges.add(
         VoiceListeningEvent(owner: owner, isListening: listening),
       );
       return listening;
     } catch (_) {
-      _dictationOwnership.release(owner: owner);
-      _listeningChanges.add(
-        VoiceListeningEvent(owner: owner, isListening: false),
+      final releasedOwner = _dictationOwnership.release(
+        owner: owner,
+        generation: generation,
       );
+      if (releasedOwner != null) {
+        _listeningChanges.add(
+          VoiceListeningEvent(owner: releasedOwner, isListening: false),
+        );
+      }
       return false;
     }
   }
 
   Future<void> stopDictation({Object? owner}) async {
+    // A stale widget must not cancel a newer owner's pending initialization.
+    if (owner != null && !_dictationOwnership.owns(owner)) return;
     _dictationRequestGeneration++;
     final releasedOwner = _dictationOwnership.release(owner: owner);
     if (releasedOwner == null) return;
@@ -294,7 +324,7 @@ class VoiceAssistant {
     } catch (_) {
       return false;
     } finally {
-      _speechOwnership.release(owner: owner);
+      _speechOwnership.release(owner: owner, generation: generation);
     }
   }
 
