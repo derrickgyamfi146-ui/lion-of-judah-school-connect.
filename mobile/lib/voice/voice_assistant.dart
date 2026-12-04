@@ -158,9 +158,11 @@ class VoiceAssistant {
       if (_speech.isListening) await _speech.stop();
       await _speech.listen(
         onResult: onResult,
-        localeId: localeId,
-        listenFor: const Duration(seconds: 30),
-        pauseFor: const Duration(seconds: 4),
+        listenOptions: SpeechListenOptions(
+          localeId: localeId,
+          listenFor: const Duration(seconds: 30),
+          pauseFor: const Duration(seconds: 4),
+        ),
       );
       _listeningChanges.add(_speech.isListening);
       return _speech.isListening;
