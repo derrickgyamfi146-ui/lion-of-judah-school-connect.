@@ -1652,13 +1652,15 @@ async function route(
            SELECT $1, ay.id, $3, $4::date, $5::date
              FROM public.academic_years ay
             WHERE ay.school_id = $1 AND ay.id = $2
+              AND ay.archived_at IS NULL
               AND $4::date >= ay.start_date AND $5::date <= ay.end_date
+           FOR UPDATE
            RETURNING id::text AS id, school_id::text AS "schoolId",
                      academic_year_id::text AS "academicYearId", name,
                      start_date::text AS "startDate", end_date::text AS "endDate"`,
           [schoolId, academicYearId, name, startDate, endDate],
         );
-        if (!inserted.rows[0]) throw new ApiError(400, "TERM_OUTSIDE_ACADEMIC_YEAR", "The term dates must fall within the selected academic year.");
+        if (!inserted.rows[0]) throw new ApiError(409, "TERM_OUTSIDE_ACADEMIC_YEAR", "Choose an active academic year and keep the term dates within that year.");
         return inserted.rows[0];
       } catch (error) {
         if (isDatabaseConstraintError(error)) throw new ApiError(409, "TERM_CONFLICT", "A term with that name already exists in this academic year or its references are invalid.");
@@ -1686,13 +1688,19 @@ async function route(
       try {
         const inserted = await db.query(
           `INSERT INTO public.school_classes (school_id, academic_year_id, name, stream_name)
-           VALUES ($1, $2, $3, $4)
+           SELECT $1, ay.id, $3, $4
+             FROM public.academic_years ay
+            WHERE ay.school_id = $1 AND ay.id = $2 AND ay.archived_at IS NULL
+           FOR UPDATE
            RETURNING id::text AS id, school_id::text AS "schoolId",
                      academic_year_id::text AS "academicYearId", name,
                      stream_name AS "streamName", is_active AS "isActive"`,
           [schoolId, academicYearId, name, streamName],
         );
-        return inserted.rows[0] ?? {};
+        if (!inserted.rows[0]) {
+          throw new ApiError(409, "ACADEMIC_YEAR_NOT_ACTIVE", "Choose an existing, active academic year before creating a class.");
+        }
+        return inserted.rows[0];
       } catch (error) {
         if (isDatabaseConstraintError(error)) throw new ApiError(409, "CLASS_CONFLICT", "The class already exists for this academic year or the academic year is invalid.");
         throw error;
