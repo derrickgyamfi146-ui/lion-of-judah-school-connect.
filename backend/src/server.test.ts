@@ -5,8 +5,10 @@ import type { Server } from "node:http";
 import { AuthenticationError } from "./auth.js";
 import type { Queryable, UserDatabase } from "./database.js";
 import { createApiServer } from "./server.js";
+import { hashAdminActivationCode } from "./admin-activation-code.js";
 
 const servers: Server[] = [];
+const TEST_ADMIN_ACTIVATION_PEPPER = "server-test-admin-activation-pepper-minimum-32-bytes";
 
 async function startApi(options?: {
   authenticated?: boolean;
@@ -43,6 +45,7 @@ async function startApi(options?: {
       },
     },
     database,
+    adminActivationPepper: TEST_ADMIN_ACTIVATION_PEPPER,
     ...(options?.readiness ? { readiness: options.readiness } : {}),
     ...(options?.rateLimitMaxRequests === undefined
       ? {}
@@ -80,7 +83,7 @@ test("administrator activation code redeems only for the authenticated account a
       return { rows: [{ activated: true }] };
     },
   });
-  const code = "a".repeat(43);
+  const code = "24681357";
   const response = await fetch(`${api.url}/v1/admin/activation/redeem`, {
     method: "POST",
     headers: {
@@ -96,7 +99,7 @@ test("administrator activation code redeems only for the authenticated account a
   }), { activated: true });
   assert.match(statement, /redeem_initial_school_admin_activation/);
   assert.equal(values[0], "10000000-0000-4000-8000-000000000001");
-  assert.equal(values[1], createHash("sha256").update(code, "utf8").digest("hex"));
+  assert.equal(values[1], hashAdminActivationCode(code, TEST_ADMIN_ACTIVATION_PEPPER));
   assert.notEqual(values[1], code);
 });
 
@@ -111,7 +114,7 @@ test("administrator activation attempts are rate limited per authenticated ident
       authorization: "Bearer valid-test-token",
       "content-type": "application/json",
     },
-    body: JSON.stringify({ code: "b".repeat(43) }),
+    body: JSON.stringify({ code: "13572468" }),
   });
   const first = await sendActivation();
   const second = await sendActivation();
