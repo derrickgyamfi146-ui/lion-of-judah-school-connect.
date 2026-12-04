@@ -5,11 +5,12 @@ import { Client } from "pg";
 import test from "node:test";
 
 const databaseUrl = process.env.BOOTSTRAP_TEST_DATABASE_URL;
+const runtimeDatabaseUrl = process.env.READINESS_TEST_DATABASE_URL;
 
-test("trusted CLI provisions the first admin once and refuses a second run", {
-  skip: !databaseUrl,
+test("trusted CLI provisions and activates the first admin once, then refuses a second run", {
+  skip: !databaseUrl || !runtimeDatabaseUrl,
 }, async () => {
-  if (!databaseUrl) return;
+  if (!databaseUrl || !runtimeDatabaseUrl) return;
 
   const runBootstrap = (confirmation: string) => spawnSync(
     process.execPath,
@@ -104,26 +105,45 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
     assert.equal(storedCode.rows[0]?.redeemed_at, null);
     assert.ok(new Date(String(storedCode.rows[0]?.expires_at)).getTime() > Date.now());
 
-    const wrongIdentity = await client.query(
-      "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
-      ["00000000-0000-4000-8000-000000000001", storedCode.rows[0]?.code_sha256],
-    );
-    assert.equal(wrongIdentity.rows[0]?.activated, false);
+    const activationClient = new Client({
+      connectionString: runtimeDatabaseUrl,
+      ssl: false,
+    });
+    await activationClient.connect();
+    try {
+      // Exercise the exact database role used by the public API, not the
+      // privileged schema-owner account used for bootstrap and inspection.
+      await activationClient.query("SET ROLE school_app_api");
 
-    const wrongCode = await client.query(
-      "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
-      [
-        result.rows[0]?.admin_user_id,
-        createHash("sha256").update("not-the-activation-code").digest("hex"),
-      ],
-    );
-    assert.equal(wrongCode.rows[0]?.activated, false);
+      const wrongIdentity = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        ["00000000-0000-4000-8000-000000000001", storedCode.rows[0]?.code_sha256],
+      );
+      assert.equal(wrongIdentity.rows[0]?.activated, false);
 
-    const activated = await client.query(
-      "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
-      [result.rows[0]?.admin_user_id, storedCode.rows[0]?.code_sha256],
-    );
-    assert.equal(activated.rows[0]?.activated, true);
+      const wrongCode = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [
+          result.rows[0]?.admin_user_id,
+          createHash("sha256").update("not-the-activation-code").digest("hex"),
+        ],
+      );
+      assert.equal(wrongCode.rows[0]?.activated, false);
+
+      const activated = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [result.rows[0]?.admin_user_id, storedCode.rows[0]?.code_sha256],
+      );
+      assert.equal(activated.rows[0]?.activated, true);
+
+      const secondRedemption = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [result.rows[0]?.admin_user_id, storedCode.rows[0]?.code_sha256],
+      );
+      assert.equal(secondRedemption.rows[0]?.activated, false);
+    } finally {
+      await activationClient.end();
+    }
 
     const afterActivation = await client.query(
       `SELECT sm.status, ac.redeemed_at,
@@ -146,11 +166,6 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
       "initial_school_admin_activation_redeemed",
     );
 
-    const secondRedemption = await client.query(
-      "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
-      [result.rows[0]?.admin_user_id, storedCode.rows[0]?.code_sha256],
-    );
-    assert.equal(secondRedemption.rows[0]?.activated, false);
 
     const beforeRetry = await client.query(
       "SELECT (SELECT count(*) FROM public.schools)::int AS schools, (SELECT count(*) FROM public.user_accounts)::int AS accounts, (SELECT count(*) FROM public.school_memberships)::int AS memberships",
