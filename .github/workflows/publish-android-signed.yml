@@ -24,6 +24,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
 
+      - name: Verify SQLCipher production database wiring
+        working-directory: mobile
+        run: python3 scripts/verify_local_database_encryption.py
+
       - name: Validate production release request
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -31,6 +35,7 @@ jobs:
           LOCAL_DATA_ENCRYPTION_VERIFIED: ${{ vars.SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED }}
           BACKUP_RESTORE_VERIFIED: ${{ vars.SCHOOL_BACKUP_RESTORE_VERIFIED }}
           SCHOOL_DATA_PROCESSING_APPROVED: ${{ vars.SCHOOL_DATA_PROCESSING_APPROVED }}
+          SCHOOL_RELEASE_APPROVED: ${{ vars.SCHOOL_RELEASE_APPROVED }}
         shell: bash
         run: |
           set -euo pipefail
@@ -46,7 +51,7 @@ jobs:
             echo "::error::The production SCHOOL_API_BASE_URL variable is not configured."
             exit 1
           fi
-          for requirement in LOCAL_DATA_ENCRYPTION_VERIFIED BACKUP_RESTORE_VERIFIED SCHOOL_DATA_PROCESSING_APPROVED; do
+          for requirement in LOCAL_DATA_ENCRYPTION_VERIFIED BACKUP_RESTORE_VERIFIED SCHOOL_DATA_PROCESSING_APPROVED SCHOOL_RELEASE_APPROVED; do
             if [ "${!requirement}" != "true" ]; then
               echo "::error::Release approval check ${requirement} is not true. Configure the matching repository variable only after the corresponding work is completed and approved."
               exit 1
@@ -103,6 +108,10 @@ jobs:
         working-directory: mobile
         run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
 
+      - name: Configure Android voice permissions
+        working-directory: mobile
+        run: python3 scripts/configure_android_voice_permissions.py
+
       - name: Configure Firebase Android client
         working-directory: mobile
         run: |
@@ -129,38 +138,11 @@ jobs:
       - name: Configure permanent release signing
         working-directory: mobile
         env:
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/android-signing/release.jks"
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path("android/app/build.gradle.kts")
-          source = path.read_text()
-          if 'signingConfigs.create("release")' not in source:
-              marker = '    buildTypes {'
-              signing = """    signingConfigs {
-                  create("release") {
-                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
-                      storePassword = System.getenv("ANDROID_STORE_PASSWORD")
-                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                  }
-              }
-
-          """
-              if marker not in source:
-                  raise SystemExit("Could not find Android buildTypes block")
-              source = source.replace(marker, signing + marker, 1)
-          source = source.replace(
-              'signingConfig = signingConfigs.getByName("debug")',
-              'signingConfig = signingConfigs.getByName("release")'
-          )
-          path.write_text(source)
-          PY
-        shell: bash
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: python3 scripts/configure_android_release_gradle.py --apply
 
       - name: Verify permanent Android application ID
         working-directory: mobile
@@ -207,7 +189,7 @@ jobs:
       - name: Build signed APK and App Bundle
         working-directory: mobile
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/android-signing/release.jks
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -223,6 +205,14 @@ jobs:
             --build-name="$RELEASE_BUILD_NAME" \
             --build-number="$RELEASE_BUILD_NUMBER" \
             --dart-define=SCHOOL_API_BASE_URL="$SCHOOL_API_BASE_URL"
+
+      - name: Remove temporary signing material
+        if: always()
+        working-directory: mobile
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/android-signing/release.jks"
+          rm -f android/key.properties android/app/key.properties
 
       - name: Publish signed GitHub Release
         uses: softprops/action-gh-release@v2
