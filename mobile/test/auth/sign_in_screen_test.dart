@@ -18,7 +18,11 @@ void main() {
       ),
     ));
 
-    await tester.enterText(find.byType(TextFormField).at(0), 'teacher@lionofjudah.edu.gh');
+    await _chooseRole(tester, 'Teacher');
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'teacher@lionofjudah.edu.gh',
+    );
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
@@ -43,6 +47,7 @@ void main() {
       ),
     ));
 
+    await _chooseRole(tester, 'Teacher');
     await tester.enterText(find.byType(TextFormField).at(0), 'teacher');
     await tester.enterText(find.byType(TextFormField).at(1), 'wrong');
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
@@ -53,7 +58,8 @@ void main() {
     expect(continued, isFalse);
   });
 
-  testWidgets('requires both fields before calling the service', (tester) async {
+  testWidgets('requires a role and both credentials before calling service',
+      (tester) async {
     final repository = _FakeAuthRepository();
     await tester.pumpWidget(MaterialApp(
       home: SignInScreen(
@@ -65,17 +71,87 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pump();
 
+    expect(find.text('Choose your section.'), findsOneWidget);
     expect(find.text('Enter your school email address.'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
     expect(repository.signInCalls, 0);
   });
+
+  testWidgets('does not let a role choice grant a different server role',
+      (tester) async {
+    final repository = _FakeAuthRepository()..role = SchoolRole.parentGuardian;
+    var continued = false;
+    await tester.pumpWidget(MaterialApp(
+      home: SignInScreen(
+        session: AuthSessionController(repository),
+        onSignedIn: () => continued = true,
+      ),
+    ));
+
+    await _chooseRole(tester, 'Administrator');
+    await tester.enterText(find.byType(TextFormField).at(0), 'parent@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(continued, isFalse);
+    expect(repository.signOutCalls, 1);
+    expect(find.textContaining('not registered as Administrator'), findsOneWidget);
+  });
+
+  testWidgets('administrator selection explains school approval requirement',
+      (tester) async {
+    final repository = _FakeAuthRepository();
+    await tester.pumpWidget(MaterialApp(
+      home: SignInScreen(
+        session: AuthSessionController(repository),
+        onSignedIn: () {},
+      ),
+    ));
+
+    await _chooseRole(tester, 'Administrator');
+
+    expect(find.byKey(const Key('administrator-access-notice')), findsOneWidget);
+    expect(find.textContaining('does not grant administrator permissions'),
+        findsOneWidget);
+  });
+
+  testWidgets('parent and guardian use the same approved membership role',
+      (tester) async {
+    final repository = _FakeAuthRepository()
+      ..role = SchoolRole.parentGuardian;
+    var continued = false;
+    await tester.pumpWidget(MaterialApp(
+      home: SignInScreen(
+        session: AuthSessionController(repository),
+        onSignedIn: () => continued = true,
+      ),
+    ));
+
+    await _chooseRole(tester, 'Parent / Guardian');
+    await tester.enterText(find.byType(TextFormField).at(0), 'parent@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(continued, isTrue);
+  });
+}
+
+Future<void> _chooseRole(WidgetTester tester, String role) async {
+  await tester.tap(find.byKey(const Key('sign-in-role')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(role).last);
+  await tester.pumpAndSettle();
 }
 
 class _FakeAuthRepository implements AuthRepository {
   int signInCalls = 0;
+  int signOutCalls = 0;
   String? lastIdentifier;
   String? lastPassword;
   AuthFailure? signInError;
+  SchoolRole role = SchoolRole.teacher;
 
   @override
   Future<AccountContext> signIn({
@@ -87,10 +163,10 @@ class _FakeAuthRepository implements AuthRepository {
     lastPassword = password;
     final error = signInError;
     if (error != null) throw error;
-    return const AccountContext(
-      user: SignedInUser(
+    return AccountContext(
+      user: const SignedInUser(
         id: 'user-1',
-        displayName: 'Teacher',
+        displayName: 'School user',
         accountActive: true,
       ),
       memberships: [
@@ -98,7 +174,7 @@ class _FakeAuthRepository implements AuthRepository {
           id: 'membership-1',
           schoolId: 'school-1',
           schoolName: 'Lion of Judah',
-          role: SchoolRole.teacher,
+          role: role,
           status: MembershipStatus.active,
         ),
       ],
@@ -111,5 +187,7 @@ class _FakeAuthRepository implements AuthRepository {
       throw UnimplementedError();
 
   @override
-  Future<void> signOut() async {}
+  Future<void> signOut() async {
+    signOutCalls++;
+  }
 }
