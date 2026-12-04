@@ -53,7 +53,18 @@ DECLARE
   expiry timestamptz := now() + interval '7 days';
 BEGIN
   IF p_actor_user_id IS DISTINCT FROM nullif(current_setting('app.user_id', true), '')::uuid
-     OR NOT public.has_school_role(p_school_id, ARRAY['school_admin']) THEN
+     OR NOT EXISTS (
+       SELECT 1
+         FROM public.school_memberships sm
+         JOIN public.user_accounts ua ON ua.id = sm.user_id
+         JOIN public.schools school ON school.id = sm.school_id
+        WHERE sm.school_id = p_school_id
+          AND sm.user_id = p_actor_user_id
+          AND sm.role = 'school_admin'
+          AND sm.status = 'active'
+          AND ua.account_active = true
+          AND school.status = 'active'
+     ) THEN
     RAISE EXCEPTION 'School administrator permission required'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
@@ -113,7 +124,18 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $function$
 BEGIN
-  IF NOT public.has_school_role(p_school_id, ARRAY['school_admin']) THEN
+  IF NOT EXISTS (
+       SELECT 1
+         FROM public.school_memberships sm
+         JOIN public.user_accounts ua ON ua.id = sm.user_id
+         JOIN public.schools school ON school.id = sm.school_id
+        WHERE sm.school_id = p_school_id
+          AND sm.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+          AND sm.role = 'school_admin'
+          AND sm.status = 'active'
+          AND ua.account_active = true
+          AND school.status = 'active'
+     ) THEN
     RAISE EXCEPTION 'School administrator permission required'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
@@ -142,7 +164,18 @@ DECLARE
   invitation_role text;
 BEGIN
   IF p_actor_user_id IS DISTINCT FROM nullif(current_setting('app.user_id', true), '')::uuid
-     OR NOT public.has_school_role(p_school_id, ARRAY['school_admin']) THEN
+     OR NOT EXISTS (
+       SELECT 1
+         FROM public.school_memberships sm
+         JOIN public.user_accounts ua ON ua.id = sm.user_id
+         JOIN public.schools school ON school.id = sm.school_id
+        WHERE sm.school_id = p_school_id
+          AND sm.user_id = p_actor_user_id
+          AND sm.role = 'school_admin'
+          AND sm.status = 'active'
+          AND ua.account_active = true
+          AND school.status = 'active'
+     ) THEN
     RAISE EXCEPTION 'School administrator permission required'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
