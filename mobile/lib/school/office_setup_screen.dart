@@ -366,7 +366,9 @@ class _ModulesTab extends StatelessWidget {
               crossAxisCount: 2,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
-              childAspectRatio: 1.08,
+              // The old aspect ratio made these cards too short on a 360dp
+              // phone. A fixed, generous height keeps wrapped text inside.
+              mainAxisExtent: 204,
             ),
             itemBuilder: (context, index) {
               final module = modules[index];
@@ -385,7 +387,7 @@ class _ModulesTab extends StatelessWidget {
                           foregroundColor: const Color(0xFF142B4A),
                           child: Icon(module.icon),
                         ),
-                        const Spacer(),
+                        const SizedBox(height: 12),
                         Text(
                           module.title,
                           maxLines: 2,
