@@ -1,8 +1,13 @@
 // ignore: deprecated_member_use
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
+import '../data/connectivity_aware_sync_coordinator.dart';
 import '../data/attendance_repository.dart';
 import '../data/attendance_sync_coordinator.dart';
+import '../auth/account_models.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/school_api_client.dart';
 import '../auth/sign_in_screen.dart';
@@ -47,31 +52,124 @@ class AuthenticatedSchoolApp extends StatefulWidget {
   State<AuthenticatedSchoolApp> createState() => _AuthenticatedSchoolAppState();
 }
 
-class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp> {
+class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
+    with WidgetsBindingObserver {
   bool _showWorkspace = false;
   bool _restoringSession = true;
   final LocalDataLifecycleRepository _localDataLifecycle =
       LocalDataLifecycleRepository();
+  ConnectivityAwareSyncCoordinator? _autoSync;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    // Listen only when the host has supplied a real sync coordinator.
+    // Student-admission drafts are deliberately excluded: an administrator
+    // must tap "Submit this saved admission" to create an official record.
+    if (widget.attendanceSyncCoordinator != null ||
+        widget.feePaymentSyncCoordinator != null) {
+      final connectivity = Connectivity();
+      _autoSync = ConnectivityAwareSyncCoordinator(
+        connectivityChanges: connectivity.onConnectivityChanged,
+        checkConnectivity: connectivity.checkConnectivity,
+        syncPending: _syncPendingWork,
+      )..start();
+    }
     _restoreSavedSession();
   }
 
   Future<void> _restoreSavedSession() async {
+    var restored = false;
     try {
       await widget.session.restoreSession();
-      if (mounted) setState(() => _showWorkspace = true);
+      if (mounted) {
+        setState(() => _showWorkspace = true);
+        restored = widget.session.isAuthenticated;
+      }
     } catch (_) {
       // No saved/valid session: stay signed out and let the user sign in.
     } finally {
       if (mounted) setState(() => _restoringSession = false);
     }
+    if (restored) await _autoSync?.retryNow();
   }
 
   void _onSignedIn() {
     if (mounted) setState(() => _showWorkspace = true);
+    unawaited(_autoSync?.retryNow() ?? Future<void>.value());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_autoSync?.retryNow() ?? Future<void>.value());
+    }
+  }
+
+  Future<void> _syncPendingWork() async {
+    if (!mounted || _restoringSession || !_showWorkspace) return;
+    final account = widget.session.account;
+    final membership = widget.session.activeMembership;
+    if (!widget.session.isAuthenticated ||
+        account == null ||
+        membership == null ||
+        !membership.isActive ||
+        !account.user.accountActive) {
+      return;
+    }
+
+    final actorUserId = account.user.id.trim();
+    final schoolId = membership.schoolId.trim();
+    if (actorUserId.isEmpty || schoolId.isEmpty) return;
+
+    // Attendance is queued only after a staff member saves the register.
+    // The server rechecks the current identity, class assignment and date.
+    if (membership.role == SchoolRole.schoolAdmin ||
+        membership.role == SchoolRole.teacher) {
+      final attendance = widget.attendanceSyncCoordinator;
+      if (attendance != null) {
+        try {
+          await attendance.syncPending(
+            schoolId: schoolId,
+            actorUserId: actorUserId,
+          );
+        } catch (_) {
+          // The coordinator keeps unsuccessful entries pending on the phone.
+        }
+      }
+    }
+
+    // Fee payments are auto-retried only for school administrators. They
+    // remain labelled unconfirmed until the API returns its receipt.
+    if (membership.role == SchoolRole.schoolAdmin) {
+      final payments = widget.feePaymentSyncCoordinator;
+      if (payments != null) {
+        try {
+          final summary = await payments.syncPending(
+            schoolId: schoolId,
+            actorUserId: actorUserId,
+          );
+          if (summary.synced > 0) {
+            try {
+              await widget.feeInvoiceRefresher?.refreshCurrentSchool();
+            } catch (_) {
+              // A later refresh will reconcile the invoice cache.
+            }
+          }
+        } catch (_) {
+          // Unconfirmed payments remain queued; never fabricate receipts.
+        }
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_autoSync?.close() ?? Future<void>.value());
+    super.dispose();
   }
 
   Future<void> _signOut() async {
