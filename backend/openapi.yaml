@@ -618,11 +618,29 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 160
+                operationId:
+                  type: string
+                  format: uuid
+                  description: Optional stable client-generated UUID. Repeating the same operation with the same school, actor and payload returns the original student.
                 classId:
                   type: string
                   format: uuid
                   nullable: true
       responses:
+        '200':
+          description: Original student returned for a matching retry of a previously completed operation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, schoolId, admissionNumber, displayName, studentStatus]
+                properties:
+                  id: { type: string, format: uuid }
+                  schoolId: { type: string, format: uuid }
+                  admissionNumber: { type: string }
+                  displayName: { type: string }
+                  classId: { type: string, format: uuid, nullable: true }
+                  studentStatus: { type: string, enum: [active, transferred, graduated, withdrawn] }
         '201':
           description: Student record created
           content:
@@ -644,7 +662,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: Admission number already exists, or the selected class is inactive or belongs to an archived academic year
+          description: Admission number already exists, the selected class is inactive or archived, or an operation ID was reused with a different payload or actor
     get:
     get:
       tags: [Students]
