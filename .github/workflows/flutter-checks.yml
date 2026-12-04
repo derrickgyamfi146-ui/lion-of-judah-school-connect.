@@ -383,7 +383,7 @@ jobs:
       - name: Bundle optional Cloudflare Worker without deploying
         run: npx --yes wrangler@4.170.0 deploy --dry-run --config wrangler.jsonc
 
-      - name: Test Android release and voice manifest safeguards
+      - name: Test Android release, voice and database security safeguards
         run: python3 -m unittest discover -s ../mobile/scripts -p "test_configure_android_*.py"
 
       - name: Validate GitHub Actions workflow YAML
