@@ -7,7 +7,8 @@ The Android app provides optional short-form voice dictation and read-aloud cont
 - Parents can choose English or Twi before dictating a message.
 - Recognized words are inserted into the normal text field. The parent can correct the words and must tap **Send to school** to submit the text.
 - School staff can dictate a reply and review it before sending.
-- Announcement, homework and message text can be read aloud in English or Twi.
+- Announcement, homework, message text and parent fee/result/attendance details can be read aloud in English or Twi when the parent taps the relevant speaker control.
+- Parent read-aloud is never started automatically. Fee balances, marks, comments and attendance may be audible to people nearby, so the parent dashboard reminds users to listen where others cannot overhear private school information.
 - The app checks the speech and text-to-speech languages actually exposed by the phone. It does not claim Twi works when the phone does not expose an Akan/Twi locale or voice.
 - A microphone is opened only after the user taps the microphone button. There is no always-listening microphone or wake word.
 
@@ -15,7 +16,7 @@ The Android app provides optional short-form voice dictation and read-aloud cont
 
 This implementation sends the recognized text through the existing authenticated contact-request API. It does **not** record, upload or store audio files, and the school inbox receives the resulting text, not a playable voice note.
 
-The Android speech service may use an on-device recognizer or a network-backed recognizer depending on the phone's installed speech service and its settings. The app itself does not upload raw recordings to the school backend. Parents should review the transcript carefully before sending, especially names, dates, money amounts and student details.
+The Android speech service may use an on-device recognizer or a network-backed recognizer depending on the phone's installed speech service and its settings. The app itself does not upload raw recordings to the school backend. Parents should review the transcript carefully before sending, especially names, dates, money amounts and student details. Read-aloud speaks only the verified child's information already visible on the parent dashboard, and only after the parent taps the speaker; avoid using it in a public or shared space.
 
 Actual recorded voice-note sending and playback would require an approved audio-storage provider, upload/download API, access rules, retention/deletion policy and school consent. Those are intentionally not added by this feature.
 
