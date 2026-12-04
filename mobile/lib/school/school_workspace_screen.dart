@@ -682,6 +682,63 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                     ),
                   ),
                 ),
+              if ([SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    key: const Key('school-workspace-attendance'),
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.fact_check_outlined),
+                    ),
+                    title: const Text('Attendance register'),
+                    subtitle: const Text(
+                      'Choose a class to take attendance or review saved registers',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      if (classes.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'No approved classes are loaded yet. Refresh the school roster first.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      showModalBottomSheet<void>(
+                        context: context,
+                        builder: (sheetContext) => SafeArea(
+                          child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              Text(
+                                'Choose a class',
+                                style: Theme.of(sheetContext).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              for (final schoolClass in classes)
+                                ListTile(
+                                  leading: const Icon(Icons.class_outlined),
+                                  title: Text(schoolClass.name),
+                                  subtitle: Text(
+                                    schoolClass.streamName?.isNotEmpty == true
+                                        ? schoolClass.streamName!
+                                        : 'Attendance register',
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    _openClass(schoolClass);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               if (classes.isEmpty)
                 const Card(
                   child: ListTile(
