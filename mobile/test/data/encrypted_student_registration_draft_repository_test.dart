@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:lion_of_judah_school_connect/auth/session_token_store.dart';
@@ -138,5 +140,36 @@ void main() {
       repository.pendingDrafts(schoolId: 'school-1', actorUserId: 'staff-1'),
       throwsA(isA<StateError>()),
     );
+
+    // Losing the key must not delete the still-encrypted draft from SQLite.
+    final retained = await rawDatabase.query('encrypted_student_registration_drafts');
+    expect(retained, hasLength(1));
+    expect(retained.single['encrypted_payload'], isNotEmpty);
+  });
+
+  test('rejects a malformed key and preserves encrypted draft ciphertext', () async {
+    await repository.saveDraft(
+      schoolId: 'school-1',
+      actorUserId: 'staff-1',
+      admissionNumber: 'LOJ-006',
+      displayName: 'Synthetic Learner',
+    );
+    const keyName = 'lion_school.student_drafts.aes256.v1';
+    secureStorage.values[keyName] = base64Encode(List<int>.filled(16, 7));
+
+    await expectLater(
+      repository.pendingDrafts(
+        schoolId: 'school-1',
+        actorUserId: 'staff-1',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(secureStorage.values[keyName], isNotEmpty);
+    final retained = await rawDatabase.query(
+      'encrypted_student_registration_drafts',
+    );
+    expect(retained, hasLength(1));
+    expect(retained.single['encrypted_payload'], isNotEmpty);
   });
 }

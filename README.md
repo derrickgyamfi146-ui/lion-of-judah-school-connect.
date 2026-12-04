@@ -20,6 +20,8 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/ARCHITECTURE.md` — offline-first and synchronization design.
 - `docs/SECURITY.md` — role permissions and security requirements.
 - `docs/LOCAL_DATABASE_ENCRYPTION_MIGRATION.md` — SQLCipher evidence, key recovery, crash-safe migration and encryption release gates.
+- `docs/ANDROID_SECURE_STORAGE_KEY_BACKUP_REVIEW.md` — Android Keystore, secure-preference backup and lost-device risks.
+- `docs/ANDROID_DATABASE_PROMOTION_RECOVERY_POC.md` — emulator-tested file-promotion recovery proof and remaining production requirements.
 - `docs/AUTH_AND_ACCESS_CONTROL.md` — account, membership, and authorization lifecycle.
 - `docs/FIREBASE_SETUP.md` — Firebase email/password setup and security release gates.
 - `docs/INITIAL_ADMIN_BOOTSTRAP.md` — safe, one-time first school administrator setup.
