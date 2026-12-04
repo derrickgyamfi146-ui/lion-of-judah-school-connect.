@@ -811,6 +811,7 @@ void main() {
         expect(payload['admissionNumber'], 'LOJ-2027-001');
         expect(payload['displayName'], 'Synthetic Learner');
         expect(payload['classId'], '10000000-0000-4000-8000-000000000041');
+        expect(payload['operationId'], '40000000-0000-4000-8000-000000000001');
         return http.Response(jsonEncode({
           'id': '20000000-0000-4000-8000-000000000051',
           'schoolId': '10000000-0000-4000-8000-000000000001',
@@ -826,6 +827,7 @@ void main() {
       admissionNumber: ' LOJ-2027-001 ',
       displayName: ' Synthetic Learner ',
       classId: '10000000-0000-4000-8000-000000000041',
+      operationId: '40000000-0000-4000-8000-000000000001',
     );
     expect(student['studentStatus'], 'active');
     client.close();

@@ -385,6 +385,7 @@ class SchoolApiClient {
     required String admissionNumber,
     required String displayName,
     String? classId,
+    String? operationId,
   }) async {
     _requireSchoolId(schoolId);
     if (admissionNumber.trim().isEmpty ||
@@ -394,13 +395,20 @@ class SchoolApiClient {
         (classId != null && classId.trim().isEmpty)) {
       throw ArgumentError('Check the admission number, learner name and optional class.');
     }
+    if (operationId != null &&
+        !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$')
+            .hasMatch(operationId.trim())) {
+      throw ArgumentError.value(operationId, 'operationId', 'Must be a UUID.');
+    }
+    final payload = <String, Object?>{
+      'admissionNumber': admissionNumber.trim(),
+      'displayName': displayName.trim(),
+      'classId': classId,
+      if (operationId != null) 'operationId': operationId.trim(),
+    };
     final body = await _postJson(
       '/v1/schools/${Uri.encodeComponent(schoolId)}/students',
-      {
-        'admissionNumber': admissionNumber.trim(),
-        'displayName': displayName.trim(),
-        'classId': classId,
-      },
+      payload,
     );
     for (final key in ['id', 'schoolId', 'admissionNumber', 'displayName', 'studentStatus']) {
       if (body[key] is! String) {
