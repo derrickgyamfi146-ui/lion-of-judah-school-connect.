@@ -28,7 +28,7 @@ interface ApiDependencies {
   readiness?: () => Promise<boolean>;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
@@ -92,7 +92,7 @@ async function assertSchoolMembership(
   return String(membership.rows[0]?.role ?? "");
 }
 
-async function route(
+export async function route(
   method: string,
   url: URL,
   identitySubject: string,
