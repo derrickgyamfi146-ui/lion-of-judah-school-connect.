@@ -41,11 +41,11 @@ existing_objects=$(psql "$RESTORE_DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=
 
 # Validate decryption and archive readability before starting the restore transaction.
 age --decrypt --identity "$BACKUP_AGE_IDENTITY" "$backup_file" |
-  pg_restore --list - >/dev/null
+  pg_restore --list >/dev/null
 
 # The transaction prevents a partially restored schema if any command fails.
 age --decrypt --identity "$BACKUP_AGE_IDENTITY" "$backup_file" |
   pg_restore --exit-on-error --single-transaction --no-owner --no-acl \
-    --dbname="$RESTORE_DATABASE_URL" -
+    --dbname="$RESTORE_DATABASE_URL"
 
 printf 'Restore completed into the verified-empty target database.\n'
