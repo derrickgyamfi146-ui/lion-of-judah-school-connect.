@@ -115,7 +115,7 @@ jobs:
 
           expected = "gh.lionofjudah.lion_of_judah_school_connect"
           gradle = Path("mobile/android/app/build.gradle.kts").read_text()
-          found = re.search(r'applicationId\\s*=\\s*"([^"]+)"', gradle)
+          found = re.search(r'applicationId\s*=\s*"([^"]+)"', gradle)
           if not found or found.group(1) != expected:
               raise SystemExit("Generated Android application ID changed; in-place upgrades would break.")
 
