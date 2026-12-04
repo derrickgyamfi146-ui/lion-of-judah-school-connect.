@@ -28,7 +28,7 @@ void main() {
       'teacher@lionofjudah.edu.gh',
     );
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await _tapSignIn(tester);
     await tester.pumpAndSettle();
 
     expect(repository.lastIdentifier, 'teacher@lionofjudah.edu.gh');
@@ -54,7 +54,7 @@ void main() {
     await _chooseRole(tester, 'Teacher');
     await tester.enterText(find.byType(TextFormField).at(0), 'teacher');
     await tester.enterText(find.byType(TextFormField).at(1), 'wrong');
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await _tapSignIn(tester);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('sign-in-error')), findsOneWidget);
@@ -72,7 +72,7 @@ void main() {
       ),
     ));
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await _tapSignIn(tester);
     await tester.pump();
 
     expect(find.text('Choose your section.'), findsOneWidget);
@@ -96,7 +96,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), 'parent@example.com');
     await tester.enterText(find.byType(TextFormField).at(2), 'secret');
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await _tapSignIn(tester);
     await tester.pumpAndSettle();
 
     expect(continued, isFalse);
@@ -141,7 +141,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), 'admin@example.com');
     await tester.enterText(find.byType(TextFormField).at(2), 'secret');
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await _tapSignIn(tester);
     await tester.pumpAndSettle();
 
     expect(repository.lastActivationCode, code);
@@ -163,11 +163,17 @@ void main() {
     await _chooseRole(tester, 'Parent / Guardian');
     await tester.enterText(find.byType(TextFormField).at(0), 'parent@example.com');
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await _tapSignIn(tester);
     await tester.pumpAndSettle();
 
     expect(continued, isTrue);
   });
+}
+
+Future<void> _tapSignIn(WidgetTester tester) async {
+  final button = find.widgetWithText(FilledButton, 'Sign in');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
 }
 
 Future<void> _chooseRole(WidgetTester tester, String role) async {
