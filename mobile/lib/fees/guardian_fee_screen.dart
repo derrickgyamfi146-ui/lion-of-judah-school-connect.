@@ -480,7 +480,8 @@ class _GuardianFeeScreenState extends State<GuardianFeeScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Tap the speaker to hear a fee, result or attendance detail.',
+                      'Tap the speaker to hear a fee, result or attendance detail. '
+                      'Use read-aloud where other people cannot overhear private school information.',
                       style: TextStyle(color: Colors.black54),
                     ),
                     const SizedBox(height: 8),
