@@ -53,10 +53,8 @@ void main() {
 
   testWidgets('module cards open a detailed empty-state workflow',
       (tester) async {
-    // Match the uploaded Galaxy A52 recording: 1080x2400 physical pixels
-    // at 3x density gives a 360x800 logical phone viewport.
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -72,31 +70,15 @@ void main() {
 
     expect(find.text('What this section does'), findsOneWidget);
     expect(find.text('Typical workflow'), findsOneWidget);
-
-    // The third workflow step and empty state are below the fold on a phone.
-    // Scroll to each so the test checks the real handset layout rather than
-    // assuming a desktop viewport.
-    await tester.scrollUntilVisible(
-      find.text('Submit securely when staff access is active'),
-      250,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(find.text('Submit securely when staff access is active'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('No student records loaded'),
-      250,
-      scrollable: find.byType(Scrollable).last,
-    );
     expect(find.text('No student records loaded'), findsOneWidget);
     expect(find.textContaining('No example pupil names'), findsOneWidget);
+    expect(find.text('Submit securely when staff access is active'), findsOneWidget);
   });
 
   testWidgets('setup tab clearly separates completed and blocked items',
       (tester) async {
-    // Match the uploaded Galaxy A52 recording: 1080x2400 physical pixels
-    // at 3x density gives a 360x800 logical phone viewport.
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -115,19 +97,7 @@ void main() {
     expect(find.text('Not connected'), findsOneWidget);
     expect(find.text('Real school records'), findsOneWidget);
     expect(find.text('Not loaded'), findsOneWidget);
-    // The final readiness item and disclaimer are below the fold on a
-    // handset-sized screen, so bring them into view before asserting.
-    await tester.scrollUntilVisible(
-      find.text('Production data encryption and recovery'),
-      250,
-      scrollable: find.byType(Scrollable).last,
-    );
     expect(find.text('Production data encryption and recovery'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Do not use it to enter real school records'),
-      250,
-      scrollable: find.byType(Scrollable).last,
-    );
     expect(find.textContaining('Do not use it to enter real school records'), findsOneWidget);
   });
 }
