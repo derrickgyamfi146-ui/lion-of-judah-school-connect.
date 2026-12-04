@@ -51,10 +51,32 @@ jobs:
               exit 1
             fi
           done
-          if [[ ! "$SCHOOL_API_BASE_URL" =~ ^https://[^[:space:]]+$ ]]; then
-            echo "SCHOOL_API_BASE_URL must be a valid HTTPS base URL." >&2
-            exit 1
-          fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+
+          value = os.environ["SCHOOL_API_BASE_URL"]
+          try:
+              parsed = urlsplit(value)
+              _ = parsed.port
+          except ValueError:
+              raise SystemExit("SCHOOL_API_BASE_URL must be a valid HTTPS base URL.")
+
+          if (
+              value != value.strip()
+              or parsed.scheme != "https"
+              or not parsed.hostname
+              or parsed.username is not None
+              or parsed.password is not None
+              or parsed.query
+              or parsed.fragment
+              or any(character.isspace() for character in value)
+          ):
+              raise SystemExit(
+                  "SCHOOL_API_BASE_URL must use HTTPS, contain a hostname, "
+                  "and not include credentials, query or fragment."
+              )
+          PY
           echo "Release gates and required configuration are present."
 
       - name: Set up Java
