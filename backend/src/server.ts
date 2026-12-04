@@ -2231,8 +2231,8 @@ export async function route(
         const room = typeof input.room === "string" ? input.room.trim() : "";
         if (![academicYearId, classId, subjectId].every(isUuid) ||
             !Number.isInteger(weekday) || Number(weekday) < 1 || Number(weekday) > 7 ||
-            !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startsAt) ||
-            !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endsAt) || endsAt <= startsAt ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt) ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt) || endsAt <= startsAt ||
             room.length > 80 || (teacherUserId !== null && (typeof teacherUserId !== "string" || !isUuid(teacherUserId)))) {
           throw new ApiError(400, "INVALID_TIMETABLE_ENTRY", "Check the class, subject, day, teacher and lesson times.");
         }
@@ -2273,8 +2273,8 @@ export async function route(
         const weekday = input.weekday;
         const room = typeof input.room === "string" ? input.room.trim() : "";
         if (!Number.isInteger(weekday) || Number(weekday) < 1 || Number(weekday) > 7 ||
-            !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startsAt) ||
-            !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endsAt) || endsAt <= startsAt || room.length > 80) {
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt) ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt) || endsAt <= startsAt || room.length > 80) {
           throw new ApiError(400, "INVALID_TIMETABLE_ENTRY", "Check the day, lesson times and room.");
         }
         const result = await db.query(
