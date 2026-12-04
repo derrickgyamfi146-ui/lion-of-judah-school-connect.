@@ -63,7 +63,7 @@ export function validateInitialSchoolAdminInput(
     8,
     8,
   );
-  if (!/^\\d{8}$/.test(activationCode)) {
+  if (!/^\d{8}$/.test(activationCode)) {
     throw new TypeError("Administrator activation code must be exactly eight digits.");
   }
   const activationCodePepper = requireAdminActivationPepper(input.activationCodePepper);
