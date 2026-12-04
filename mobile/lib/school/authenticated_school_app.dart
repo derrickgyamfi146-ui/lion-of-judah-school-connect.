@@ -8,7 +8,6 @@ import '../data/connectivity_aware_sync_coordinator.dart';
 import '../data/pending_work_sync_policy.dart';
 import '../data/attendance_repository.dart';
 import '../data/attendance_sync_coordinator.dart';
-import '../auth/account_models.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/school_api_client.dart';
 import '../auth/sign_in_screen.dart';
