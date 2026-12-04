@@ -30,6 +30,8 @@ This document distinguishes implemented code from a deployable school system. A 
 - Authenticated workspace keeps permitted administrator tools visible even when no class roster is cached; general staff, platform-owner, and not-yet-enabled student roles do not receive the teacher/administrator workspace.
 - School administrator dashboard shows class and student counts from the signed-in school's local cache, clearly labels them as cached phone records, and avoids presenting partial offline data as official school totals.
 - Repository security policy, Dependabot configuration, defensive HTTP response headers, and authenticated request rate limiting.
+- Encrypted PostgreSQL backup and guarded restore scripts. CI creates an encrypted backup from synthetic PostgreSQL data, restores it to a separate empty database, and verifies a row; production backup scheduling, off-site storage and school recovery-key custody are still not configured.
+- Connectivity-aware foreground sync retry for already-saved attendance (teacher/school-admin) and fee payments (school-admin). Retry begins only after a verified session is restored or the user signs in, and also runs after connectivity returns or the app resumes. Failures leave work pending; admission drafts remain manual-submit only.
 
 ## Latest verified attendance-history change
 
@@ -41,7 +43,7 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 - PostgreSQL schema/security tests
 - Backend API checks
 
-## Latest implementation work (3 December 2026)
+## Latest implementation work (4 December 2026)
 
 - The Firebase email/password adapter is wired into the Android app. It initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied; without that build setting the app shows the honest paper-first office setup screen.
 - The authenticated workspace now keeps permitted admin tools visible when the class cache is empty or unavailable.
@@ -60,7 +62,7 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 - Without a build-time HTTPS `SCHOOL_API_BASE_URL`, `mobile/lib/main.dart` opens the paper-first office setup screen. With a valid URL, it initializes Firebase and opens the authenticated sign-in/workspace flow; the school service is still required for real access.
 - Firebase Authentication email/password is the selected and wired identity integration, and Firebase Android client configuration is present. The Email/Password method still needs to be verified/enabled in the Firebase Console, and approved staff accounts must be provisioned.
 - No production HTTPS API or continuously available PostgreSQL host has been provisioned.
-- No production API/database secrets, permanent Android signing secrets, backup destination, or tested restore process are configured. The signed test/production workflows are implemented but require the school-owned signing key and release-gate configuration before use.
+- No production API/database secrets, permanent Android signing secrets, or off-site backup destination are configured. The synthetic encrypted backup/restore round-trip is tested in CI, but a production backup schedule, separately protected school recovery key, and real-host restore rehearsal are not configured. The signed test/production workflows are implemented but require the school-owned signing key and release-gate configuration before use.
 - Development permission has been given by the school owner. Before loading real student data, configure the owner-designated school administrator, role assignments, approved hosting, backup/restore responsibilities, and the agreed privacy and retention settings. These are rollout configuration tasks, not a request for another general development permission.
 - The current CI APK is a debug build, not a signed production release.
 - Process-local API rate limiting is defense-in-depth only; a multi-instance production deployment needs shared gateway/proxy limits.
