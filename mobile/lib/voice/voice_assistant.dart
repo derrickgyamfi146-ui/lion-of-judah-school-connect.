@@ -97,6 +97,8 @@ class VoiceAssistant {
 
   Future<bool>? _speechInitialization;
   bool _speechAvailable = false;
+  int _speechGeneration = 0;
+  Object? _activeSpeechOwner;
 
   Stream<bool> get listeningChanges => _listeningChanges.stream;
   bool get isListening => _speech.isListening;
@@ -185,27 +187,48 @@ class VoiceAssistant {
   Future<bool> speak(
     String text, {
     required VoiceLanguageChoice language,
+    required Object owner,
   }) async {
     final content = text.trim();
     if (content.isEmpty) return false;
-    final languages = await availableTextToSpeechLanguages();
-    final locale = selectTextToSpeechLocale(languages, language);
-    if (locale == null) return false;
 
+    // Each read-aloud control owns its session. Starting another control
+    // invalidates the previous session, so a disposed old widget cannot stop
+    // speech that now belongs to a different message.
+    final generation = ++_speechGeneration;
+    _activeSpeechOwner = owner;
     try {
       await _textToSpeech.stop();
+      if (generation != _speechGeneration) return false;
+
+      final languages = await availableTextToSpeechLanguages();
+      if (generation != _speechGeneration) return false;
+      final locale = selectTextToSpeechLocale(languages, language);
+      if (locale == null) {
+        if (generation == _speechGeneration) _activeSpeechOwner = null;
+        return false;
+      }
+
       await _textToSpeech.setLanguage(locale);
       await _textToSpeech.awaitSpeakCompletion(true);
       await _textToSpeech.setSpeechRate(0.42);
       await _textToSpeech.setVolume(1.0);
+      if (generation != _speechGeneration) return false;
+
       final result = await _textToSpeech.speak(content);
-      return result == 1 || result == '1';
+      return generation == _speechGeneration &&
+          (result == 1 || result == '1');
     } catch (_) {
       return false;
+    } finally {
+      if (generation == _speechGeneration) _activeSpeechOwner = null;
     }
   }
 
-  Future<void> stopSpeaking() async {
+  Future<void> stopSpeaking({Object? owner}) async {
+    if (owner != null && !identical(owner, _activeSpeechOwner)) return;
+    _speechGeneration++;
+    _activeSpeechOwner = null;
     try {
       await _textToSpeech.stop();
     } catch (_) {
