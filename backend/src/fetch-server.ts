@@ -108,6 +108,9 @@ function requiresJsonBody(method: string, pathname: string): boolean {
     /^\/v1\/schools\/[^/]+\/contact-requests$/.test(pathname) ||
     /^\/v1\/schools\/[^/]+\/contact-requests\/[^/]+$/.test(pathname) ||
     pathname === "/v1/admin/activation/redeem" ||
+    pathname === "/v1/member-invitations/redeem" ||
+    /^\/v1\/schools\/[^/]+\/member-invitations$/.test(pathname) ||
+    /^\/v1\/schools\/[^/]+\/member-invitations\/[^/]+$/.test(pathname) ||
     (method === "POST" && /^\/v1\/schools\/[^/]+\/students$/.test(pathname))
   );
 }
@@ -130,6 +133,7 @@ export function createApiFetchHandler(dependencies: ApiFetchDependencies) {
     dependencies.adminActivationCodeRateLimitMaxRequests ?? 5,
     dependencies.adminActivationCodeRateLimitWindowMs ?? 15 * 60_000,
   );
+  const memberInvitationRateLimiter = new AuthenticatedRequestRateLimiter(8, 15 * 60_000);
 
   return async function fetchSchoolApi(request: Request): Promise<Response> {
     const requestId = randomUUID();
@@ -177,6 +181,27 @@ export function createApiFetchHandler(dependencies: ApiFetchDependencies) {
             },
             requestId,
             { "retry-after": String(activationLimit.retryAfterSeconds) },
+          );
+        }
+      }
+
+      if (
+        (request.method === "POST" && (
+          url.pathname === "/v1/member-invitations/redeem" ||
+          /^\/v1\/schools\/[^/]+\/member-invitations$/.test(url.pathname)
+        )) ||
+        (request.method === "PATCH" && /^\/v1\/schools\/[^/]+\/member-invitations\/[^/]+$/.test(url.pathname))
+      ) {
+        const invitationLimit = memberInvitationRateLimiter.consume(identitySubject);
+        if (!invitationLimit.allowed) {
+          return jsonResponse(
+            429,
+            {
+              code: "MEMBER_INVITATION_RATE_LIMITED",
+              message: "Too many invitation attempts. Wait before trying again.",
+            },
+            requestId,
+            { "retry-after": String(invitationLimit.retryAfterSeconds) },
           );
         }
       }
