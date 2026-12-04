@@ -113,6 +113,7 @@ jobs:
       - name: Pin the permanent Android application ID
         run: |
           python3 - <<'PY'
+          import json
           import re
           from pathlib import Path
 
@@ -125,7 +126,17 @@ jobs:
                   "Android application ID changed. Refusing to build an APK that "
                   "cannot update the existing school app."
               )
-          print(f"Verified stable Android application ID: {expected}")
+
+          firebase = json.loads(Path("firebase/google-services.json").read_text())
+          firebase_packages = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in firebase.get("client", [])
+          }
+          if expected not in firebase_packages:
+              raise SystemExit(
+                  "Firebase Android client package does not match the permanent app ID."
+              )
+          print(f"Verified stable Android application ID and Firebase client: {expected}")
           PY
 
       - name: Set Android minimum SDK
