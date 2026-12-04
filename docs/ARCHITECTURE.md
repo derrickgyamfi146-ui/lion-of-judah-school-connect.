@@ -27,6 +27,14 @@ Server re-authorizes every operation. Repeated operation IDs are idempotent. Ser
 ## Hosting decision
 Before remote sync is enabled, inspect the school's computer OS, RAM, disk health, internet provider/upload speed, router, remote reachability, backup power, physical security and who will maintain it. If these are inadequate, a separately approved host is required. There is no way to guarantee continuous remote Ghana-wide access without an available host and connectivity.
 
+## Optional Cloudflare Worker deployment adapter
+
+The repository includes an optional Worker entry point under `backend/worker/` and a Hyperdrive-backed PostgreSQL adapter. It reuses the existing Node HTTP API routes and Firebase JWT verifier. Each request creates a `pg.Client`, starts a transaction, sets the restricted `school_app_api` role, resolves the verified Firebase subject to an internal user, sets the transaction-local `app.user_id`, and commits or rolls back. Hyperdrive owns the underlying connection pool.
+
+This adapter passed CI type-checking, synthetic transaction/identity tests, and a Wrangler dry-run bundle. It is not a production service: no Cloudflare or Neon resources, binding IDs, secrets, DNS or deployment have been configured. The existing Node/Docker backend remains the only built and smoke-tested service path.
+
+The evaluated Workers Free + Neon Free combination has important limits. Workers Free has a 10 ms CPU allowance per request; Firebase JWT verification and larger attendance/payment payloads must be profiled against that limit. Neon Free scales to zero after inactivity and has small compute, storage, transfer and restore allowances. Any pilot also needs shared edge rate limits, a dedicated restricted database login, independently encrypted backups and an owner-approved region/recovery procedure. Do not enter real school data in the optional Worker path until all of these gates and the whole-device encryption gate pass.
+
 ## Data minimization
 Cache only what each role needs. Avoid unnecessary sensitive student data on shared devices. Provide logout, device revocation and local cache clearing.
 
