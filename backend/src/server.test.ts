@@ -987,6 +987,37 @@ test("guardian announcements include whole-school notices and only verified chil
   ]);
 });
 
+test("student announcements include whole-school notices and only their verified class notices", async () => {
+  let listQuery = "";
+  let listValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "student" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: "10000000-0000-4000-8000-000000000001" }] };
+      if (sql.includes("public.school_announcements")) {
+        listQuery = sql;
+        listValues = values ?? [];
+        return { rows: [{ id: "20000000-0000-4000-8000-000000000071", title: "Class notice" }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(
+    `${api.url}/v1/schools/10000000-0000-4000-8000-000000000001/announcements`,
+    { headers: { authorization: "Bearer valid-test-token" } },
+  );
+  assert.equal(response.status, 200);
+  assert.ok(listQuery.includes("$3 = 'student'"));
+  assert.ok(listQuery.includes("public.is_linked_student(st.school_id, st.id)"));
+  assert.ok(listQuery.includes("st.class_id = public.school_announcements.class_id"));
+  assert.ok(listQuery.includes("class_id IS NULL"));
+  assert.deepEqual(listValues, [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000001",
+    "student",
+  ]);
+});
+
 test("guardian homework is restricted to active classes of verified linked children", async () => {
   let listQuery = "";
   let listValues: unknown[] = [];
