@@ -52,7 +52,7 @@ DECLARE
   new_id uuid;
   expiry timestamptz := now() + interval '7 days';
 BEGIN
-  IF p_actor_user_id IS DISTINCT FROM public.request_user_id()
+  IF p_actor_user_id IS DISTINCT FROM nullif(current_setting('app.user_id', true), '')::uuid
      OR NOT public.has_school_role(p_school_id, ARRAY['school_admin']) THEN
     RAISE EXCEPTION 'School administrator permission required'
       USING ERRCODE = 'insufficient_privilege';
@@ -141,7 +141,7 @@ AS $function$
 DECLARE
   invitation_role text;
 BEGIN
-  IF p_actor_user_id IS DISTINCT FROM public.request_user_id()
+  IF p_actor_user_id IS DISTINCT FROM nullif(current_setting('app.user_id', true), '')::uuid
      OR NOT public.has_school_role(p_school_id, ARRAY['school_admin']) THEN
     RAISE EXCEPTION 'School administrator permission required'
       USING ERRCODE = 'insufficient_privilege';
