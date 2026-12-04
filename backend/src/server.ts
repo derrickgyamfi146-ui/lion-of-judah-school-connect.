@@ -1523,6 +1523,12 @@ async function route(
         }
       }
       if (archived && recordType === "classes") {
+        // Serialize class archival with admissions that lock the same class
+        // and academic-year rows before creating the initial enrollment.
+        await db.query(
+          "SELECT id FROM public.school_classes WHERE school_id = $1 AND id = $2 FOR UPDATE",
+          [schoolId, recordId],
+        );
         const activeStudents = await db.query(
           "SELECT 1 FROM public.students WHERE school_id = $1 AND class_id = $2 AND student_status = 'active' LIMIT 1",
           [schoolId, recordId],
@@ -1879,7 +1885,8 @@ async function route(
                ON ay.school_id = sc.school_id AND ay.id = sc.academic_year_id
             WHERE sc.school_id = $1 AND sc.id = $2
               AND sc.is_active = true AND ay.archived_at IS NULL
-            LIMIT 1`,
+            LIMIT 1
+            FOR UPDATE OF sc, ay`,
           [schoolId, classId],
         );
         if (!activeClass.rows[0]) {
@@ -1896,6 +1903,18 @@ async function route(
           [schoolId, admissionNumber, displayName, classId],
         );
         if (!inserted.rows[0]) throw new Error("Student admission did not return a record.");
+        if (classId !== null) {
+          const enrollment = await db.query(
+            `INSERT INTO public.student_class_enrollments
+               (school_id, student_id, class_id, start_date)
+             VALUES ($1, $2, $3, CURRENT_DATE)
+             RETURNING id::text AS id`,
+            [schoolId, inserted.rows[0].id, classId],
+          );
+          if (!enrollment.rows[0]) {
+            throw new Error("Student class enrollment did not return a record.");
+          }
+        }
         await db.query(
           `INSERT INTO public.audit_events
              (school_id, actor_user_id, action, entity_type, entity_id, details)
