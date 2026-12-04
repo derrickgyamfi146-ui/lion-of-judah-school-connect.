@@ -192,7 +192,7 @@ jobs:
           for tool in pg_dump pg_restore psql; do
             cat > "$RUNNER_TEMP/postgres16-bin/$tool" <<EOF
           #!/usr/bin/env bash
-          exec docker run --rm --network host -i --entrypoint "$tool" postgres:16 "\$@"
+          exec docker run --rm --network host -e PGPASSWORD -i --entrypoint "$tool" postgres:16 "\$@"
           EOF
             chmod 700 "$RUNNER_TEMP/postgres16-bin/$tool"
           done
