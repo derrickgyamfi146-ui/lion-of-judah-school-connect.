@@ -433,7 +433,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: Duplicate term name
+          description: Duplicate term name, term dates outside the year, or an archived academic year
     get:
       tags: [School]
       summary: List terms, optionally for one academic year
