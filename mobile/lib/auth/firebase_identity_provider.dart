@@ -84,6 +84,23 @@ class FirebaseIdentityProviderSessionClient
   }
 
   @override
+  Future<SessionTokens> signInForInvitation({
+    required String email,
+    required String password,
+  }) async {
+    final tokens = await signIn(identifier: email, password: password);
+    final user = _auth.currentUser;
+    if (user != null && !user.emailVerified) {
+      try {
+        await user.sendEmailVerification();
+      } on FirebaseAuthException catch (error) {
+        throw _mapFirebaseError(error);
+      }
+    }
+    return tokens;
+  }
+
+  @override
   Future<SessionTokens> refreshVerifiedEmailSession() async {
     var user = _auth.currentUser;
     if (user == null) {
