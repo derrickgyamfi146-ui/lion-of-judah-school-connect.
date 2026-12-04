@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(schoolId) {
+      return /databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid);
+    }
+
+    function activeMember(schoolId) {
+      return signedIn()
+        && exists(memberPath(schoolId))
+        && get(memberPath(schoolId)).data.status == 'active';
+    }
+
+    function hasRole(schoolId, roles) {
+      return activeMember(schoolId)
+        && get(memberPath(schoolId)).data.role in roles;
+    }
+
+    function admin(schoolId) {
+      return hasRole(schoolId, ['school_admin']);
+    }
+
+    function guardianOf(schoolId, studentId) {
+      let link = /databases/$(database)/documents/schools/$(schoolId)/guardianLinks/$(studentId + '_' + request.auth.uid);
+      return activeMember(schoolId)
+        && hasRole(schoolId, ['guardian'])
+        && exists(link)
+        && get(link).data.status == 'verified'
+        && get(link).data.guardianUid == request.auth.uid
+        && get(link).data.studentId == studentId;
+    }
+
+    function assignedToClass(schoolId, classId) {
+      let schoolClass = /databases/$(database)/documents/schools/$(schoolId)/classes/$(classId);
+      return hasRole(schoolId, ['teacher'])
+        && exists(schoolClass)
+        && get(schoolClass).data.assignedTeacherUids is list
+        && request.auth.uid in get(schoolClass).data.assignedTeacherUids;
+    }
+
+    function studentBelongsToClass(schoolId, studentId, classId) {
+      let student = /databases/$(database)/documents/schools/$(schoolId)/students/$(studentId);
+      return exists(student)
+        && get(student).data.classId == classId
+        && get(student).data.studentStatus == 'active';
+    }
+
+    function assignedTeacher(schoolId, classId, subjectId) {
+      let assignment = /databases/$(database)/documents/schools/$(schoolId)/assignments/$(request.auth.uid + '_' + classId + '_' + subjectId);
+      return hasRole(schoolId, ['teacher'])
+        && exists(assignment)
+        && get(assignment).data.status == 'active'
+        && get(assignment).data.teacherUid == request.auth.uid
+        && get(assignment).data.classId == classId
+        && get(assignment).data.subjectId == subjectId;
+    }
+
+    match /schools/{schoolId} {
+      allow get: if activeMember(schoolId);
+      allow list, create, update, delete: if false;
+
+      match /members/{uid} {
+        allow get: if (signedIn() && request.auth.uid == uid) || admin(schoolId);
+        allow list: if admin(schoolId);
+        allow create: if admin(schoolId)
+          && request.resource.data.keys().hasAll(['uid', 'role', 'status', 'displayName', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'displayName', 'createdAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.role in ['teacher', 'guardian', 'staff']
+          && request.resource.data.status == 'active'
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 1
+          && request.resource.data.displayName.size() <= 160
+          && request.resource.data.createdAt == request.time;
+        // Routine client-side member updates can only change access status.
+        // Role changes and administrator provisioning stay out-of-band.
+        allow update: if admin(schoolId)
+          && uid != request.auth.uid
+          && request.resource.data.keys().hasAll(['uid', 'role', 'status', 'displayName', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'displayName', 'createdAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.uid == resource.data.uid
+          // Client-side membership changes are limited to non-admin users.
+          // Admin membership recovery is a project-owner operation so rules
+          // cannot accidentally suspend the last active administrator.
+          && resource.data.role != 'school_admin'
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.displayName == resource.data.displayName
+          && request.resource.data.createdAt == resource.data.createdAt
+          // Revocation is terminal. A revoked identity needs a separate,
+          // reviewed provisioning process rather than an in-app reactivation.
+          && resource.data.status != 'revoked'
+          // Suspended accounts are not reactivated through client rules.
+          && request.resource.data.status in ['suspended', 'revoked'];
+        allow delete: if false;
+      }
+
+      match /guardianLinks/{linkId} {
+        allow get, list: if admin(schoolId)
+          || (activeMember(schoolId)
+            && hasRole(schoolId, ['guardian'])
+            && resource.data.guardianUid == request.auth.uid);
+        allow create: if admin(schoolId)
+          && request.resource.data.keys().hasOnly(['studentId', 'guardianUid', 'status', 'verifiedBy', 'verifiedAt'])
+          && request.resource.data.studentId is string
+          && request.resource.data.guardianUid is string
+          && request.resource.data.status == 'pending'
+          && !('verifiedBy' in request.resource.data)
+          && !('verifiedAt' in request.resource.data);
+        allow update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly(['studentId', 'guardianUid', 'status', 'verifiedBy', 'verifiedAt'])
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.guardianUid == resource.data.guardianUid
+          && request.resource.data.status in ['pending', 'verified', 'rejected', 'revoked']
+          && (request.resource.data.status != 'verified'
+            || (request.resource.data.verifiedBy == request.auth.uid
+              && request.resource.data.verifiedAt == request.time));
+        allow delete: if false;
+      }
+
+      match /assignments/{assignmentId} {
+        allow get, list: if admin(schoolId)
+          || (activeMember(schoolId)
+            && hasRole(schoolId, ['teacher'])
+            && resource.data.teacherUid == request.auth.uid);
+        allow create, update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly(['teacherUid', 'classId', 'subjectId', 'academicYearId', 'status'])
+          && request.resource.data.status in ['active', 'inactive'];
+        allow delete: if false;
+      }
+
+      // This collection is a deliberately minimal directory. Firestore
+      // rules cannot hide selected fields from a reader, so private student
+      // details must never be stored in this document.
+      match /students/{studentId} {
+        allow get, list: if admin(schoolId)
+          || (resource.data.classId is string
+            && assignedToClass(schoolId, resource.data.classId))
+          || guardianOf(schoolId, studentId);
+        allow create, update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly(['displayName', 'classId', 'studentStatus'])
+          && request.resource.data.displayName is string
+          && request.resource.data.classId is string
+          && request.resource.data.studentStatus in ['active', 'inactive', 'archived'];
+        allow delete: if false;
+      }
+
+      // Private identity/contact details are isolated from teacher and guardian
+      // reads because Firestore rules do not provide field-level redaction.
+      match /studentPrivate/{studentId} {
+        allow get, list: if admin(schoolId);
+        allow create, update: if admin(schoolId)
+          && request.resource.data.keys().hasOnly([
+            'legalName', 'dateOfBirth', 'guardianName',
+            'guardianPhone', 'homeAddress', 'admissionNumber'
+          ]);
+        allow delete: if false;
+      }
+
+      match /classes/{classId} {
+        allow get, list: if admin(schoolId)
+          || (signedIn() && assignedToClass(schoolId, classId));
+        allow create, update: if admin(schoolId);
+        allow delete: if false;
+      }
+
+      match /subjects/{subjectId} {
+        // Teacher subject visibility must be explicitly assigned on the subject
+        // document; a teacher role alone does not grant school-wide subject access.
+        allow get, list: if admin(schoolId)
+          || (hasRole(schoolId, ['teacher'])
+            && request.auth.uid in resource.data.assignedTeacherUids);
+        allow create, update: if admin(schoolId);
+        allow delete: if false;
+      }
+
+      match /attendance/{attendanceId} {
+        allow get, list: if admin(schoolId)
+          || (resource.data.studentId is string
+            && guardianOf(schoolId, resource.data.studentId))
+          || (resource.data.classId is string
+            && resource.data.subjectId is string
+            && assignedTeacher(schoolId, resource.data.classId, resource.data.subjectId));
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['studentId', 'classId', 'subjectId', 'date', 'status', 'operationId', 'createdBy'])
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.operationId is string
+          && attendanceId == request.resource.data.operationId
+          && request.resource.data.status in ['present', 'absent', 'late', 'excused']
+          && studentBelongsToClass(schoolId, request.resource.data.studentId, request.resource.data.classId)
+          && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
+        allow update, delete: if false;
+      }
+
+      match /results/{resultId} {
+        allow get, list: if admin(schoolId)
+          || (resource.data.studentId is string
+            && guardianOf(schoolId, resource.data.studentId)
+            && resource.data.status == 'published')
+          || (resource.data.classId is string
+            && resource.data.subjectId is string
+            && assignedTeacher(schoolId, resource.data.classId, resource.data.subjectId));
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['studentId', 'classId', 'subjectId', 'academicYearId', 'termId', 'marks', 'grade', 'comment', 'status', 'createdBy', 'createdAt'])
+          && request.resource.data.studentId is string
+          && request.resource.data.classId is string
+          && request.resource.data.subjectId is string
+          && request.resource.data.status == 'draft'
+          && request.resource.data.createdBy == request.auth.uid
+          && studentBelongsToClass(schoolId, request.resource.data.studentId, request.resource.data.classId)
+          && assignedTeacher(schoolId, request.resource.data.classId, request.resource.data.subjectId);
+        allow update: if admin(schoolId)
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.classId == resource.data.classId
+          && request.resource.data.subjectId == resource.data.subjectId
+          && request.resource.data.status in ['draft', 'published'];
+        allow delete: if false;
+      }
+
+      match /invoices/{invoiceId} {
+        allow get, list: if admin(schoolId)
+          || (resource.data.studentId is string
+            && guardianOf(schoolId, resource.data.studentId));
+        allow create, update: if admin(schoolId);
+        allow delete: if false;
+      }
+
+      // Deliberately read-only: Spark-only client rules cannot safely replace
+      // the SQL row-lock/trigger that prevents concurrent invoice overpayment.
+      match /payments/{paymentId} {
+        allow get, list: if admin(schoolId)
+          || (resource.data.studentId is string
+            && guardianOf(schoolId, resource.data.studentId));
+        allow create, update, delete: if false;
+      }
+
+      match /auditEvents/{eventId} {
+        allow get, list: if admin(schoolId);
+        allow create, update, delete: if false;
+      }
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+  }
+}
