@@ -491,7 +491,19 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
     await assertFails(updateDoc(schoolDoc(db, 'members/admin-1'), { status: 'suspended' }));
   });
 
-  it('allows an administrator to reactivate a suspended member without changing identity or role', async function () {
+  it('does not allow client administrators to suspend or revoke another school administrator', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(schoolDoc(context.firestore(), 'members/admin-2'), {
+        uid: 'admin-2', role: 'school_admin', status: 'active',
+        displayName: 'Synthetic Admin Two', createdAt: new Date()
+      });
+    });
+    const db = testEnv.authenticatedContext('admin-1').firestore();
+    await assertFails(updateDoc(schoolDoc(db, 'members/admin-2'), { status: 'suspended' }));
+    await assertFails(updateDoc(schoolDoc(db, 'members/admin-2'), { status: 'revoked' }));
+  });
+
+  it('does not allow an administrator to reactivate a suspended membership through client rules', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(schoolDoc(context.firestore(), 'members/teacher-1'), {
         uid: 'teacher-1', role: 'teacher', status: 'suspended',
@@ -499,8 +511,7 @@ describe('Firestore Spark rules - isolated synthetic data', function () {
       });
     });
     const db = testEnv.authenticatedContext('admin-1').firestore();
-    await assertSucceeds(updateDoc(schoolDoc(db, 'members/teacher-1'), { status: 'active' }));
-    await assertSucceeds(getDoc(studentDoc(testEnv.authenticatedContext('teacher-1').firestore(), 'student-1')));
+    await assertFails(updateDoc(schoolDoc(db, 'members/teacher-1'), { status: 'active' }));
   });
 
   it('does not allow administrators to reactivate a terminally revoked membership', async function () {
