@@ -36,6 +36,63 @@ void main() {
       expect((await tokenStore.read())?.refreshToken, 'refresh-1');
     });
 
+    test('redeems an admin activation code before loading the school account', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider();
+      final httpClient = _AccountApiClient();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: httpClient,
+        ),
+      );
+
+      final account = await repository.signIn(
+        identifier: 'admin@example.test',
+        password: 'test-only-password',
+        administratorActivationCode: 'c'.padRight(43, 'c'),
+      );
+
+      expect(account.activeMembership?.role.name, 'schoolAdmin');
+      expect(httpClient.requestPaths, [
+        '/v1/admin/activation/redeem',
+        '/v1/me',
+      ]);
+    });
+
+    test('clears tokens when the administrator activation code is rejected', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider();
+      final httpClient = _AccountApiClient(activationStatusCode: 403);
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: httpClient,
+        ),
+      );
+
+      await expectLater(
+        repository.signIn(
+          identifier: 'admin@example.test',
+          password: 'test-only-password',
+          administratorActivationCode: 'd'.padRight(43, 'd'),
+        ),
+        throwsA(isA<AuthFailure>().having(
+          (error) => error.code,
+          'code',
+          AuthFailureCode.membershipUnavailable,
+        )),
+      );
+      expect(await tokenStore.read(), isNull);
+      expect(httpClient.requestPaths, ['/v1/admin/activation/redeem']);
+    });
+
     test('rotates stored tokens before revalidating account context',
         () async {
       final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
@@ -269,14 +326,28 @@ class _MemorySecureStorage implements SecureKeyValueStorage {
 }
 
 class _AccountApiClient extends http.BaseClient {
-  _AccountApiClient({this.statusCode = 200});
+  _AccountApiClient({this.statusCode = 200, this.activationStatusCode = 200});
 
   final int statusCode;
+  final int activationStatusCode;
   String? authorizationHeader;
+  final requestPaths = <String>[];
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     authorizationHeader = request.headers['authorization'];
+    requestPaths.add(request.url.path);
+    if (request.url.path == '/v1/admin/activation/redeem') {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode(
+          activationStatusCode == 200
+              ? {'activated': true}
+              : {'code': 'ADMIN_ACTIVATION_CODE_REJECTED'},
+        ))),
+        activationStatusCode,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     final body = jsonEncode({
       'user': {
         'id': 'user-1',
