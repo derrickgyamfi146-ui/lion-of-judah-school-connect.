@@ -143,6 +143,85 @@ test("malformed administrator activation codes are rejected before database acce
   assert.equal(queried, false);
 });
 
+
+test("school administrator creates a single-use invitation and only its hash is sent to SQL", async () => {
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  let issuedValues: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, values = []) => {
+      if (sql.includes("SELECT role FROM public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("SELECT 1 FROM public.schools")) return { rows: [{ active: true }] };
+      if (sql.includes("issue_school_member_invitation")) {
+        issuedValues = values;
+        return { rows: [{
+          invitationId: "30000000-0000-4000-8000-000000000003",
+          expiresAt: "2026-12-11T12:00:00.000Z",
+        }] };
+      }
+      return { rows: [] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/schools/${schoolId}/member-invitations`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ displayName: "Approved Guardian", role: "guardian" }),
+  });
+  assert.equal(response.status, 201);
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.displayName, "Approved Guardian");
+  assert.equal(body.role, "guardian");
+  assert.equal(body.oneTimeCode, true);
+  assert.match(String(body.code), /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(issuedValues[0], schoolId);
+  assert.equal(issuedValues[1], "10000000-0000-4000-8000-000000000001");
+  assert.equal(issuedValues[2], "Approved Guardian");
+  assert.equal(issuedValues[3], "guardian");
+  assert.equal(issuedValues[4], null);
+  assert.match(String(issuedValues[5]), /^[0-9a-f]{64}$/);
+  assert.notEqual(issuedValues[5], body.code);
+});
+
+test("invitation redemption binds membership to the verified Firebase token subject", async () => {
+  const code = "q".repeat(43);
+  let statement = "";
+  let values: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, queryValues = []) => {
+      statement = sql;
+      values = queryValues;
+      return { rows: [{ accepted: true }] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/member-invitations/redeem`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { accepted: true });
+  assert.match(statement, /redeem_school_member_invitation/);
+  assert.equal(values[0], "test-identity-subject");
+  assert.equal(values[1], createHash("sha256").update(code, "utf8").digest("hex"));
+  assert.notEqual(values[1], code);
+});
+
+test("malformed school member invitation codes are rejected before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [{ accepted: true }] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/member-invitations/redeem`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({ code: "guessable" }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
+});
+
 test("health endpoint is available without a user session", async () => {
   const api = await startApi({ authenticated: false });
   const response = await fetch(`${api.url}/health`);
