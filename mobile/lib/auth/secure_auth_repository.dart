@@ -20,6 +20,11 @@ abstract interface class IdentityProviderSessionClient {
     required String password,
   });
 
+  Future<SessionTokens> signInForInvitation({
+    required String email,
+    required String password,
+  });
+
   /// Reloads the provider account and returns a fresh session only when the
   /// email address has been verified.
   Future<SessionTokens> refreshVerifiedEmailSession();
@@ -113,6 +118,30 @@ class SecureAuthRepository implements AuthRepository {
       throw const AuthFailure(
         AuthFailureCode.serviceUnavailable,
         'The account could not be created. Check the details and try again.',
+      );
+    }
+  }
+
+  @override
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final tokens = await _identityProvider.signInForInvitation(
+        email: email,
+        password: password,
+      );
+      _requireTokens(tokens);
+      await _tokenStore.write(tokens);
+    } on AuthFailure {
+      await _tokenStore.clear();
+      rethrow;
+    } catch (_) {
+      await _tokenStore.clear();
+      throw const AuthFailure(
+        AuthFailureCode.serviceUnavailable,
+        'The account could not be signed in. Check the details and try again.',
       );
     }
   }
