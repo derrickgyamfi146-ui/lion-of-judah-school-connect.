@@ -98,6 +98,9 @@ jobs:
       - name: Generate Android platform wrapper
         run: flutter create --platforms=android --org gh.lionofjudah --project-name lion_of_judah_school_connect .
 
+      - name: Configure Android voice permissions
+        run: python3 scripts/configure_android_voice_permissions.py
+
       - name: Configure Firebase Android client
         run: |
           set -euo pipefail
