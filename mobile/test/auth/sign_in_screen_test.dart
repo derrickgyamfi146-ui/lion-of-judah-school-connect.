@@ -18,6 +18,10 @@ void main() {
       ),
     ));
 
+    expect(find.byKey(const Key('school-sign-in-brand')), findsOneWidget);
+    expect(find.text('LION OF JUDAH'), findsOneWidget);
+    expect(find.text('INTERNATIONAL SCHOOL'), findsOneWidget);
+
     await _chooseRole(tester, 'Teacher');
     await tester.enterText(
       find.byType(TextFormField).at(0),
