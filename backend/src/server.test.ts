@@ -2394,6 +2394,79 @@ test("admitting a student without a class does not create a class enrollment", a
   assert.equal(enrollmentWrite, false);
 });
 
+test("student admission retries return the original record without creating a duplicate", async () => {
+  const schoolId = "10000000-0000-4000-8000-000000000001";
+  const operationId = "40000000-0000-4000-8000-000000000001";
+  const student = {
+    id: "20000000-0000-4000-8000-000000000051",
+    schoolId,
+    admissionNumber: "LOJ-OFFLINE-001",
+    displayName: "Synthetic Offline Learner",
+    classId: null,
+    studentStatus: "active",
+  };
+  let savedReceipt: { payloadHash: string; outcome: { student: typeof student } } | undefined;
+  let studentWrites = 0;
+  let receiptWrites = 0;
+  const api = await startApi({
+    query: async (sql, values = []) => {
+      if (sql.includes("public.school_memberships")) return { rows: [{ role: "school_admin" }] };
+      if (sql.includes("public.schools")) return { rows: [{ id: schoolId }] };
+      if (sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+      if (sql.includes("FROM public.sync_operation_receipts")) {
+        return {
+          rows: savedReceipt ? [{
+            schoolId,
+            actorUserId: "10000000-0000-4000-8000-000000000001",
+            operationType: "student.admission",
+            payloadHash: savedReceipt.payloadHash,
+            outcomeStatus: "accepted",
+            outcome: savedReceipt.outcome,
+          }] : [],
+        };
+      }
+      if (sql.includes("INSERT INTO public.students")) {
+        studentWrites += 1;
+        return { rows: [student] };
+      }
+      if (sql.includes("INSERT INTO public.audit_events")) return { rows: [] };
+      if (sql.includes("INSERT INTO public.sync_operation_receipts")) {
+        receiptWrites += 1;
+        savedReceipt = {
+          payloadHash: String(values[4]),
+          outcome: JSON.parse(String(values[5])) as { student: typeof student },
+        };
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  });
+  const submit = (displayName: string) => fetch(`${api.url}/v1/schools/${schoolId}/students`, {
+    method: "POST",
+    headers: { authorization: "Bearer valid-test-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      operationId,
+      admissionNumber: "LOJ-OFFLINE-001",
+      displayName,
+    }),
+  });
+
+  const first = await submit("Synthetic Offline Learner");
+  assert.equal(first.status, 201);
+  assert.equal((await first.json() as { id: string }).id, student.id);
+
+  const retry = await submit("Synthetic Offline Learner");
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json() as { id: string }).id, student.id);
+  assert.equal(studentWrites, 1);
+  assert.equal(receiptWrites, 1);
+
+  const changedPayload = await submit("Different Synthetic Learner");
+  assert.equal(changedPayload.status, 409);
+  assert.equal((await changedPayload.json() as { code: string }).code, "STUDENT_ADMISSION_OPERATION_CONFLICT");
+  assert.equal(studentWrites, 1);
+});
+
 test("student admission rejects an inactive or archived class before creating a record", async () => {
   let studentWrite = false;
   let auditWrite = false;
