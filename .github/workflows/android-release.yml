@@ -31,6 +31,11 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
 
+      # A manual environment variable must never be enough to bypass a
+      # production database that is still using plaintext SQLite.
+      - name: Verify SQLCipher production database wiring
+        run: python3 scripts/verify_local_database_encryption.py
+
       - name: Verify release gates and signing secrets
         shell: bash
         env:

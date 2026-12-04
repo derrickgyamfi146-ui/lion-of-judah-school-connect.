@@ -91,6 +91,20 @@ An encrypted database backup is not recoverable unless its key is recoverable. A
 
 Do not assume Android cloud backup will preserve a usable Keystore key on a different phone. Decide explicitly which database files and secure-storage entries are excluded from, or included in, every backup path. Verify the actual behavior on devices rather than relying only on manifest configuration.
 
+## CI source-level release backstop
+
+The manual signed-release workflow runs `mobile/scripts/verify_local_database_encryption.py`
+before it reads the protected release gates. Routine CI unit-tests this guard. It rejects the
+standard plaintext `sqflite` production import and requires a SQLCipher driver/dependency,
+an encryption key passed to the production database open call, and a visible secure-storage
+key read.
+
+This check intentionally fails against the current production database implementation. It is
+not a claim that SQLCipher is enabled, and it cannot replace runtime verification, complete
+data-equivalence tests, crash/WAL testing, physical-device upgrade testing, recovery rehearsals
+or school approval. A source-level check alone can be fooled by incorrect runtime wiring; the
+evidence listed above remains mandatory.
+
 ## Release gate
 
 Whole-database encryption can be marked production-ready only when all of these are true:
