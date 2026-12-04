@@ -28,7 +28,7 @@ void main() {
     expect(find.textContaining('verification email'), findsOneWidget);
     expect(accepted, isFalse);
 
-    const code = 'x'.padRight(43, 'x');
+    final code = 'x'.padRight(43, 'x');
     await tester.enterText(find.byType(TextFormField).at(3), code);
     await tester.tap(find.text('I have verified — accept invitation'));
     await tester.pumpAndSettle();
