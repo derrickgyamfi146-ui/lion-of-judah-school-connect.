@@ -137,6 +137,7 @@ class VoiceAssistant {
 
   Future<bool>? _speechInitialization;
   bool _speechAvailable = false;
+  int _dictationRequestGeneration = 0;
 
   Stream<VoiceListeningEvent> get listeningChanges => _listeningChanges.stream;
   bool get isListening => _speech.isListening;
@@ -208,6 +209,10 @@ class VoiceAssistant {
   }) async {
     if (!await _ensureSpeechInitialized() || !_speechAvailable) return false;
 
+    // Latest user action wins even when an earlier asynchronous stop is still
+    // completing. A late start cannot reclaim the microphone after a newer
+    // control has already requested dictation.
+    final requestGeneration = ++_dictationRequestGeneration;
     final previousOwner = _dictationOwnership.release();
     if (previousOwner != null) {
       _listeningChanges.add(
@@ -216,6 +221,7 @@ class VoiceAssistant {
     }
     try {
       if (_speech.isListening) await _speech.stop();
+      if (requestGeneration != _dictationRequestGeneration) return false;
       final generation = _dictationOwnership.claim(owner);
       await _speech.listen(
         onResult: (result) {
@@ -245,6 +251,7 @@ class VoiceAssistant {
   }
 
   Future<void> stopDictation({Object? owner}) async {
+    _dictationRequestGeneration++;
     final releasedOwner = _dictationOwnership.release(owner: owner);
     if (releasedOwner == null) return;
     _listeningChanges.add(
