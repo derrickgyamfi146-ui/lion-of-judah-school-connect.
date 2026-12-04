@@ -49,7 +49,7 @@ void main() {
 
     expect(events, ['count-pending', 'clear-caches', 'auth-signout']);
     expect(lifecycle.cleared, isTrue);
-    expect(find.text('Welcome. Choose the section you belong to, then sign in with the details provided by your school.'),
+    expect(find.text('Welcome back'),
         findsOneWidget);
   });
 
@@ -94,10 +94,10 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome. Choose the section you belong to, then sign in with the details provided by your school.'),
+    expect(find.text('Welcome back'),
         findsOneWidget);
     expect(repository.signInCalls, 0);
-    expect(find.text('Lion of Judah School Connect'), findsOneWidget);
+    expect(find.text('School Connect'), findsOneWidget);
   });
 }
 
