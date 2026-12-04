@@ -149,7 +149,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 24),
                     DropdownButtonFormField<SchoolRole>(
                       key: const Key('sign-in-role'),
-                      value: _selectedRole,
+                      initialValue: _selectedRole,
                       isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Who are you?',
