@@ -73,7 +73,7 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                   TextFormField(
                     controller: date,
                     decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)'),
-                    validator: (value) => RegExp(r'^\\d{4}-\\d{2}-\\d{2}$')
+                    validator: (value) => RegExp(r'^\d{4}-\d{2}-\d{2}$')
                         .hasMatch(value ?? '') ? null : 'Use YYYY-MM-DD',
                   ),
                   DropdownButtonFormField<String>(
@@ -200,12 +200,12 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                     TextFormField(
                       controller: start,
                       decoration: const InputDecoration(labelText: 'Start time (HH:MM)'),
-                      validator: (value) => RegExp(r'^([01]\\d|2[0-3]):[0-5]\\d$').hasMatch(value ?? '') ? null : 'Use HH:MM',
+                      validator: (value) => RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(value ?? '') ? null : 'Use HH:MM',
                     ),
                     TextFormField(
                       controller: end,
                       decoration: const InputDecoration(labelText: 'End time (HH:MM)'),
-                      validator: (value) => RegExp(r'^([01]\\d|2[0-3]):[0-5]\\d$').hasMatch(value ?? '') ? null : 'Use HH:MM',
+                      validator: (value) => RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(value ?? '') ? null : 'Use HH:MM',
                     ),
                     TextFormField(controller: room, decoration: const InputDecoration(labelText: 'Room (optional)')),
                   ],
