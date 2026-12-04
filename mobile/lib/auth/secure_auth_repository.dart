@@ -45,6 +45,7 @@ class SecureAuthRepository implements AuthRepository {
   Future<AccountContext> signIn({
     required String identifier,
     required String password,
+    String? administratorActivationCode,
   }) async {
     try {
       final tokens = await _identityProvider.signIn(
@@ -53,6 +54,28 @@ class SecureAuthRepository implements AuthRepository {
       );
       _requireTokens(tokens);
       await _tokenStore.write(tokens);
+
+      final activationCode = administratorActivationCode?.trim() ?? '';
+      if (activationCode.isNotEmpty) {
+        try {
+          await _schoolApi.redeemInitialAdminActivationCode(activationCode);
+        } on SchoolApiException catch (error) {
+          if (error.statusCode == 400 || error.statusCode == 403) {
+            throw const AuthFailure(
+              AuthFailureCode.membershipUnavailable,
+              'The administrator activation code is invalid, expired, or already used. Check it or contact the school owner.',
+            );
+          }
+          if (error.statusCode == 429) {
+            throw const AuthFailure(
+              AuthFailureCode.serviceUnavailable,
+              'Too many activation attempts. Wait before trying again.',
+            );
+          }
+          throw _mapApiError(error);
+        }
+      }
+
       return await _schoolApi.fetchAccountContext();
     } on Object {
       await _tokenStore.clear();
