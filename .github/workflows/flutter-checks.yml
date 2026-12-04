@@ -106,6 +106,29 @@ jobs:
             exit 1
           fi
 
+      - name: Verify stable Android application ID and Firebase client
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          expected = "gh.lionofjudah.lion_of_judah_school_connect"
+          gradle = Path("mobile/android/app/build.gradle.kts").read_text()
+          found = re.search(r'applicationId\\s*=\\s*"([^"]+)"', gradle)
+          if not found or found.group(1) != expected:
+              raise SystemExit("Generated Android application ID changed; in-place upgrades would break.")
+
+          firebase = json.loads(Path("mobile/firebase/google-services.json").read_text())
+          packages = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in firebase.get("client", [])
+          }
+          if expected not in packages:
+              raise SystemExit("Firebase Android package name does not match the app's permanent ID.")
+          print(f"Verified permanent Android and Firebase package ID: {expected}")
+          PY
+
       - name: Set Android minimum SDK
         run: |
           if [ -f android/app/build.gradle.kts ]; then
