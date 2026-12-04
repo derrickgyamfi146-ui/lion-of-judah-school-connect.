@@ -113,8 +113,35 @@ void main() {
     await _chooseRole(tester, 'Administrator');
 
     expect(find.byKey(const Key('administrator-access-notice')), findsOneWidget);
+    expect(find.byKey(const Key('administrator-activation-code')), findsOneWidget);
     expect(find.textContaining('does not grant administrator permissions'),
         findsOneWidget);
+  });
+
+  testWidgets('administrator first sign-in passes its activation code to authentication', (tester) async {
+    final repository = _FakeAuthRepository()..role = SchoolRole.schoolAdmin;
+    var continued = false;
+    await tester.pumpWidget(MaterialApp(
+      home: SignInScreen(
+        session: AuthSessionController(repository),
+        onSignedIn: () => continued = true,
+      ),
+    ));
+
+    await _chooseRole(tester, 'Administrator');
+    const code = 'z'.padRight(43, 'z');
+    await tester.enterText(
+      find.byKey(const Key('administrator-activation-code')),
+      code,
+    );
+    await tester.enterText(find.byType(TextFormField).at(1), 'admin@example.com');
+    await tester.enterText(find.byType(TextFormField).at(2), 'secret');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(repository.lastActivationCode, code);
+    expect(continued, isTrue);
   });
 
   testWidgets('parent and guardian use the same approved membership role',
@@ -151,6 +178,7 @@ class _FakeAuthRepository implements AuthRepository {
   int signOutCalls = 0;
   String? lastIdentifier;
   String? lastPassword;
+  String? lastActivationCode;
   AuthFailure? signInError;
   SchoolRole role = SchoolRole.teacher;
 
@@ -163,6 +191,7 @@ class _FakeAuthRepository implements AuthRepository {
     signInCalls++;
     lastIdentifier = identifier;
     lastPassword = password;
+    lastActivationCode = administratorActivationCode;
     final error = signInError;
     if (error != null) throw error;
     return AccountContext(
