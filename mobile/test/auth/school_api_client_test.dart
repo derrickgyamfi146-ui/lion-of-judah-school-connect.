@@ -47,7 +47,7 @@ void main() {
   });
 
   test('redeems the initial administrator activation code with authenticated identity', () async {
-    const activationCode = 'a'.padRight(43, 'a');
+    final activationCode = 'a'.padRight(43, 'a');
     final client = SchoolApiClient(
       baseUri: Uri.parse('https://api.school.example'),
       accessTokenProvider: () async => 'firebase-id-token',
