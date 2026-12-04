@@ -219,14 +219,8 @@ class _VoiceReadAloudButtonState extends State<VoiceReadAloudButton> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: widget.label,
+        tooltip: _busy ? 'Stop reading' : widget.label,
         onPressed: _busy ? _stop : (widget.text.trim().isEmpty ? null : _speak),
-        icon: _busy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Icon(_busy ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
+        icon: Icon(_busy ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
       );
 }
