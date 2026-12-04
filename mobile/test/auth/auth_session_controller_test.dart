@@ -176,6 +176,7 @@ class _FakeAuthRepository implements AuthRepository {
   Future<AccountContext> signIn({
     required String identifier,
     required String password,
+    String? administratorActivationCode,
   }) async {
     return signInResult;
   }
