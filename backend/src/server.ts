@@ -1532,6 +1532,32 @@ async function route(
           throw new ApiError(409, "CLASS_HAS_ACTIVE_ASSIGNMENTS", "Archive or reassign this class's active teacher assignments first.");
         }
       }
+      if (!archived && recordType === "terms") {
+        const parentYear = await db.query(
+          `SELECT ay.archived_at IS NULL AS academic_year_active
+             FROM public.terms t
+             JOIN public.academic_years ay
+               ON ay.school_id = t.school_id AND ay.id = t.academic_year_id
+            WHERE t.school_id = $1 AND t.id = $2`,
+          [schoolId, recordId],
+        );
+        if (parentYear.rows[0] && parentYear.rows[0].academic_year_active !== true) {
+          throw new ApiError(409, "PARENT_ACADEMIC_YEAR_ARCHIVED", "Reactivate the academic year before reactivating one of its terms.");
+        }
+      }
+      if (!archived && recordType === "classes") {
+        const parentYear = await db.query(
+          `SELECT ay.archived_at IS NULL AS academic_year_active
+             FROM public.school_classes sc
+             JOIN public.academic_years ay
+               ON ay.school_id = sc.school_id AND ay.id = sc.academic_year_id
+            WHERE sc.school_id = $1 AND sc.id = $2`,
+          [schoolId, recordId],
+        );
+        if (parentYear.rows[0] && parentYear.rows[0].academic_year_active !== true) {
+          throw new ApiError(409, "PARENT_ACADEMIC_YEAR_ARCHIVED", "Reactivate the academic year before reactivating one of its classes.");
+        }
+      }
       if (archived && recordType === "subjects") {
         const assignments = await db.query(
           "SELECT 1 FROM public.teaching_assignments WHERE school_id = $1 AND subject_id = $2 AND assignment_status = 'active' LIMIT 1",
