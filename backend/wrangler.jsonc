@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/wrangler@4.170.0/config-schema.json",
   "name": "lion-of-judah-school-connect-api",
-  "main": "worker.ts",
+  "main": "worker/worker.ts",
   "compatibility_date": "2026-12-04",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
