@@ -37,9 +37,11 @@ Offline-first school management and parent communication platform for Lion of Ju
 ## Important hosting limitation
 Open-source software can be used without software licence subscriptions. However, remote multi-device access requires internet and an available server. The school's computer must not be the only live server because electricity is unreliable and internet availability is unknown. The school computer can be assessed later for backup or local office use. Do not enter real student data or deploy a public production database until hosting, access controls, backups and school authorization have been verified.
 
-## Current development branch
+## Recently completed code milestone
 
-The branch `feature/school-managed-account-invitations` adds an in-app administrator invitation workflow for teachers, parents/guardians and staff. It issues one-time seven-day codes, stores only SHA-256 hashes, requires Firebase email verification, and grants only the invitation's server-approved role. This work is still awaiting automated CI review and merge; it is not deployed to the live school service.
+The school-managed invitation workflow is merged into `main` (PR #99). A school administrator can issue a one-time seven-day invitation for an approved teacher, parent/guardian or staff member, review invitation history, and revoke a pending code. Only the SHA-256 hash is stored. The invitee creates or signs in to Firebase, verifies the email in the Android flow, then redeems the code; the backend assigns only the role already approved in the invitation. Guardian-child verification and teacher class assignments remain separate school workflows.
+
+All four CI jobs passed for the merged change, including Flutter analysis/tests, backend API/container checks, PostgreSQL integration tests and an Android debug APK build. This does not deploy a production API/database or create live Firebase accounts.
 
 ## Development status
 The repository contains:
