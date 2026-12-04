@@ -1,0 +1,49 @@
+# Android release and app-update procedure
+
+## Permanent app identity
+
+The generated Android package/application ID is fixed as:
+
+`gh.lionofjudah.lion_of_judah_school_connect`
+
+Do not change the Android organization, Flutter project name, namespace or application ID after the first school release. Android treats a different application ID as a different app; it will not install over the existing app and cannot update its stored app data.
+
+The routine CI workflow builds an unsigned/debug APK for testing only. It is not the production release path.
+
+## Signed release workflow
+
+The manual workflow is `.github/workflows/android-release.yml`. It builds a signed Android App Bundle (AAB) and APK only after all required protected settings are present. The workflow does not generate a new signing key, does not upload a key to the repository, does not publish to the Play Store and does not deploy the backend.
+
+Configure these GitHub repository/environment secrets under the protected `school-production-release` environment:
+
+- `ANDROID_KEYSTORE_BASE64`: base64-encoded permanent Android upload/release keystore.
+- `ANDROID_KEY_ALIAS`: alias inside that keystore.
+- `ANDROID_KEY_PASSWORD`: password for the private key.
+- `ANDROID_STORE_PASSWORD`: keystore password.
+
+Configure these environment variables only after the evidence exists:
+
+- `SCHOOL_API_BASE_URL`: the approved shared API URL, using HTTPS.
+- `SCHOOL_LOCAL_DATA_ENCRYPTION_VERIFIED=true`: whole-device local database encryption, migration and key recovery are verified.
+- `SCHOOL_BACKUP_RESTORE_VERIFIED=true`: database/device backup and replacement-device restore are rehearsed.
+- `SCHOOL_DATA_PROCESSING_APPROVED=true`: school management has approved real learner/staff data processing.
+- `SCHOOL_RELEASE_APPROVED=true`: the school has explicitly approved this production release.
+
+The workflow intentionally fails closed when any setting is missing or any gate is not exactly `true`. Do not set a gate just to make the workflow pass. The GitHub environment can additionally require an authorized reviewer before a release job starts.
+
+## Signing-key custody
+
+The permanent keystore is the app's update identity. Keep an encrypted offline backup under school-controlled custody, with the recovery password stored separately. Restrict GitHub environment access to authorized release operators. Never commit the keystore, passwords, base64 contents, or `key.properties` to the repository; never print them in build logs.
+
+Do not generate a replacement key as a troubleshooting shortcut. A different signing identity can prevent updates over the installed app. Before the first production release, verify the keystore backup and recovery process with the authorized school operator.
+
+## Build behavior
+
+- The workflow is manual only; it cannot publish a release just because source code was pushed.
+- It checks the permanent application ID before signing.
+- It uses a monotonically increasing CI build number so subsequent Android releases can be installed as updates.
+- It embeds the approved HTTPS API base URL at build time.
+- It produces an AAB for a later Play Store release and an APK for controlled direct installation.
+- Temporary signing material is deleted from the runner after the build, including on failure.
+
+A successful signed build does not prove physical-device installation, Google Play approval, backend availability, or data migration readiness. Test the signed APK as an in-place update on a supported phone before distribution.
