@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'account_models.dart';
 import 'auth_repository.dart';
 import 'auth_session_controller.dart';
+import 'member_invitation_accept_screen.dart';
 
 /// Sign-in form that delegates all credential verification to the injected
 /// authentication service. Role selection only chooses an existing server
@@ -300,7 +301,23 @@ class _SignInScreenState extends State<SignInScreen> {
                             )
                           : const Text('Sign in'),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      key: const Key('accept-school-invitation'),
+                      onPressed: _submitting
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => MemberInvitationAcceptScreen(
+                                    session: widget.session,
+                                    onAccepted: widget.onSignedIn,
+                                  ),
+                                ),
+                              ),
+                      icon: const Icon(Icons.mark_email_read_outlined),
+                      label: const Text('Have a school invitation? Create an account'),
+                    ),
+                    const SizedBox(height: 8),
                     const Text(
                       'If you cannot sign in, contact the school administrator. '
                       'Your role and access are checked by the school service.',
