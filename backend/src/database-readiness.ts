@@ -5,7 +5,7 @@ import type { Queryable } from "./database.js";
  *
  * A successful TCP/PostgreSQL connection is not enough: the runtime role must
  * be restricted, able to SET ROLE to school_app_api, and the deployed schema
- * must include the latest required fee-reversal migration.
+ * must include the current required school and administrator activation tables.
  */
 const READINESS_QUERY = `
   SELECT (
@@ -50,7 +50,8 @@ const READINESS_QUERY = `
            'sync_operation_receipts',
            'fee_invoices',
            'fee_payments',
-           'fee_payment_reversals'
+           'fee_payment_reversals',
+           'admin_activation_codes'
          ]::text[])
          AND (
            protected_table.relowner IN (login_role.oid, api_role.oid)
@@ -80,8 +81,11 @@ const READINESS_QUERY = `
     AND to_regclass('public.fee_invoices') IS NOT NULL
     AND to_regclass('public.fee_payments') IS NOT NULL
     AND to_regclass('public.fee_payment_reversals') IS NOT NULL
+    AND to_regclass('public.admin_activation_codes') IS NOT NULL
     AND to_regprocedure('public.resolve_identity_subject(text)') IS NOT NULL
     AND has_function_privilege(api_role.oid, 'public.resolve_identity_subject(text)', 'EXECUTE')
+    AND to_regprocedure('public.redeem_initial_school_admin_activation(uuid,text)') IS NOT NULL
+    AND has_function_privilege(api_role.oid, 'public.redeem_initial_school_admin_activation(uuid,text)', 'EXECUTE')
   ) AS ready
     FROM pg_roles login_role
     JOIN pg_roles api_role ON api_role.rolname = 'school_app_api'

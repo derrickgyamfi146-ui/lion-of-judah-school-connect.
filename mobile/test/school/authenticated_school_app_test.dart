@@ -49,7 +49,7 @@ void main() {
 
     expect(events, ['count-pending', 'clear-caches', 'auth-signout']);
     expect(lifecycle.cleared, isTrue);
-    expect(find.text('Sign in with the email address provided by your school.'),
+    expect(find.text('Welcome. Choose the section you belong to, then sign in with the details provided by your school.'),
         findsOneWidget);
   });
 
@@ -94,7 +94,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign in with the email address provided by your school.'),
+    expect(find.text('Welcome. Choose the section you belong to, then sign in with the details provided by your school.'),
         findsOneWidget);
     expect(repository.signInCalls, 0);
     expect(find.text('Lion of Judah School Connect'), findsOneWidget);
@@ -112,6 +112,7 @@ class _FakeAuthRepository implements AuthRepository {
   Future<AccountContext> signIn({
     required String identifier,
     required String password,
+    String? administratorActivationCode,
   }) async {
     signInCalls++;
     throw const AuthFailure(

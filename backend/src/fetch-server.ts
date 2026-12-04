@@ -22,6 +22,8 @@ export interface ApiFetchDependencies {
   rateLimitWindowMs?: number;
   guardianLinkRequestRateLimitMaxRequests?: number;
   guardianLinkRequestRateLimitWindowMs?: number;
+  adminActivationCodeRateLimitMaxRequests?: number;
+  adminActivationCodeRateLimitWindowMs?: number;
 }
 
 const BODY_LIMIT_BYTES = 262_144;
@@ -105,6 +107,7 @@ function requiresJsonBody(method: string, pathname: string): boolean {
     /^\/v1\/schools\/[^/]+\/guardians\/link-requests\/[^/]+$/.test(pathname) ||
     /^\/v1\/schools\/[^/]+\/contact-requests$/.test(pathname) ||
     /^\/v1\/schools\/[^/]+\/contact-requests\/[^/]+$/.test(pathname) ||
+    pathname === "/v1/admin/activation/redeem" ||
     (method === "POST" && /^\/v1\/schools\/[^/]+\/students$/.test(pathname))
   );
 }
@@ -122,6 +125,10 @@ export function createApiFetchHandler(dependencies: ApiFetchDependencies) {
   const guardianLinkRequestRateLimiter = new AuthenticatedRequestRateLimiter(
     dependencies.guardianLinkRequestRateLimitMaxRequests ?? 10,
     dependencies.guardianLinkRequestRateLimitWindowMs ?? 60_000,
+  );
+  const adminActivationCodeRateLimiter = new AuthenticatedRequestRateLimiter(
+    dependencies.adminActivationCodeRateLimitMaxRequests ?? 5,
+    dependencies.adminActivationCodeRateLimitWindowMs ?? 15 * 60_000,
   );
 
   return async function fetchSchoolApi(request: Request): Promise<Response> {
@@ -157,6 +164,21 @@ export function createApiFetchHandler(dependencies: ApiFetchDependencies) {
           requestId,
           { "retry-after": String(rateLimit.retryAfterSeconds) },
         );
+      }
+
+      if (request.method === "POST" && url.pathname === "/v1/admin/activation/redeem") {
+        const activationLimit = adminActivationCodeRateLimiter.consume(identitySubject);
+        if (!activationLimit.allowed) {
+          return jsonResponse(
+            429,
+            {
+              code: "ADMIN_ACTIVATION_RATE_LIMITED",
+              message: "Too many activation attempts. Wait before trying again.",
+            },
+            requestId,
+            { "retry-after": String(activationLimit.retryAfterSeconds) },
+          );
+        }
       }
 
       if (

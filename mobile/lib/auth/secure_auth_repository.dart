@@ -45,6 +45,7 @@ class SecureAuthRepository implements AuthRepository {
   Future<AccountContext> signIn({
     required String identifier,
     required String password,
+    String? administratorActivationCode,
   }) async {
     try {
       final tokens = await _identityProvider.signIn(
@@ -53,7 +54,31 @@ class SecureAuthRepository implements AuthRepository {
       );
       _requireTokens(tokens);
       await _tokenStore.write(tokens);
-      return await _schoolApi.fetchAccountContext();
+
+      final activationCode = administratorActivationCode?.trim() ?? '';
+      if (activationCode.isNotEmpty) {
+        try {
+          await _schoolApi.redeemInitialAdminActivationCode(activationCode);
+        } on SchoolApiException catch (error) {
+          if (error.statusCode == 400 || error.statusCode == 403) {
+            throw const AuthFailure(
+              AuthFailureCode.membershipUnavailable,
+              'The administrator activation code is invalid, expired, or already used. Check it or contact the school owner.',
+            );
+          }
+          if (error.statusCode == 429) {
+            throw const AuthFailure(
+              AuthFailureCode.serviceUnavailable,
+              'Too many activation attempts. Wait before trying again.',
+            );
+          }
+          throw _mapApiError(error);
+        }
+      }
+
+      final account = await _schoolApi.fetchAccountContext();
+      _requireUsableAccount(account);
+      return account;
     } on Object {
       await _tokenStore.clear();
       rethrow;
@@ -74,7 +99,9 @@ class SecureAuthRepository implements AuthRepository {
       final refreshed = await _identityProvider.refresh(current);
       _requireTokens(refreshed);
       await _tokenStore.write(refreshed);
-      return await _schoolApi.fetchAccountContext();
+      final account = await _schoolApi.fetchAccountContext();
+      _requireUsableAccount(account);
+      return account;
     } on AuthFailure catch (error) {
       if (error.code == AuthFailureCode.sessionExpired ||
           error.code == AuthFailureCode.accountDisabled ||
@@ -97,6 +124,15 @@ class SecureAuthRepository implements AuthRepository {
       await _identityProvider.signOut(current);
     } finally {
       await _tokenStore.clear();
+    }
+  }
+
+  void _requireUsableAccount(AccountContext account) {
+    if (!account.canEnterSchoolApp || account.user.id.trim().isEmpty) {
+      throw const AuthFailure(
+        AuthFailureCode.membershipUnavailable,
+        'This account has no active school access. Contact the school administrator.',
+      );
     }
   }
 

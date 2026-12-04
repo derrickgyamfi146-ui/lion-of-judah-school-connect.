@@ -46,6 +46,58 @@ void main() {
     client.close();
   });
 
+  test('redeems the initial administrator activation code with authenticated identity', () async {
+    final activationCode = 'a'.padRight(43, 'a');
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'firebase-id-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/v1/admin/activation/redeem');
+        expect(request.headers['authorization'], 'Bearer firebase-id-token');
+        expect(jsonDecode(request.body), {'code': activationCode});
+        return http.Response(jsonEncode({'activated': true}), 200);
+      }),
+    );
+
+    await client.redeemInitialAdminActivationCode(activationCode);
+    client.close();
+  });
+
+  test('rejects malformed administrator activation codes before network access', () async {
+    var requested = false;
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'token',
+      client: MockClient((_) async {
+        requested = true;
+        return http.Response(jsonEncode({'activated': true}), 200);
+      }),
+    );
+
+    await expectLater(
+      client.redeemInitialAdminActivationCode('easy-code'),
+      throwsArgumentError,
+    );
+    expect(requested, isFalse);
+    client.close();
+  });
+
+  test('rejects an activation response that does not confirm redemption', () async {
+    final client = SchoolApiClient(
+      baseUri: Uri.parse('https://api.school.example'),
+      accessTokenProvider: () async => 'token',
+      client: MockClient((_) async =>
+          http.Response(jsonEncode({'activated': false}), 200)),
+    );
+
+    await expectLater(
+      client.redeemInitialAdminActivationCode('b'.padRight(43, 'b')),
+      throwsA(isA<SchoolApiException>()),
+    );
+    client.close();
+  });
+
   test('maps guardian role returned by the API', () async {
     final guardianBody = <String, Object?>{
       'user': <String, Object?>{

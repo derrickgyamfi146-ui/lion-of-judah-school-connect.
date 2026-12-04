@@ -261,6 +261,8 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0016_school_staff_directory_function.sql 
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0017_fee_payment_reversals.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0018_initial_admin_activation_codes.sql
 
       - name: Run synthetic integrity tests
         env:
@@ -327,7 +329,12 @@ jobs:
           ALTER TABLE public.user_accounts OWNER TO bootstrap_operator;
           ALTER TABLE public.school_memberships OWNER TO bootstrap_operator;
           ALTER TABLE public.audit_events OWNER TO bootstrap_operator;
+          ALTER TABLE public.admin_activation_codes OWNER TO bootstrap_operator;
           ALTER TABLE public.staff_profiles OWNER TO bootstrap_operator;
+          GRANT CREATE ON SCHEMA public TO bootstrap_operator;
+          ALTER FUNCTION public.redeem_initial_school_admin_activation(uuid, text)
+            OWNER TO bootstrap_operator;
+          REVOKE CREATE ON SCHEMA public FROM bootstrap_operator;
 
           CREATE ROLE readiness_runtime
             LOGIN PASSWORD 'test_readiness_password'

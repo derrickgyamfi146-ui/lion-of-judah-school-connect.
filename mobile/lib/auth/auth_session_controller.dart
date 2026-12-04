@@ -32,6 +32,7 @@ class AuthSessionController {
   Future<AccountContext> signIn({
     required String identifier,
     required String password,
+    String? administratorActivationCode,
   }) async {
     _status = AuthSessionStatus.signingIn;
     _account = null;
@@ -39,6 +40,7 @@ class AuthSessionController {
       final account = await _repository.signIn(
         identifier: identifier,
         password: password,
+        administratorActivationCode: administratorActivationCode,
       );
       _requireUsableAccount(account);
       _account = account;

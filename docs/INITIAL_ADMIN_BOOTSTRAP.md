@@ -2,19 +2,25 @@
 
 Status: the trusted operator CLI and automated tests are implemented. It has **not** been run against a production database because no production database is deployed.
 
+## Sign-in role selection
+
+The Android sign-in screen lets a person choose Administrator, Teacher, Parent / Guardian, or Student before entering their school credentials. This is a navigation and membership-selection aid only: after authentication, the app matches the choice against an active membership returned by the trusted school API. A mismatch signs the session back out. The selected label never creates or grants a role.
+
+The initial administrator is created by the trusted operator CLI in a pending state. The CLI generates a random, one-time activation code and stores only its SHA-256 hash. The Android app asks for that code on the administrator's first sign-in; the authenticated API verifies the Firebase identity, checks the code and activates the matching pending membership. The code expires after 48 hours, is accepted once, is rate-limited, and its redemption is audited. The app never grants administrator permissions based on the selected role or a local code comparison.
+
 ## Why this is a CLI, not an app screen
 
 The first administrator must be created before any school user can be authorized. A public HTTP bootstrap endpoint would let an unauthenticated caller try to claim the school's administrator role. The mobile app therefore cannot create the first school, account, membership or role.
 
-The setup is performed once by an authorized operator in a trusted environment using the database schema-owner connection. The normal mobile/API database role `school_app_api` is explicitly rejected by the CLI.
+The initial school and pending first-administrator membership are created by an authorized operator in a trusted environment using the database schema-owner connection. The normal mobile/API database role `school_app_api` is explicitly rejected by the CLI. The app's activation endpoint does not create schools, identities or arbitrary roles; it can only redeem a code already issued for the matching pending administrator.
 
 ## Before running it
 
 1. The school must approve the named person as the first administrator and confirm the person controls the email address to be used.
 2. In Firebase Console, create that person's email/password account manually under Authentication. Keep the project on Spark; do not enable public sign-up or phone/SMS authentication. Do not share the person's password with the developer or put it in a script.
 3. Copy the exact Firebase Authentication **UID** for that account from the Firebase Console. The UID, not the email address, is the value mapped to `user_accounts.identity_subject`.
-4. A trusted operator must deploy the full PostgreSQL migration chain and API environment first. The initial-admin CLI cannot run until the tables and `school_app_api` role exist.
-5. Obtain a temporary, protected database connection for the schema-owner/operator role that owns `schools`, `user_accounts`, `school_memberships` and `audit_events`. Never use the mobile/runtime API database credentials. Prefer a separate short-lived operator credential and revoke/rotate it after provisioning.
+4. A trusted operator must deploy the full PostgreSQL migration chain through `0018_initial_admin_activation_codes.sql` and API environment first. The initial-admin CLI cannot run until the tables and `school_app_api` role exist.
+5. Obtain a temporary, protected database connection for the schema-owner/operator role that owns `schools`, `user_accounts`, `school_memberships`, `audit_events` and `admin_activation_codes`. Never use the mobile/runtime API database credentials. Prefer a separate short-lived operator credential and revoke/rotate it after provisioning.
 
 ## Run once
 
@@ -28,6 +34,8 @@ From the `backend/` directory after installing its dependencies, provide these e
 - `BOOTSTRAP_CONFIRMATION=CREATE_INITIAL_LION_OF_JUDAH_SCHOOL_ADMIN`: explicit confirmation.
 - `BOOTSTRAP_DB_SSL=false`: optional, only for a disposable local test database. Production must use TLS verification.
 
+The CLI generates a 256-bit random activation code automatically. After the transaction commits, it prints the code once. Deliver it directly to the approved administrator through a private channel. Do not save it in GitHub, screenshots, a shared group, or this chat. The code expires after 48 hours.
+
 Then run:
 
 ```sh
@@ -40,25 +48,49 @@ Do not place database URLs, passwords, Firebase service-account files or ID toke
 ## Safeguards implemented
 
 - There is no public bootstrap endpoint and no self-selected role in the app.
-- The CLI refuses the runtime `school_app_api` role and requires the trusted database owner for all four protected tables.
+- The CLI refuses the runtime `school_app_api` role and requires the trusted database owner for all five protected bootstrap/activation tables.
 - It takes a PostgreSQL transaction-scoped advisory lock to prevent concurrent bootstrap attempts.
 - It refuses to proceed unless the school, account and membership tables are all empty. It does not update or promote existing accounts.
-- It inserts the school, Firebase UID mapping, active `school_admin` membership and audit event in one transaction. The audit captures the operator reference and database role; it does not invent an app-user actor before one exists. Any failure rolls back all inserts.
+- It inserts the school, Firebase UID mapping, `pending` `school_admin` membership, activation-code hash and audit event in one transaction. The audit captures the operator reference and database role; it does not invent an app-user actor before one exists. Any failure rolls back all inserts.
 - It uses parameterized SQL, bounded input validation and a ten-second lock timeout.
-- The CLI prints generated record IDs only; it never prints passwords or tokens.
+- The CLI prints generated record IDs and the one-time activation code once after a successful commit; it never prints passwords or tokens. The database stores only the code's SHA-256 hash.
 - Automated tests cover invalid inputs, runtime-role refusal, owner-role checks, rollback, empty-database enforcement, successful provisioning, audit creation and rejection of a second run.
 
 ## After provisioning
 
 - Configure the deployed app with the real HTTPS `SCHOOL_API_BASE_URL`; the Firebase adapter is reached only when this valid URL is present.
-- The approved administrator signs in with the same Firebase account whose UID was provisioned.
-- The API resolves the signed Firebase token's UID to the database account and then checks the active school membership. Firebase login alone does not grant access.
+- The approved administrator signs in with the same Firebase account whose UID was provisioned and enters the one-time code on the administrator sign-in screen.
+- The API activates the pending membership only when the bearer token resolves to that exact Firebase UID and the code is valid, unexpired and unused. It records `initial_school_admin_activation_redeemed` in the audit log.
+- After this first activation, the administrator signs in normally and does not need the code again.
+- The API resolves the signed Firebase token's UID to the database account and then checks the active school membership. Firebase login alone does not grant access. The code redemption endpoint is rate-limited to five attempts per authenticated identity per 15-minute window.
 - Test the administrator session and permissions against the deployed API before adding staff, guardians or real learner data.
 - Retire or rotate the temporary schema-owner credential and retain a protected record of the bootstrap audit event.
 
+
+## Reissue an expired first-administrator code
+
+Only use this after the original code expires or is lost and the first administrator's membership is still pending. The trusted operator command invalidates every earlier unused code for that same pending membership, generates a replacement and audits the operator reference. It refuses an active/non-pending membership and does not create or promote another administrator.
+
+From `backend/`, provide these values through the protected secret manager or secure terminal:
+
+- `ADMIN_ACTIVATION_DATABASE_URL`: temporary TLS-protected schema-owner connection.
+- `ADMIN_ACTIVATION_SCHOOL_ID`: school UUID printed by the initial bootstrap.
+- `ADMIN_ACTIVATION_FIREBASE_UID`: exact UID of the approved administrator.
+- `ADMIN_ACTIVATION_OPERATOR_REFERENCE`: accountable operator/work reference.
+- `ADMIN_ACTIVATION_CONFIRMATION=ISSUE_NEW_LION_OF_JUDAH_ADMIN_ACTIVATION`.
+- `ADMIN_ACTIVATION_DB_SSL=false`: only for a disposable local test database; never production.
+
+Run:
+
+```sh
+npm run issue:initial-admin-activation
+```
+
+The replacement code is printed once and is valid for 48 hours. Deliver it directly to the same approved administrator. Never put it in source control, a shared group, logs, or chat.
+
 ## Important limits
 
-This is a **one-time first-admin bootstrap**, not a complete account invitation and lifecycle system. The safe workflow for creating additional staff and guardian Firebase accounts, mapping their UIDs, changing roles and disabling/revoking sessions still needs to be completed and tested. No production bootstrap has occurred yet.
+This is a **one-time first-admin bootstrap and activation flow**, not a complete account invitation and lifecycle system. The safe workflow for creating additional staff and guardian Firebase accounts, mapping their UIDs, changing roles and disabling/revoking sessions still needs to be completed and tested. No production bootstrap has occurred yet.
 
 
 ## Additional teacher, guardian and staff accounts

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export interface BootstrapDatabase {
   query(
     statement: string,
@@ -10,6 +12,7 @@ export interface InitialSchoolAdminInput {
   adminDisplayName: string;
   firebaseUid: string;
   operatorReference: string;
+  activationCode: string;
   locale?: string;
 }
 
@@ -53,9 +56,18 @@ export function validateInitialSchoolAdminInput(
     2,
     160,
   );
+  const activationCode = boundedText(
+    input.activationCode,
+    "Administrator activation code",
+    43,
+    43,
+  );
+  if (!/^[A-Za-z0-9_-]{43}$/.test(activationCode)) {
+    throw new TypeError("Administrator activation code must be a 43-character base64url code.");
+  }
   const locale = boundedText(input.locale ?? "en-GH", "Locale", 2, 24);
 
-  return { schoolName, adminDisplayName, firebaseUid, operatorReference, locale };
+  return { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, locale };
 }
 
 /**
@@ -84,14 +96,14 @@ export async function bootstrapInitialSchoolAdmin(
       `SELECT current_user AS role_name,
               pg_has_role(current_user, 'school_app_api', 'MEMBER') AS is_runtime_api_role,
               (
-                SELECT count(*) = 4 AND bool_and(c.relowner = (
+                SELECT count(*) = 5 AND bool_and(c.relowner = (
                   SELECT oid FROM pg_roles WHERE rolname = current_user
                 ))
                   FROM pg_class c
                   JOIN pg_namespace n ON n.oid = c.relnamespace
                  WHERE n.nspname = 'public'
                    AND c.relkind IN ('r','p')
-                   AND c.relname IN ('schools','user_accounts','school_memberships','audit_events')
+                   AND c.relname IN ('schools','user_accounts','school_memberships','audit_events','admin_activation_codes')
               ) AS owns_bootstrap_tables`,
     );
     const role = roleResult.rows[0];
@@ -144,7 +156,7 @@ export async function bootstrapInitialSchoolAdmin(
 
     const membershipResult = await db.query(
       `INSERT INTO public.school_memberships (school_id, user_id, role, status)
-       VALUES ($1, $2, 'school_admin', 'active')
+       VALUES ($1, $2, 'school_admin', 'pending')
        RETURNING id::text AS id`,
       [schoolId, adminUserId],
     );
@@ -153,16 +165,29 @@ export async function bootstrapInitialSchoolAdmin(
       throw new Error("The database did not return the administrator membership ID.");
     }
 
+
+    const codeHash = createHash("sha256")
+      .update(input.activationCode, "utf8")
+      .digest("hex");
+    await db.query(
+      `INSERT INTO public.admin_activation_codes
+         (school_id, user_id, membership_id, code_sha256, expires_at)
+       VALUES ($1, $2, $3, $4, now() + interval '48 hours')`,
+      [schoolId, adminUserId, membershipId, codeHash],
+    );
+
     await db.query(
       `INSERT INTO public.audit_events
          (school_id, actor_user_id, action, entity_type, entity_id, details)
-       VALUES ($1, NULL, 'initial_school_admin_bootstrapped',
+       VALUES ($1, NULL, 'initial_school_admin_created_pending_activation',
                'school_membership', $2, $3::jsonb)`,
       [
         schoolId,
         membershipId,
         JSON.stringify({
           provisioning_method: "trusted_operator_cli",
+          activation_required: true,
+          activation_code_lifetime_hours: 48,
           operator_reference: input.operatorReference,
           database_role: String(role.role_name ?? "unknown"),
         }),

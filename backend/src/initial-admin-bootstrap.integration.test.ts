@@ -1,14 +1,16 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { Client } from "pg";
 import test from "node:test";
 
 const databaseUrl = process.env.BOOTSTRAP_TEST_DATABASE_URL;
+const runtimeDatabaseUrl = process.env.READINESS_TEST_DATABASE_URL;
 
-test("trusted CLI provisions the first admin once and refuses a second run", {
-  skip: !databaseUrl,
+test("trusted CLI provisions and activates the first admin once, then refuses a second run", {
+  skip: !databaseUrl || !runtimeDatabaseUrl,
 }, async () => {
-  if (!databaseUrl) return;
+  if (!databaseUrl || !runtimeDatabaseUrl) return;
 
   const runBootstrap = (confirmation: string) => spawnSync(
     process.execPath,
@@ -37,11 +39,18 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
     successfulRun.stderr || successfulRun.stdout || "Bootstrap CLI failed.",
   );
 
+  const activationCode = successfulRun.stdout.match(
+    /One-time administrator activation code[^\n]*\n([A-Za-z0-9_-]{43})/,
+  )?.[1];
+  assert.ok(activationCode, "The bootstrap CLI must print its one-time activation code.");
+
   const client = new Client({ connectionString: databaseUrl, ssl: false });
   await client.connect();
   try {
     const result = await client.query(
-      `SELECT s.id::text AS school_id,
+`SELECT s.id::text AS school_id,
+              ua.id::text AS admin_user_id,
+              sm.id::text AS admin_membership_id,
               s.name AS school_name,
               ua.display_name AS admin_name,
               ua.identity_subject,
@@ -65,8 +74,8 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
     assert.equal(result.rows[0]?.admin_name, "Synthetic Approved Admin");
     assert.equal(result.rows[0]?.account_active, true);
     assert.equal(result.rows[0]?.role, "school_admin");
-    assert.equal(result.rows[0]?.status, "active");
-    assert.equal(result.rows[0]?.audit_action, "initial_school_admin_bootstrapped");
+    assert.equal(result.rows[0]?.status, "pending");
+    assert.equal(result.rows[0]?.audit_action, "initial_school_admin_created_pending_activation");
     assert.equal(result.rows[0]?.actor_user_id, null);
     assert.equal(
       (result.rows[0]?.details as Record<string, unknown>).provisioning_method,
@@ -76,6 +85,87 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
       (result.rows[0]?.details as Record<string, unknown>).operator_reference,
       "CI synthetic operator",
     );
+
+    const storedCode = await client.query(
+      `SELECT code_sha256, expires_at, redeemed_at
+         FROM public.admin_activation_codes
+        WHERE school_id = $1 AND user_id = $2 AND membership_id = $3`,
+      [
+        result.rows[0]?.school_id,
+        result.rows[0]?.admin_user_id,
+        result.rows[0]?.admin_membership_id,
+      ],
+    );
+    assert.equal(storedCode.rows.length, 1);
+    assert.equal(
+      storedCode.rows[0]?.code_sha256,
+      createHash("sha256").update(activationCode, "utf8").digest("hex"),
+    );
+    assert.notEqual(storedCode.rows[0]?.code_sha256, activationCode);
+    assert.equal(storedCode.rows[0]?.redeemed_at, null);
+    assert.ok(new Date(String(storedCode.rows[0]?.expires_at)).getTime() > Date.now());
+
+    const activationClient = new Client({
+      connectionString: runtimeDatabaseUrl,
+      ssl: false,
+    });
+    await activationClient.connect();
+    try {
+      // Exercise the exact database role used by the public API, not the
+      // privileged schema-owner account used for bootstrap and inspection.
+      await activationClient.query("SET ROLE school_app_api");
+
+      const wrongIdentity = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        ["00000000-0000-4000-8000-000000000001", storedCode.rows[0]?.code_sha256],
+      );
+      assert.equal(wrongIdentity.rows[0]?.activated, false);
+
+      const wrongCode = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [
+          result.rows[0]?.admin_user_id,
+          createHash("sha256").update("not-the-activation-code").digest("hex"),
+        ],
+      );
+      assert.equal(wrongCode.rows[0]?.activated, false);
+
+      const activated = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [result.rows[0]?.admin_user_id, storedCode.rows[0]?.code_sha256],
+      );
+      assert.equal(activated.rows[0]?.activated, true);
+
+      const secondRedemption = await activationClient.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [result.rows[0]?.admin_user_id, storedCode.rows[0]?.code_sha256],
+      );
+      assert.equal(secondRedemption.rows[0]?.activated, false);
+    } finally {
+      await activationClient.end();
+    }
+
+    const afterActivation = await client.query(
+      `SELECT sm.status, ac.redeemed_at,
+              ae.action AS activation_audit_action
+         FROM public.school_memberships sm
+         JOIN public.admin_activation_codes ac
+           ON ac.school_id = sm.school_id AND ac.membership_id = sm.id
+         JOIN public.audit_events ae
+           ON ae.school_id = sm.school_id
+          AND ae.entity_id = sm.id
+          AND ae.action = 'initial_school_admin_activation_redeemed'
+        WHERE sm.school_id = $1 AND sm.user_id = $2`,
+      [result.rows[0]?.school_id, result.rows[0]?.admin_user_id],
+    );
+    assert.equal(afterActivation.rows.length, 1);
+    assert.equal(afterActivation.rows[0]?.status, "active");
+    assert.ok(afterActivation.rows[0]?.redeemed_at);
+    assert.equal(
+      afterActivation.rows[0]?.activation_audit_action,
+      "initial_school_admin_activation_redeemed",
+    );
+
 
     const beforeRetry = await client.query(
       "SELECT (SELECT count(*) FROM public.schools)::int AS schools, (SELECT count(*) FROM public.user_accounts)::int AS accounts, (SELECT count(*) FROM public.school_memberships)::int AS memberships",

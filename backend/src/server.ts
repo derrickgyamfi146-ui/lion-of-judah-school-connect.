@@ -99,6 +99,29 @@ export async function route(
   database: UserDatabase,
   requestBody?: unknown,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (method === "POST" && url.pathname === "/v1/admin/activation/redeem") {
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_ADMIN_ACTIVATION_CODE", "Enter the one-time administrator activation code.");
+    }
+    const rawCode = (requestBody as Record<string, unknown>).code;
+    const code = typeof rawCode === "string" ? rawCode.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
+      throw new ApiError(400, "INVALID_ADMIN_ACTIVATION_CODE", "The administrator activation code is invalid, expired, or already used.");
+    }
+    const codeHash = createHash("sha256").update(code, "utf8").digest("hex");
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const result = await db.query(
+        "SELECT public.redeem_initial_school_admin_activation($1, $2) AS activated",
+        [userId, codeHash],
+      );
+      if (result.rows[0]?.activated !== true) {
+        throw new ApiError(403, "ADMIN_ACTIVATION_CODE_REJECTED", "The administrator activation code is invalid, expired, or already used.");
+      }
+      return { activated: true };
+    });
+    return { status: 200, body };
+  }
+
   if (method === "GET" && url.pathname === "/v1/me") {
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const result = await db.query(
@@ -2060,6 +2083,8 @@ export function createApiServer(dependencies: ApiDependencies & {
   rateLimitWindowMs?: number;
   guardianLinkRequestRateLimitMaxRequests?: number;
   guardianLinkRequestRateLimitWindowMs?: number;
+  adminActivationCodeRateLimitMaxRequests?: number;
+  adminActivationCodeRateLimitWindowMs?: number;
 }): Server {
   const rateLimiter = new AuthenticatedRequestRateLimiter(
     dependencies.rateLimitMaxRequests ?? 600,
@@ -2070,8 +2095,19 @@ export function createApiServer(dependencies: ApiDependencies & {
     dependencies.guardianLinkRequestRateLimitMaxRequests ?? 10,
     dependencies.guardianLinkRequestRateLimitWindowMs ?? 60_000,
   );
+  const adminActivationCodeRateLimiter = new AuthenticatedRequestRateLimiter(
+    dependencies.adminActivationCodeRateLimitMaxRequests ?? 5,
+    dependencies.adminActivationCodeRateLimitWindowMs ?? 15 * 60_000,
+  );
   return createServer((request, response) => {
-    void handleRequest(request, response, dependencies, rateLimiter, guardianLinkRequestRateLimiter);
+    void handleRequest(
+      request,
+      response,
+      dependencies,
+      rateLimiter,
+      guardianLinkRequestRateLimiter,
+      adminActivationCodeRateLimiter,
+    );
   });
 }
 
@@ -2081,6 +2117,7 @@ async function handleRequest(
   dependencies: ApiDependencies,
   rateLimiter: AuthenticatedRequestRateLimiter,
   guardianLinkRequestRateLimiter: AuthenticatedRequestRateLimiter,
+  adminActivationCodeRateLimiter: AuthenticatedRequestRateLimiter,
 ): Promise<void> {
   const requestId = randomUUID();
   try {
@@ -2104,6 +2141,17 @@ async function handleRequest(
       }, requestId);
       return;
     }
+    if (request.method === "POST" && url.pathname === "/v1/admin/activation/redeem") {
+      const activationLimit = adminActivationCodeRateLimiter.consume(identitySubject);
+      if (!activationLimit.allowed) {
+        response.setHeader("retry-after", String(activationLimit.retryAfterSeconds));
+        send(response, 429, {
+          code: "ADMIN_ACTIVATION_RATE_LIMITED",
+          message: "Too many activation attempts. Wait before trying again.",
+        }, requestId);
+        return;
+      }
+    }
     if (request.method === "POST" &&
         /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)) {
       const guardianRequestLimit = guardianLinkRequestRateLimiter.consume(identitySubject);
@@ -2120,6 +2168,7 @@ async function handleRequest(
       /^\/v1\/schools\/[^/]+\/attendance\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/[^/]+\/reversals$/.test(url.pathname)
+      || url.pathname === "/v1/admin/activation/redeem"
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)

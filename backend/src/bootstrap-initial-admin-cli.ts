@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { bootstrapInitialSchoolAdmin } from "./initial-admin-bootstrap.js";
 
@@ -15,6 +16,7 @@ async function main(): Promise<void> {
   const adminDisplayName = requiredEnvironment("BOOTSTRAP_ADMIN_DISPLAY_NAME");
   const firebaseUid = requiredEnvironment("BOOTSTRAP_FIREBASE_UID");
   const operatorReference = requiredEnvironment("BOOTSTRAP_OPERATOR_REFERENCE");
+  const activationCode = randomBytes(32).toString("base64url");
 
   if (process.env.BOOTSTRAP_CONFIRMATION !== CONFIRMATION) {
     throw new Error(
@@ -47,16 +49,19 @@ async function main(): Promise<void> {
           return { rows: response.rows as Record<string, unknown>[] };
         },
       },
-      { schoolName, adminDisplayName, firebaseUid, operatorReference, locale: "en-GH" },
+      { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, locale: "en-GH" },
     );
 
     process.stdout.write(
       [
-        "Initial school administrator provisioned successfully.",
+        "Initial school administrator created in pending activation state.",
         `School ID: ${result.schoolId}`,
         `Admin account ID: ${result.adminUserId}`,
         `Membership ID: ${result.membershipId}`,
-        "The administrator must sign in using the same Firebase account whose UID was supplied.",
+        "One-time administrator activation code (valid for 48 hours; displayed only once):",
+        activationCode,
+        "Give this code directly to the approved administrator. Do not commit it, email it to a group, or paste it into chat.",
+        "The administrator must sign in using the same Firebase account whose UID was supplied and enter this code on their first sign-in.",
       ].join("\n") + "\n",
     );
   } finally {

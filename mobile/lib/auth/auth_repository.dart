@@ -10,6 +10,7 @@ abstract interface class AuthRepository {
   Future<AccountContext> signIn({
     required String identifier,
     required String password,
+    String? administratorActivationCode,
   });
 
   Future<AccountContext> refreshAccountContext();
