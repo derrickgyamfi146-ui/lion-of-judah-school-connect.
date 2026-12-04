@@ -7,8 +7,8 @@ fail() {
   exit 1
 }
 
-: "\${DATABASE_URL:?Set DATABASE_URL to the PostgreSQL database to back up.}"
-: "\${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public recipient.}"
+: "${DATABASE_URL:?Set DATABASE_URL to the PostgreSQL database to back up.}"
+: "${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public recipient.}"
 
 command -v pg_dump >/dev/null 2>&1 || fail "pg_dump is not installed."
 command -v age >/dev/null 2>&1 || fail "age is not installed."
@@ -22,7 +22,7 @@ if (( $# == 1 )); then
   output_directory=$(dirname -- "$output_file")
   mkdir -p -- "$output_directory"
 else
-  output_directory=\${BACKUP_DIRECTORY:-./backups}
+  output_directory=${BACKUP_DIRECTORY:-./backups}
   mkdir -p -- "$output_directory"
   chmod 700 -- "$output_directory"
   timestamp=$(date -u +%Y%m%dT%H%M%SZ)
