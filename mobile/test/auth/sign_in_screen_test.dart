@@ -91,6 +91,7 @@ void main() {
     await _chooseRole(tester, 'Administrator');
     await tester.enterText(find.byType(TextFormField).at(0), 'parent@example.com');
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
 
