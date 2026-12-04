@@ -38,6 +38,11 @@ test("trusted CLI provisions the first admin once and refuses a second run", {
     successfulRun.stderr || successfulRun.stdout || "Bootstrap CLI failed.",
   );
 
+  const activationCode = successfulRun.stdout.match(
+    /One-time administrator activation code[^\n]*\n([A-Za-z0-9_-]{43})/,
+  )?.[1];
+  assert.ok(activationCode, "The bootstrap CLI must print its one-time activation code.");
+
   const client = new Client({ connectionString: databaseUrl, ssl: false });
   await client.connect();
   try {
