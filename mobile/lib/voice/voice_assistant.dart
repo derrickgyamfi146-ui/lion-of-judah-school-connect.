@@ -97,6 +97,8 @@ class VoiceAssistant {
 
   Future<bool>? _speechInitialization;
   bool _speechAvailable = false;
+  int _dictationGeneration = 0;
+  Object? _activeDictationOwner;
   int _speechGeneration = 0;
   Object? _activeSpeechOwner;
 
@@ -151,30 +153,52 @@ class VoiceAssistant {
     }
   }
 
+  bool ownsDictation(Object owner) =>
+      identical(owner, _activeDictationOwner);
+
   Future<bool> startDictation({
     required String localeId,
+    required Object owner,
     required void Function(SpeechRecognitionResult result) onResult,
   }) async {
     if (!await _ensureSpeechInitialized() || !_speechAvailable) return false;
+    final generation = ++_dictationGeneration;
+    _activeDictationOwner = owner;
     try {
       if (_speech.isListening) await _speech.stop();
+      if (generation != _dictationGeneration) return false;
       await _speech.listen(
-        onResult: onResult,
+        onResult: (result) {
+          if (generation == _dictationGeneration &&
+              ownsDictation(owner)) {
+            onResult(result);
+          }
+        },
         listenOptions: SpeechListenOptions(
           localeId: localeId,
           listenFor: const Duration(seconds: 30),
           pauseFor: const Duration(seconds: 4),
         ),
       );
-      _listeningChanges.add(_speech.isListening);
-      return _speech.isListening;
+      final listening = _speech.isListening;
+      if (generation == _dictationGeneration) {
+        if (!listening) _activeDictationOwner = null;
+        _listeningChanges.add(listening);
+      }
+      return listening;
     } catch (_) {
-      _listeningChanges.add(false);
+      if (generation == _dictationGeneration) {
+        _activeDictationOwner = null;
+        _listeningChanges.add(false);
+      }
       return false;
     }
   }
 
-  Future<void> stopDictation() async {
+  Future<void> stopDictation({Object? owner}) async {
+    if (owner != null && !ownsDictation(owner)) return;
+    _dictationGeneration++;
+    _activeDictationOwner = null;
     try {
       await _speech.stop();
     } catch (_) {
