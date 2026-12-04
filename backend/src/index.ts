@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { createJwtAuthenticator } from "./auth.js";
 import { createUserDatabase } from "./database.js";
+import { isSchoolDatabaseReady } from "./database-readiness.js";
 import { createApiServer } from "./server.js";
 
 function required(name: string): string {
@@ -24,19 +25,12 @@ const authenticator = createJwtAuthenticator({
 const server = createApiServer({
   authenticator,
   database: createUserDatabase(pool),
-  readiness: async () => {
-    try {
-      await pool.query("SELECT 1");
-      return true;
-    } catch {
-      return false;
-    }
-  },
+  readiness: () => isSchoolDatabaseReady(pool),
 });
 
 const port = Number(process.env.PORT ?? "8080");
 server.listen(port, "0.0.0.0", () => {
-  process.stdout.write(`School Connect API listening on port ${port}\n`);
+  process.stdout.write(`School Connect API listening on port ${port}\\n`);
 });
 
 async function shutdown(): Promise<void> {
