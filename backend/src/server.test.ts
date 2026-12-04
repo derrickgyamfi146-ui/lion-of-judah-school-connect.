@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { Server } from "node:http";
@@ -12,6 +13,7 @@ async function startApi(options?: {
   query?: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
   rateLimitMaxRequests?: number;
   guardianLinkRequestRateLimitMaxRequests?: number;
+  adminActivationCodeRateLimitMaxRequests?: number;
   readiness?: () => Promise<boolean>;
 }) {
   const database: UserDatabase = {
@@ -42,6 +44,9 @@ async function startApi(options?: {
     ...(options?.guardianLinkRequestRateLimitMaxRequests === undefined
       ? {}
       : { guardianLinkRequestRateLimitMaxRequests: options.guardianLinkRequestRateLimitMaxRequests }),
+    ...(options?.adminActivationCodeRateLimitMaxRequests === undefined
+      ? {}
+      : { adminActivationCodeRateLimitMaxRequests: options.adminActivationCodeRateLimitMaxRequests }),
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -57,6 +62,79 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) =>
     new Promise<void>((resolve) => server.close(() => resolve())),
   ));
+});
+
+test("administrator activation code redeems only for the authenticated account and sends only its SHA-256 hash to SQL", async () => {
+  let statement = "";
+  let values: unknown[] = [];
+  const api = await startApi({
+    query: async (sql, queryValues = []) => {
+      statement = sql;
+      values = queryValues;
+      return { rows: [{ activated: true }] };
+    },
+  });
+  const code = "a".repeat(43);
+  const response = await fetch(`${api.url}/v1/admin/activation/redeem`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer valid-test-token",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ code }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json().then((value: unknown) => {
+    const body = value as { activated: boolean };
+    return { activated: body.activated };
+  }), { activated: true });
+  assert.match(statement, /redeem_initial_school_admin_activation/);
+  assert.equal(values[0], "10000000-0000-4000-8000-000000000001");
+  assert.equal(values[1], createHash("sha256").update(code, "utf8").digest("hex"));
+  assert.notEqual(values[1], code);
+});
+
+test("administrator activation attempts are rate limited per authenticated identity", async () => {
+  const api = await startApi({
+    adminActivationCodeRateLimitMaxRequests: 1,
+    query: async () => ({ rows: [{ activated: true }] }),
+  });
+  const sendActivation = () => fetch(`${api.url}/v1/admin/activation/redeem`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer valid-test-token",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ code: "b".repeat(43) }),
+  });
+  const first = await sendActivation();
+  const second = await sendActivation();
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 429);
+  assert.equal(
+    (await second.json() as { code: string }).code,
+    "ADMIN_ACTIVATION_RATE_LIMITED",
+  );
+});
+
+test("malformed administrator activation codes are rejected before database access", async () => {
+  let queried = false;
+  const api = await startApi({
+    query: async () => {
+      queried = true;
+      return { rows: [{ activated: true }] };
+    },
+  });
+  const response = await fetch(`${api.url}/v1/admin/activation/redeem`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer valid-test-token",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ code: "guessable" }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(queried, false);
 });
 
 test("health endpoint is available without a user session", async () => {
