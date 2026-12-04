@@ -265,7 +265,7 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0018_initial_admin_activation_codes.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0019_school_member_invitations.sql
-          psql -h localhost -U school_app -d school_app_test \\
+          psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0020_school_timetable_calendar.sql
 
       - name: Run synthetic integrity tests
