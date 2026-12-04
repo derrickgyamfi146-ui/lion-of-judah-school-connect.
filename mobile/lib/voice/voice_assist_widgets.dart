@@ -59,6 +59,7 @@ class VoiceDictationButton extends StatefulWidget {
 
 class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   final VoiceAssistant _voice = VoiceAssistant.instance;
+  final Object _dictationOwner = Object();
   StreamSubscription<bool>? _listeningSubscription;
   bool _listening = false;
   bool _starting = false;
@@ -69,9 +70,10 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
     super.initState();
     _listeningSubscription = _voice.listeningChanges.listen((active) {
       if (mounted) {
+        final ownsSession = _voice.ownsDictation(_dictationOwner);
         setState(() {
-          _listening = active;
-          if (!active) _ownsSession = false;
+          _listening = active && ownsSession;
+          if (!active || !ownsSession) _ownsSession = false;
         });
       }
     });
@@ -80,22 +82,22 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   @override
   void didUpdateWidget(covariant VoiceDictationButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.language != widget.language && _listening) {
-      unawaited(_voice.stopDictation());
+    if (oldWidget.language != widget.language && _ownsSession) {
+      unawaited(_voice.stopDictation(owner: _dictationOwner));
     }
   }
 
   @override
   void dispose() {
     _listeningSubscription?.cancel();
-    if (_ownsSession) unawaited(_voice.stopDictation());
+    if (_ownsSession) unawaited(_voice.stopDictation(owner: _dictationOwner));
     super.dispose();
   }
 
   Future<void> _toggle() async {
     if (_starting) return;
-    if (_voice.isListening) {
-      await _voice.stopDictation();
+    if (_ownsSession) {
+      await _voice.stopDictation(owner: _dictationOwner);
       return;
     }
 
@@ -121,6 +123,7 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
       final originalText = widget.controller.text.trim();
       final started = await _voice.startDictation(
         localeId: locale.localeId,
+        owner: _dictationOwner,
         onResult: (result) {
           if (!mounted) return;
           final transcript = result.recognizedWords.trim();
@@ -135,7 +138,12 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
         },
       );
 
-      if (started) _ownsSession = true;
+      if (started && mounted) {
+        setState(() {
+          _ownsSession = true;
+          _listening = _voice.ownsDictation(_dictationOwner);
+        });
+      }
       if (!started && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
