@@ -38,8 +38,15 @@ abstract interface class SecureKeyValueStorage {
 /// unless a reviewed security decision requires otherwise.
 class FlutterSecureKeyValueStorage implements SecureKeyValueStorage {
   FlutterSecureKeyValueStorage({
-    FlutterSecureStorage storage = const FlutterSecureStorage(),
-  }) : _storage = storage;
+    FlutterSecureStorage? storage,
+  }) : _storage = storage ??
+            FlutterSecureStorage(
+              // Do not let a Keystore unwrap error silently reset the whole
+              // encrypted preference store. It may contain the SQLCipher or
+              // AES-GCM key for offline drafts. Surface the error and keep
+              // ciphertext intact so an explicit recovery process can run.
+              aOptions: AndroidOptions(resetOnError: false),
+            );
 
   final FlutterSecureStorage _storage;
 
