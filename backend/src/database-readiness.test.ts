@@ -23,6 +23,11 @@ test("school database readiness passes only when the database reports every gate
   assert.match(queryText, /relrowsecurity/);
   assert.match(queryText, /admin_activation_codes/);
   assert.match(queryText, /redeem_initial_school_admin_activation/);
+  assert.match(queryText, /school_member_invitations/);
+  assert.match(queryText, /issue_school_member_invitation/);
+  assert.match(queryText, /list_school_member_invitations/);
+  assert.match(queryText, /revoke_school_member_invitation/);
+  assert.match(queryText, /redeem_school_member_invitation/);
   assert.match(queryText, /public\.fee_payment_reversals/);
   assert.match(queryText, /public\.resolve_identity_subject\(text\)/);
 });

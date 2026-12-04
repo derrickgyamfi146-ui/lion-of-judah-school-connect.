@@ -81,6 +81,38 @@ export function createHyperdriveUserDatabase(
         }
       }
     },
+    async withIdentity<T>(work: (db: Queryable) => Promise<T>): Promise<T> {
+      const client = createClient(connectionString);
+      let transactionStarted = false;
+      try {
+        await client.connect();
+        await client.query("BEGIN");
+        transactionStarted = true;
+        await client.query("SET LOCAL ROLE school_app_api");
+        const db: Queryable = {
+          query: (sql, values) => client.query(sql, values),
+        };
+        const result = await work(db);
+        await client.query("COMMIT");
+        transactionStarted = false;
+        return result;
+      } catch (error) {
+        if (transactionStarted) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {
+            // Preserve the original request/database error.
+          }
+        }
+        throw error;
+      } finally {
+        try {
+          await client.end();
+        } catch {
+          // A close error must not replace the request's outcome.
+        }
+      }
+    },
   };
 }
 

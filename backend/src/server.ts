@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { AuthenticatedRequestRateLimiter } from "./request-rate-limiter.js";
 import { AttendanceInputError, parseAttendanceOperations, submitAttendanceOperations } from "./attendance-sync.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -1085,6 +1085,133 @@ export async function route(
     return { status: 200, body };
   }
 
+
+  const memberInvitationRedeemMatch = url.pathname.match(/^\/v1\/member-invitations\/redeem$/);
+  if (method === "POST" && memberInvitationRedeemMatch) {
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_MEMBER_INVITATION", "Enter the invitation code supplied by the school.");
+    }
+    const rawCode = (requestBody as Record<string, unknown>).code;
+    const code = typeof rawCode === "string" ? rawCode.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
+      throw new ApiError(400, "INVALID_MEMBER_INVITATION", "The invitation is invalid, expired, or already used.");
+    }
+    const codeHash = createHash("sha256").update(code, "utf8").digest("hex");
+    const accepted = await database.withIdentity(async (db) => {
+      const result = await db.query(
+        "SELECT public.redeem_school_member_invitation($1, $2) AS accepted",
+        [identitySubject, codeHash],
+      );
+      return result.rows[0]?.accepted === true;
+    });
+    if (!accepted) {
+      throw new ApiError(403, "MEMBER_INVITATION_REJECTED", "The invitation is invalid, expired, already used, or not available for this account.");
+    }
+    return { status: 200, body: { accepted: true } };
+  }
+
+  const memberInvitationsMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/member-invitations$/);
+  if (memberInvitationsMatch) {
+    const schoolId = memberInvitationsMatch[1]!;
+    if (!isUuid(schoolId)) throw new ApiError(400, "INVALID_SCHOOL_ID", "The school ID is invalid.");
+
+    if (method === "GET") {
+      const body = await database.withUser(identitySubject, async (db, userId) => {
+        const role = await assertSchoolMembership(db, userId, schoolId);
+        if (role !== "school_admin") {
+          throw new ApiError(403, "SCHOOL_INVITATION_LIST_DENIED", "Only school administrators can view invitations.");
+        }
+        const result = await db.query(
+          `SELECT invitation_id::text AS id, display_name AS "displayName",
+                  role, staff_number AS "staffNumber", expires_at AS "expiresAt",
+                  accepted_at AS "acceptedAt", revoked_at AS "revokedAt",
+                  created_at AS "createdAt"
+             FROM public.list_school_member_invitations($1)`,
+          [schoolId],
+        );
+        return { items: result.rows };
+      });
+      return { status: 200, body };
+    }
+
+    if (method === "POST") {
+      if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+        throw new ApiError(400, "INVALID_MEMBER_INVITATION", "Provide the member name and role.");
+      }
+      const input = requestBody as Record<string, unknown>;
+      const allowedKeys = ["displayName", "role", "staffNumber"];
+      if (Object.keys(input).some((key) => !allowedKeys.includes(key))) {
+        throw new ApiError(400, "INVALID_MEMBER_INVITATION", "The invitation contains unsupported fields.");
+      }
+      const displayName = typeof input.displayName === "string" ? input.displayName.trim().replace(/\s+/g, " ") : "";
+      const role = input.role;
+      const staffNumber = typeof input.staffNumber === "string" ? input.staffNumber.trim() : "";
+      if (displayName.length < 1 || displayName.length > 160 ||
+          (role !== "teacher" && role !== "guardian" && role !== "staff") ||
+          ((role === "teacher" || role === "staff") && (staffNumber.length < 1 || staffNumber.length > 40)) ||
+          (role === "guardian" && staffNumber.length > 0)) {
+        throw new ApiError(400, "INVALID_MEMBER_INVITATION", "Check the name, role and staff number. Teachers and staff need a staff number; guardians do not.");
+      }
+
+      const code = randomBytes(32).toString("base64url");
+      const codeHash = createHash("sha256").update(code, "utf8").digest("hex");
+      const body = await database.withUser(identitySubject, async (db, userId) => {
+        const memberRole = await assertSchoolMembership(db, userId, schoolId);
+        if (memberRole !== "school_admin") {
+          throw new ApiError(403, "SCHOOL_INVITATION_CREATE_DENIED", "Only school administrators can invite school members.");
+        }
+        const result = await db.query(
+          `SELECT invitation_id::text AS "invitationId", expires_at AS "expiresAt"
+             FROM public.issue_school_member_invitation($1, $2, $3, $4, $5, $6)`,
+          [schoolId, userId, displayName, role, role === "guardian" ? null : staffNumber, codeHash],
+        );
+        if (!result.rows[0]) {
+          throw new ApiError(500, "SCHOOL_INVITATION_NOT_CREATED", "The school invitation could not be created.");
+        }
+        return {
+          invitationId: String(result.rows[0].invitationId),
+          displayName,
+          role,
+          code,
+          expiresAt: result.rows[0].expiresAt,
+          oneTimeCode: true,
+        };
+      });
+      return { status: 201, body };
+    }
+  }
+
+  const memberInvitationMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/member-invitations\/([^/]+)$/);
+  if (method === "PATCH" && memberInvitationMatch) {
+    const schoolId = memberInvitationMatch[1]!;
+    const invitationId = memberInvitationMatch[2]!;
+    if (!isUuid(schoolId) || !isUuid(invitationId)) {
+      throw new ApiError(400, "INVALID_MEMBER_INVITATION_ID", "The school or invitation ID is invalid.");
+    }
+    if (typeof requestBody !== "object" || requestBody === null || Array.isArray(requestBody)) {
+      throw new ApiError(400, "INVALID_MEMBER_INVITATION", "Provide the invitation status.");
+    }
+    const input = requestBody as Record<string, unknown>;
+    if (Object.keys(input).length !== 1 || input.status !== "revoked") {
+      throw new ApiError(400, "INVALID_MEMBER_INVITATION", "Only pending invitations can be revoked.");
+    }
+    const body = await database.withUser(identitySubject, async (db, userId) => {
+      const role = await assertSchoolMembership(db, userId, schoolId);
+      if (role !== "school_admin") {
+        throw new ApiError(403, "SCHOOL_INVITATION_REVOKE_DENIED", "Only school administrators can revoke invitations.");
+      }
+      const result = await db.query(
+        "SELECT public.revoke_school_member_invitation($1, $2, $3) AS revoked",
+        [schoolId, invitationId, userId],
+      );
+      if (result.rows[0]?.revoked !== true) {
+        throw new ApiError(409, "SCHOOL_INVITATION_NOT_REVOCABLE", "The invitation may have expired, already been accepted, or already been revoked.");
+      }
+      return { invitationId, status: "revoked" };
+    });
+    return { status: 200, body };
+  }
+
   const membersListMatch = url.pathname.match(/^\/v1\/schools\/([^/]+)\/members$/);
   if (method === "GET" && membersListMatch) {
     const schoolId = membersListMatch[1]!;
@@ -2099,6 +2226,7 @@ export function createApiServer(dependencies: ApiDependencies & {
     dependencies.adminActivationCodeRateLimitMaxRequests ?? 5,
     dependencies.adminActivationCodeRateLimitWindowMs ?? 15 * 60_000,
   );
+  const memberInvitationRateLimiter = new AuthenticatedRequestRateLimiter(8, 15 * 60_000);
   return createServer((request, response) => {
     void handleRequest(
       request,
@@ -2107,6 +2235,7 @@ export function createApiServer(dependencies: ApiDependencies & {
       rateLimiter,
       guardianLinkRequestRateLimiter,
       adminActivationCodeRateLimiter,
+      memberInvitationRateLimiter,
     );
   });
 }
@@ -2118,6 +2247,7 @@ async function handleRequest(
   rateLimiter: AuthenticatedRequestRateLimiter,
   guardianLinkRequestRateLimiter: AuthenticatedRequestRateLimiter,
   adminActivationCodeRateLimiter: AuthenticatedRequestRateLimiter,
+  memberInvitationRateLimiter: AuthenticatedRequestRateLimiter,
 ): Promise<void> {
   const requestId = randomUUID();
   try {
@@ -2152,6 +2282,23 @@ async function handleRequest(
         return;
       }
     }
+    if (
+      (request.method === "POST" && (
+        url.pathname === "/v1/member-invitations/redeem" ||
+        /^\/v1\/schools\/[^/]+\/member-invitations$/.test(url.pathname)
+      )) ||
+      (request.method === "PATCH" && /^\/v1\/schools\/[^/]+\/member-invitations\/[^/]+$/.test(url.pathname))
+    ) {
+      const invitationLimit = memberInvitationRateLimiter.consume(identitySubject);
+      if (!invitationLimit.allowed) {
+        response.setHeader("retry-after", String(invitationLimit.retryAfterSeconds));
+        send(response, 429, {
+          code: "MEMBER_INVITATION_RATE_LIMITED",
+          message: "Too many invitation attempts. Wait before trying again.",
+        }, requestId);
+        return;
+      }
+    }
     if (request.method === "POST" &&
         /^\/v1\/schools\/[^/]+\/guardians\/link-requests$/.test(url.pathname)) {
       const guardianRequestLimit = guardianLinkRequestRateLimiter.consume(identitySubject);
@@ -2169,6 +2316,9 @@ async function handleRequest(
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/sync$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/payments\/[^/]+\/reversals$/.test(url.pathname)
       || url.pathname === "/v1/admin/activation/redeem"
+      || url.pathname === "/v1/member-invitations/redeem"
+      || /^\/v1\/schools\/[^/]+\/member-invitations$/.test(url.pathname)
+      || /^\/v1\/schools\/[^/]+\/member-invitations\/[^/]+$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/fees\/invoices$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/announcements$/.test(url.pathname)
       || /^\/v1\/schools\/[^/]+\/homework$/.test(url.pathname)

@@ -37,6 +37,10 @@ Offline-first school management and parent communication platform for Lion of Ju
 ## Important hosting limitation
 Open-source software can be used without software licence subscriptions. However, remote multi-device access requires internet and an available server. The school's computer must not be the only live server because electricity is unreliable and internet availability is unknown. The school computer can be assessed later for backup or local office use. Do not enter real student data or deploy a public production database until hosting, access controls, backups and school authorization have been verified.
 
+## Current development branch
+
+The branch `feature/school-managed-account-invitations` adds an in-app administrator invitation workflow for teachers, parents/guardians and staff. It issues one-time seven-day codes, stores only SHA-256 hashes, requires Firebase email verification, and grants only the invitation's server-approved role. This work is still awaiting automated CI review and merge; it is not deployed to the live school service.
+
 ## Development status
 The repository contains:
 - Local SQLite storage for school caches, attendance drafts and the sync outbox, with additive migrations.

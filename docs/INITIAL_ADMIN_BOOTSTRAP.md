@@ -95,7 +95,9 @@ This is a **one-time first-admin bootstrap and activation flow**, not a complete
 
 ## Additional teacher, guardian and staff accounts
 
-After the first administrator is established, a trusted operator can map additional pre-created Firebase identities using `npm run provision:school-member` from the backend directory.
+Once the initial administrator is active and the production API/database include migration `0019_school_member_invitations.sql`, routine onboarding should be done by the school administrator from **School accounts → Invite** in the Android app. The admin enters the school-approved name and role (and staff number for teachers/staff), then sends the generated one-time code privately to that person. The code is valid for seven days and only its SHA-256 hash is stored. The recipient creates or signs in to a Firebase email/password account, verifies the email address, and redeems the code in the app. The server creates the membership for the role in the invitation; the person cannot choose or elevate their role. This in-app flow does not create or verify guardian-child links and does not assign teachers to classes.
+
+After the first administrator is established, a trusted operator can still map additional pre-created Firebase identities using `npm run provision:school-member` from the backend directory for controlled recovery/exceptional provisioning. Do not use this CLI as the normal parent/teacher workflow.
 
 The command accepts only `teacher`, `guardian`, and `staff`. It refuses school-admin and student roles. It requires the school ID, exact Firebase UID, approved display name, an approval reference supplied from the school's written/recorded authorization, an operator reference, explicit confirmation, and a protected schema-owner database connection. A staff number is required for teachers and staff.
 

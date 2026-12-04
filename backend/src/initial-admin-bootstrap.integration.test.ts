@@ -260,6 +260,106 @@ test("trusted CLI provisions and activates the first admin once, then refuses a 
     const forbiddenAdmin = runMemberProvisioning({ PROVISION_ROLE: "school_admin" });
     assert.notEqual(forbiddenAdmin.status, 0);
     assert.match(forbiddenAdmin.stderr, /must be teacher, guardian, or staff/);
+
+    // Exercise the real invitation SQL through the restricted runtime role.
+    // The school administrator can issue a code; the invitee's verified
+    // Firebase subject can redeem it without an existing user_accounts row.
+    const invitationAdminUserId = String(result.rows[0]?.admin_user_id ?? "");
+    const invitationRuntime = new Client({
+      connectionString: runtimeDatabaseUrl,
+      ssl: false,
+    });
+    await invitationRuntime.connect();
+    let invitationId = "";
+    let invitationCodeHash = "";
+    try {
+      await invitationRuntime.query("BEGIN");
+      await invitationRuntime.query("SET LOCAL ROLE school_app_api");
+      await invitationRuntime.query(
+        "SELECT set_config('app.user_id', $1, true)",
+        [invitationAdminUserId],
+      );
+      const inviteCode = "synthetic invitation only - never used in production";
+      invitationCodeHash = createHash("sha256").update(inviteCode, "utf8").digest("hex");
+      const issued = await invitationRuntime.query(
+        "SELECT invitation_id::text AS id FROM public.issue_school_member_invitation($1, $2, $3, $4, $5, $6)",
+        [
+          schoolId,
+          invitationAdminUserId,
+          "Synthetic Invited Guardian",
+          "guardian",
+          null,
+          invitationCodeHash,
+        ],
+      );
+      invitationId = String(issued.rows[0]?.id ?? "");
+      assert.match(invitationId, /^[0-9a-f-]{36}$/i);
+      await invitationRuntime.query("COMMIT");
+    } catch (error) {
+      await invitationRuntime.query("ROLLBACK");
+      throw error;
+    } finally {
+      await invitationRuntime.end();
+    }
+
+    const storedInvitation = await client.query(
+      `SELECT code_sha256, expires_at, accepted_at, revoked_at
+         FROM public.school_member_invitations WHERE id = $1`,
+      [invitationId],
+    );
+    assert.equal(storedInvitation.rows.length, 1);
+    assert.equal(storedInvitation.rows[0]?.code_sha256, invitationCodeHash);
+    assert.notEqual(storedInvitation.rows[0]?.code_sha256, "synthetic invitation only - never used in production");
+    assert.equal(storedInvitation.rows[0]?.accepted_at, null);
+    assert.equal(storedInvitation.rows[0]?.revoked_at, null);
+    assert.ok(new Date(String(storedInvitation.rows[0]?.expires_at)).getTime() > Date.now());
+
+    const redemptionRuntime = new Client({
+      connectionString: runtimeDatabaseUrl,
+      ssl: false,
+    });
+    await redemptionRuntime.connect();
+    try {
+      await redemptionRuntime.query("BEGIN");
+      await redemptionRuntime.query("SET LOCAL ROLE school_app_api");
+      const accepted = await redemptionRuntime.query(
+        "SELECT public.redeem_school_member_invitation($1, $2) AS accepted",
+        ["ci-synthetic-invited-guardian-uid", invitationCodeHash],
+      );
+      assert.equal(accepted.rows[0]?.accepted, true);
+      const duplicate = await redemptionRuntime.query(
+        "SELECT public.redeem_school_member_invitation($1, $2) AS accepted",
+        ["ci-synthetic-invited-guardian-uid", invitationCodeHash],
+      );
+      assert.equal(duplicate.rows[0]?.accepted, false);
+      await redemptionRuntime.query("COMMIT");
+    } catch (error) {
+      await redemptionRuntime.query("ROLLBACK");
+      throw error;
+    } finally {
+      await redemptionRuntime.end();
+    }
+
+    const invitationMembership = await client.query(
+      `SELECT ua.identity_subject, ua.display_name, sm.role, sm.status,
+              i.accepted_at, i.accepted_user_id,
+              ae.action AS audit_action
+         FROM public.school_member_invitations i
+         JOIN public.user_accounts ua ON ua.id = i.accepted_user_id
+         JOIN public.school_memberships sm
+           ON sm.school_id = i.school_id AND sm.user_id = i.accepted_user_id
+         JOIN public.audit_events ae
+           ON ae.school_id = sm.school_id AND ae.entity_id = sm.id
+        WHERE i.id = $1 AND ae.action = 'school_member_invitation_accepted'`,
+      [invitationId],
+    );
+    assert.equal(invitationMembership.rows.length, 1);
+    assert.equal(invitationMembership.rows[0]?.identity_subject, "ci-synthetic-invited-guardian-uid");
+    assert.equal(invitationMembership.rows[0]?.display_name, "Synthetic Invited Guardian");
+    assert.equal(invitationMembership.rows[0]?.role, "guardian");
+    assert.equal(invitationMembership.rows[0]?.status, "active");
+    assert.ok(invitationMembership.rows[0]?.accepted_at);
+    assert.equal(invitationMembership.rows[0]?.audit_action, "school_member_invitation_accepted");
   } finally {
     await client.end();
   }

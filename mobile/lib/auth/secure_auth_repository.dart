@@ -15,6 +15,20 @@ abstract interface class IdentityProviderSessionClient {
     required String password,
   });
 
+  Future<SessionTokens> createAccount({
+    required String email,
+    required String password,
+  });
+
+  Future<SessionTokens> signInForInvitation({
+    required String email,
+    required String password,
+  });
+
+  /// Reloads the provider account and returns a fresh session only when the
+  /// email address has been verified.
+  Future<SessionTokens> refreshVerifiedEmailSession();
+
   /// Exchanges the current refresh token for a fresh token pair.
   /// Throw [AuthFailure] with [AuthFailureCode.sessionExpired] when the
   /// provider says the refresh session is no longer valid.
@@ -80,6 +94,94 @@ class SecureAuthRepository implements AuthRepository {
       _requireUsableAccount(account);
       return account;
     } on Object {
+      await _tokenStore.clear();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> startMemberInvitationRegistration({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final tokens = await _identityProvider.createAccount(
+        email: email,
+        password: password,
+      );
+      _requireTokens(tokens);
+      await _tokenStore.write(tokens);
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      await _tokenStore.clear();
+      throw const AuthFailure(
+        AuthFailureCode.serviceUnavailable,
+        'The account could not be created. Check the details and try again.',
+      );
+    }
+  }
+
+  @override
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final tokens = await _identityProvider.signInForInvitation(
+        email: email,
+        password: password,
+      );
+      _requireTokens(tokens);
+      await _tokenStore.write(tokens);
+    } on AuthFailure {
+      await _tokenStore.clear();
+      rethrow;
+    } catch (_) {
+      await _tokenStore.clear();
+      throw const AuthFailure(
+        AuthFailureCode.serviceUnavailable,
+        'The account could not be signed in. Check the details and try again.',
+      );
+    }
+  }
+
+  @override
+  Future<AccountContext> completeMemberInvitationRegistration({
+    required String invitationCode,
+  }) async {
+    try {
+      final tokens = await _identityProvider.refreshVerifiedEmailSession();
+      _requireTokens(tokens);
+      await _tokenStore.write(tokens);
+      try {
+        await _schoolApi.redeemSchoolMemberInvitation(invitationCode);
+      } on SchoolApiException catch (error) {
+        if (error.statusCode == 400 || error.statusCode == 403) {
+          throw const AuthFailure(
+            AuthFailureCode.membershipUnavailable,
+            'The school invitation is invalid, expired, revoked or already used. Ask the school for a new invitation.',
+          );
+        }
+        if (error.statusCode == 429) {
+          throw const AuthFailure(
+            AuthFailureCode.serviceUnavailable,
+            'Too many invitation attempts. Wait before trying again.',
+          );
+        }
+        throw _mapApiError(error);
+      }
+      final account = await _schoolApi.fetchAccountContext();
+      _requireUsableAccount(account);
+      return account;
+    } on AuthFailure catch (error) {
+      // Keep the Firebase session and code on screen when the only missing
+      // step is clicking the email verification link.
+      if (error.code != AuthFailureCode.emailNotVerified) {
+        await _tokenStore.clear();
+      }
+      rethrow;
+    } catch (_) {
       await _tokenStore.clear();
       rethrow;
     }

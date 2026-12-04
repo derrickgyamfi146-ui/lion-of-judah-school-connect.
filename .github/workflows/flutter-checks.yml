@@ -263,6 +263,8 @@ jobs:
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0017_fee_payment_reversals.sql
           psql -h localhost -U school_app -d school_app_test \
             -v ON_ERROR_STOP=1 -f backend/db/migrations/0018_initial_admin_activation_codes.sql
+          psql -h localhost -U school_app -d school_app_test \
+            -v ON_ERROR_STOP=1 -f backend/db/migrations/0019_school_member_invitations.sql
 
       - name: Run synthetic integrity tests
         env:
@@ -330,9 +332,18 @@ jobs:
           ALTER TABLE public.school_memberships OWNER TO bootstrap_operator;
           ALTER TABLE public.audit_events OWNER TO bootstrap_operator;
           ALTER TABLE public.admin_activation_codes OWNER TO bootstrap_operator;
+          ALTER TABLE public.school_member_invitations OWNER TO bootstrap_operator;
           ALTER TABLE public.staff_profiles OWNER TO bootstrap_operator;
           GRANT CREATE ON SCHEMA public TO bootstrap_operator;
           ALTER FUNCTION public.redeem_initial_school_admin_activation(uuid, text)
+            OWNER TO bootstrap_operator;
+          ALTER FUNCTION public.issue_school_member_invitation(uuid, uuid, text, text, text, text)
+            OWNER TO bootstrap_operator;
+          ALTER FUNCTION public.list_school_member_invitations(uuid)
+            OWNER TO bootstrap_operator;
+          ALTER FUNCTION public.revoke_school_member_invitation(uuid, uuid, uuid)
+            OWNER TO bootstrap_operator;
+          ALTER FUNCTION public.redeem_school_member_invitation(text, text)
             OWNER TO bootstrap_operator;
           REVOKE CREATE ON SCHEMA public FROM bootstrap_operator;
 

@@ -13,6 +13,25 @@ abstract interface class AuthRepository {
     String? administratorActivationCode,
   });
 
+  /// Creates an invited user's Firebase identity and sends email verification.
+  /// This does not grant school access until the one-time invitation is redeemed.
+  Future<void> startMemberInvitationRegistration({
+    required String email,
+    required String password,
+  });
+
+  /// Signs an existing Firebase account in to finish an invitation after an
+  /// app restart or when the user already has an account at another school.
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  });
+
+  /// Requires verified email and redeems the school-issued one-time invitation.
+  Future<AccountContext> completeMemberInvitationRegistration({
+    required String invitationCode,
+  });
+
   Future<AccountContext> refreshAccountContext();
 
   Future<void> signOut();
@@ -38,6 +57,7 @@ class AuthFailureCode {
   static const sessionExpired = 'session_expired';
   static const accountDisabled = 'account_disabled';
   static const membershipUnavailable = 'membership_unavailable';
+  static const emailNotVerified = 'email_not_verified';
   static const networkUnavailable = 'network_unavailable';
   static const serviceUnavailable = 'service_unavailable';
   static const unexpected = 'unexpected';

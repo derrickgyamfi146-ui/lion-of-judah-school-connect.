@@ -53,6 +53,46 @@ class AuthSessionController {
     }
   }
 
+  Future<void> startMemberInvitationRegistration({
+    required String email,
+    required String password,
+  }) {
+    return _repository.startMemberInvitationRegistration(
+      email: email,
+      password: password,
+    );
+  }
+
+  Future<void> startMemberInvitationSignIn({
+    required String email,
+    required String password,
+  }) {
+    return _repository.startMemberInvitationSignIn(
+      email: email,
+      password: password,
+    );
+  }
+
+  Future<AccountContext> completeMemberInvitationRegistration({
+    required String invitationCode,
+  }) async {
+    _status = AuthSessionStatus.signingIn;
+    _account = null;
+    try {
+      final account = await _repository.completeMemberInvitationRegistration(
+        invitationCode: invitationCode,
+      );
+      _requireUsableAccount(account);
+      _account = account;
+      _status = AuthSessionStatus.authenticated;
+      return account;
+    } catch (_) {
+      _account = null;
+      _status = AuthSessionStatus.signedOut;
+      rethrow;
+    }
+  }
+
   /// Refreshes membership and account state from the authentication service.
   ///
   /// If refresh fails, the in-memory session is invalidated. The UI may still

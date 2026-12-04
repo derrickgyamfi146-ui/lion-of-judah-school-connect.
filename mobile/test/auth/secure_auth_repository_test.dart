@@ -122,6 +122,124 @@ void main() {
       expect(httpClient.requestPaths, ['/v1/me']);
     });
 
+    test('creates an invited Firebase account without granting a school role yet', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: _AccountApiClient(),
+        ),
+      );
+
+      await repository.startMemberInvitationRegistration(
+        email: 'guardian@example.test',
+        password: 'strong-test-password',
+      );
+
+      expect(provider.createAccountCalls, 1);
+      expect((await tokenStore.read())?.accessToken, 'access-1');
+    });
+
+    test('requires verified email before one-time invitation redemption', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider()
+        ..verifiedEmailError = const AuthFailure(
+          AuthFailureCode.emailNotVerified,
+          'Verify email first.',
+        );
+      final client = _AccountApiClient();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: client,
+        ),
+      );
+      await repository.startMemberInvitationRegistration(
+        email: 'guardian@example.test',
+        password: 'strong-test-password',
+      );
+
+      await expectLater(
+        repository.completeMemberInvitationRegistration(
+          invitationCode: 'e'.padRight(43, 'e'),
+        ),
+        throwsA(isA<AuthFailure>().having(
+          (error) => error.code,
+          'code',
+          AuthFailureCode.emailNotVerified,
+        )),
+      );
+
+      expect(client.requestPaths, isEmpty);
+      expect((await tokenStore.read())?.accessToken, 'access-1');
+    });
+
+    test('redeems an invitation before loading newly granted membership', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider();
+      final client = _AccountApiClient();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: client,
+        ),
+      );
+
+      await repository.startMemberInvitationRegistration(
+        email: 'guardian@example.test',
+        password: 'strong-test-password',
+      );
+      final account = await repository.completeMemberInvitationRegistration(
+        invitationCode: 'f'.padRight(43, 'f'),
+      );
+
+      expect(account.canEnterSchoolApp, isTrue);
+      expect(client.requestPaths, [
+        '/v1/member-invitations/redeem',
+        '/v1/me',
+      ]);
+    });
+
+    test('supports an existing Firebase identity accepting a school invitation', () async {
+      final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
+      final provider = _FakeIdentityProvider();
+      final client = _AccountApiClient();
+      final repository = SecureAuthRepository(
+        identityProvider: provider,
+        tokenStore: tokenStore,
+        schoolApi: createSecureSchoolApiClient(
+          baseUri: Uri.parse('https://school.example.test'),
+          tokenStore: tokenStore,
+          client: client,
+        ),
+      );
+
+      await repository.startMemberInvitationSignIn(
+        email: 'existing@example.test',
+        password: 'strong-test-password',
+      );
+      final account = await repository.completeMemberInvitationRegistration(
+        invitationCode: 'g'.padRight(43, 'g'),
+      );
+
+      expect(provider.invitationSignInCalls, 1);
+      expect(account.canEnterSchoolApp, isTrue);
+      expect(client.requestPaths, [
+        '/v1/member-invitations/redeem',
+        '/v1/me',
+      ]);
+    });
+
     test('rotates stored tokens before revalidating account context',
         () async {
       final tokenStore = SecureSessionTokenStore(_MemorySecureStorage());
@@ -307,6 +425,10 @@ class _FakeIdentityProvider implements IdentityProviderSessionClient {
   Object? signOutError;
   Object? signInError;
   Object? refreshError;
+  Object? createAccountError;
+  Object? verifiedEmailError;
+  int createAccountCalls = 0;
+  int invitationSignInCalls = 0;
   int refreshCalls = 0;
   int signOutCalls = 0;
 
@@ -316,6 +438,33 @@ class _FakeIdentityProvider implements IdentityProviderSessionClient {
     required String password,
   }) async {
     final error = signInError;
+    if (error != null) throw error;
+    return refreshedTokens;
+  }
+
+  @override
+  Future<SessionTokens> createAccount({
+    required String email,
+    required String password,
+  }) async {
+    createAccountCalls++;
+    final error = createAccountError;
+    if (error != null) throw error;
+    return refreshedTokens;
+  }
+
+  @override
+  Future<SessionTokens> signInForInvitation({
+    required String email,
+    required String password,
+  }) async {
+    invitationSignInCalls++;
+    return signIn(identifier: email, password: password);
+  }
+
+  @override
+  Future<SessionTokens> refreshVerifiedEmailSession() async {
+    final error = verifiedEmailError;
     if (error != null) throw error;
     return refreshedTokens;
   }
@@ -371,6 +520,13 @@ class _AccountApiClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     authorizationHeader = request.headers['authorization'];
     requestPaths.add(request.url.path);
+    if (request.url.path == '/v1/member-invitations/redeem') {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode({'accepted': true}))),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     if (request.url.path == '/v1/admin/activation/redeem') {
       return http.StreamedResponse(
         Stream.value(utf8.encode(jsonEncode(

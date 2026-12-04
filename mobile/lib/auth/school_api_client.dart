@@ -182,6 +182,103 @@ class SchoolApiClient {
     );
   }
 
+  /// Creates a single-use invitation for an approved teacher, guardian or staff member.
+  /// The raw code is returned once; only its hash is stored by the school API.
+  Future<Map<String, Object?>> createSchoolMemberInvitation({
+    required String schoolId,
+    required String displayName,
+    required String role,
+    String? staffNumber,
+  }) async {
+    _requireSchoolId(schoolId);
+    final name = displayName.trim();
+    final number = staffNumber?.trim() ?? '';
+    if (name.isEmpty || name.length > 160 ||
+        !const ['teacher', 'guardian', 'staff'].contains(role) ||
+        ((role == 'teacher' || role == 'staff') && (number.isEmpty || number.length > 40)) ||
+        (role == 'guardian' && number.isNotEmpty)) {
+      throw ArgumentError('Check the member name, role and staff number.');
+    }
+    return _postJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/member-invitations',
+      {
+        'displayName': name,
+        'role': role,
+        if (role != 'guardian') 'staffNumber': number,
+      },
+    );
+  }
+
+  Future<List<Map<String, Object?>>> fetchSchoolMemberInvitations(String schoolId) async {
+    _requireSchoolId(schoolId);
+    final body = await _getJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/member-invitations',
+    );
+    final items = body['items'];
+    if (items is! List) {
+      throw const SchoolApiException(
+        'invalid_member_invitations_response',
+        'The school invitation list could not be understood.',
+      );
+    }
+    try {
+      return items.map((item) {
+        if (item is! Map) throw const FormatException();
+        final record = item.map((key, value) => MapEntry(key.toString(), value));
+        if (record['id'] is! String ||
+            record['displayName'] is! String ||
+            !const ['teacher', 'guardian', 'staff'].contains(record['role'])) {
+          throw const FormatException();
+        }
+        return record;
+      }).toList(growable: false);
+    } catch (_) {
+      throw const SchoolApiException(
+        'invalid_member_invitations_response',
+        'The school invitation list contained an invalid record.',
+      );
+    }
+  }
+
+  Future<void> revokeSchoolMemberInvitation({
+    required String schoolId,
+    required String invitationId,
+  }) async {
+    _requireSchoolId(schoolId);
+    if (invitationId.length != 36) {
+      throw ArgumentError.value(invitationId, 'invitationId');
+    }
+    await _patchJson(
+      '/v1/schools/${Uri.encodeComponent(schoolId)}/member-invitations/${Uri.encodeComponent(invitationId)}',
+      {'status': 'revoked'},
+    );
+  }
+
+  /// Redeems a one-time school invitation after Firebase has authenticated the
+  /// invitee. The API binds the membership to the verified token subject.
+  Future<void> redeemSchoolMemberInvitation(String code) async {
+    final normalized = code.trim();
+    final allowed = normalized.codeUnits.every((unit) =>
+        (unit >= 48 && unit <= 57) ||
+        (unit >= 65 && unit <= 90) ||
+        (unit >= 97 && unit <= 122) ||
+        unit == 45 ||
+        unit == 95);
+    if (normalized.length != 43 || !allowed) {
+      throw ArgumentError.value(code, 'code', 'The invitation code is invalid.');
+    }
+    final body = await _postJson(
+      '/v1/member-invitations/redeem',
+      {'code': normalized},
+    );
+    if (body['accepted'] != true) {
+      throw const SchoolApiException(
+        'member_invitation_not_accepted',
+        'The school service did not confirm the invitation.',
+      );
+    }
+  }
+
   Future<List<Map<String, Object?>>> fetchSchoolTeachers(String schoolId) =>
       _fetchSchoolItems('/v1/schools/${Uri.encodeComponent(schoolId)}/teachers');
 

@@ -29,13 +29,18 @@ Example error shape:
 
 ## 2. Authentication and account context
 
-The concrete identity provider is intentionally undecided. The eventual adapter must implement equivalent behaviour to these logical operations:
+The Android implementation uses Firebase Authentication email/password for identity. The school API validates the signed Firebase ID token (signature, issuer, audience, time claims and subject) and maps that subject to an internal account and active school membership. Firebase authentication alone does not grant any school role or permission.
 
-- Sign in with an identifier and password (or another school-approved credential method).
-- Return a short-lived access token and a refresh mechanism with revocation.
-- Fetch the current account and active school memberships.
-- Refresh or revoke the session.
-- Never put access/refresh tokens or passwords in SQLite, logs, crash reports, or source control. Store session secrets only in Android secure storage.
+The account lifecycle must provide these logical operations:
+
+- Sign in with the Firebase email/password identity and obtain a short-lived ID token.
+- Fetch the current account and active school memberships from the trusted school API.
+- Refresh the Firebase session and revalidate the school account/membership context.
+- Keep ID tokens and other session material out of SQLite, logs, crash reports, and source control. Store client session material only in Android secure storage.
+- Do not let a person choose their own server role. The four role labels on the sign-in screen are only a way to select the expected membership; the API must confirm that membership.
+- The first school administrator is created through the trusted, one-time operator bootstrap after the school identifies and approves the administrator. There is no public first-admin or school-creation endpoint.
+- After the first admin is active, school administrators can issue a single-use invitation for an approved teacher, parent/guardian or staff member. The code expires after seven days; only the SHA-256 hash is stored. The recipient creates or signs in to a Firebase account, verifies the email in the Android flow, and redeems the code. The signed Firebase subject is bound to the role already recorded in the invitation.
+- Invitation acceptance creates membership only. A guardian must still be linked to each child by a separate school verification workflow; a teacher must still receive approved class/subject assignments. Invitation codes cannot grant administrator or student roles.
 
 Logical account context:
 
@@ -67,7 +72,7 @@ The exact URL prefix may be chosen by the server implementation, but the semanti
 
 | Resource | Operations | Server-side requirements |
 |---|---|---|
-| Account context | Read / refresh | Return only memberships belonging to the authenticated user; exclude or clearly mark inactive memberships. |
+| Account context and onboarding | Read / refresh; first-admin bootstrap; invite, list, revoke and redeem member invitations | The initial administrator is provisioned by a trusted operator; only school admins invite teachers/guardians/staff; a valid invite determines the role; never trust client-supplied role or user IDs. |
 | Schools and academic setup | Read; admin create/update | School admin is restricted to their own school. Platform support access is exceptional and audited. |
 | Classes and subjects | Read; admin manage | Enforce school ownership and academic-year status. |
 | Students | Read; admin create/update/import | Teacher reads only assigned students; guardian reads only verified linked children and permitted fields. |
@@ -85,6 +90,9 @@ The exact URL prefix may be chosen by the server implementation, but the semanti
 - Guardian child-link request creation is limited to 10 submissions per authenticated account per 60-second window by default.
 - A limited request returns HTTP 429, a `Retry-After` header, and error code `GUARDIAN_LINK_REQUEST_RATE_LIMITED`.
 - The API also applies its general authenticated-account limit. Both in-process limits are defense in depth; a multi-instance production deployment must enforce shared limits at the gateway or reverse proxy.
+- School member invitation creation, revocation and redemption are limited to 8 attempts per authenticated Firebase subject per 15-minute window by default.
+- A limited invitation request returns HTTP 429, a `Retry-After` header, and error code `MEMBER_INVITATION_RATE_LIMITED`.
+- The raw invitation code is returned only by the creation response and must be delivered privately; list/history responses never return it. The server stores only its SHA-256 hash.
 
 ## 4. Snapshot download for offline use
 
