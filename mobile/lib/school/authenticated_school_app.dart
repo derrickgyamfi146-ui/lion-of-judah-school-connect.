@@ -75,7 +75,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
         connectivityChanges: connectivity.onConnectivityChanged,
         checkConnectivity: connectivity.checkConnectivity,
         syncPending: _syncPendingWork,
-      )..start();
+      );
     }
     _restoreSavedSession();
   }
@@ -93,17 +93,19 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
     } finally {
       if (mounted) setState(() => _restoringSession = false);
     }
-    if (restored) await _autoSync?.retryNow();
+    // Begin listening only after a verified school session exists. The
+    // initial check runs once here, using that session's active membership.
+    if (restored) _autoSync?.start();
   }
 
   void _onSignedIn() {
     if (mounted) setState(() => _showWorkspace = true);
-    unawaited(_autoSync?.retryNow() ?? Future<void>.value());
+    _autoSync?.start();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && _showWorkspace) {
       unawaited(_autoSync?.retryNow() ?? Future<void>.value());
     }
   }
