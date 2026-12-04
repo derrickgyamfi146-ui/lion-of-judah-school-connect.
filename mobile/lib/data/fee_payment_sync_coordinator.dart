@@ -80,11 +80,24 @@ class FeePaymentSyncCoordinator {
           statusCode: 401,
         );
       }
-      if (response.statusCode >= 500) {
+      if (response.statusCode == 408 ||
+          response.statusCode == 425 ||
+          response.statusCode == 429 ||
+          response.statusCode >= 500) {
+        final retryAfterSeconds = _parseRetryAfterSeconds(
+          response.headers['retry-after'],
+        );
+        final code = switch (response.statusCode) {
+          408 => 'request_timeout',
+          425 => 'server_not_ready',
+          429 => 'rate_limited',
+          _ => 'sync_server_error',
+        };
         throw FeePaymentSyncException(
-          'sync_server_error',
-          'The school server is temporarily unavailable. Pending fee payments remain on this device.',
+          code,
+          'The school server is temporarily unavailable. Pending fee payments remain on this device and can be retried.',
           statusCode: response.statusCode,
+          retryAfterSeconds: retryAfterSeconds,
         );
       }
 
@@ -95,7 +108,8 @@ class FeePaymentSyncCoordinator {
           final decoded = jsonDecode(response.body);
           if (decoded is! Map ||
               !const {'accepted', 'already_applied'}.contains(decoded['status']) ||
-              decoded['receiptNumber'] is! String) {
+              decoded['receiptNumber'] is! String ||
+              (decoded['receiptNumber'] as String).trim().isEmpty) {
             throw const FormatException();
           }
           receiptNumber = decoded['receiptNumber'] as String;
@@ -147,6 +161,13 @@ class FeePaymentSyncCoordinator {
   }
 
   void close() => _httpClient.close();
+}
+
+int? _parseRetryAfterSeconds(String? value) {
+  if (value == null) return null;
+  final seconds = int.tryParse(value.trim());
+  if (seconds == null || seconds < 0 || seconds > 86400) return null;
+  return seconds;
 }
 
 Map<String, Object?> feePaymentOperationFromOutboxRow(
@@ -207,11 +228,13 @@ class FeePaymentSyncException implements Exception {
     this.code,
     this.message, {
     this.statusCode,
+    this.retryAfterSeconds,
   });
 
   final String code;
   final String message;
   final int? statusCode;
+  final int? retryAfterSeconds;
 
   @override
   String toString() => 'FeePaymentSyncException($code): $message';
