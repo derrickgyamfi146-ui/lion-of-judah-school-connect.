@@ -2,7 +2,7 @@ name: Flutter and database checks
 
 on:
   push:
-    branches: [main, "feature/**", "integration/**"]
+    branches: [main, "feature/**", "feat/**", "integration/**"]
     paths:
       - "mobile/**"
       - "backend/**"
