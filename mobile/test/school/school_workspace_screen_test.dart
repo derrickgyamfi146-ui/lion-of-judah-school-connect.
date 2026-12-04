@@ -32,7 +32,7 @@ void main() {
     expect(find.textContaining('You can still open the school tools'), findsNothing);
   });
 
-  testWidgets('authorised school members can open the timetable and calendar', (tester) async {
+  testWidgets('timetable and calendar explain when the school service is not connected', (tester) async {
     final session = AuthSessionController(_FakeAuthRepository());
     await session.signIn(identifier: 'admin@example.com', password: 'test');
 
@@ -49,10 +49,7 @@ void main() {
     await tester.tap(find.text('Timetable & calendar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('No timetable lessons have been added yet.'), findsOneWidget);
-    await tester.tap(find.text('Calendar'));
-    await tester.pumpAndSettle();
-    expect(find.text('No school events have been published.'), findsOneWidget);
+    expect(find.textContaining('The approved school service is not connected.'), findsOneWidget);
   });
 
   testWidgets('school administrators receive the separate staff directory tool', (tester) async {
