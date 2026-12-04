@@ -63,6 +63,182 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/schools/{schoolId}/member-invitations:
+    get:
+      tags: [School]
+      summary: List school member invitation metadata (school administrators only)
+      operationId: listSchoolMemberInvitations
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      responses:
+        '200':
+          description: Recent invitations without their one-time secret codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, displayName, role, expiresAt, createdAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        displayName: { type: string }
+                        role: { type: string, enum: [teacher, guardian, staff] }
+                        staffNumber: { type: [string, 'null'] }
+                        expiresAt: { type: string, format: date-time }
+                        acceptedAt: { type: [string, 'null'], format: date-time }
+                        revokedAt: { type: [string, 'null'], format: date-time }
+                        createdAt: { type: string, format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [School]
+      summary: Create a single-use teacher, guardian or staff invitation
+      operationId: createSchoolMemberInvitation
+      description: >
+        School administrators only. The API creates a high-entropy code valid
+        for seven days, stores only its SHA-256 hash, and returns the raw code
+        once in this response. Deliver the code privately. It cannot grant
+        school administrator or student access.
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName, role]
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                role:
+                  type: string
+                  enum: [teacher, guardian, staff]
+                staffNumber:
+                  type: string
+                  minLength: 1
+                  maxLength: 40
+                  description: Required for teacher and staff; must be omitted for guardian.
+      responses:
+        '201':
+          description: Invitation created; the code is returned once only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitationId, displayName, role, code, expiresAt, oneTimeCode]
+                properties:
+                  invitationId: { type: string, format: uuid }
+                  displayName: { type: string }
+                  role: { type: string, enum: [teacher, guardian, staff] }
+                  code:
+                    type: string
+                    minLength: 43
+                    maxLength: 43
+                    description: High-entropy base64url invitation secret. Shown only once.
+                  expiresAt: { type: string, format: date-time }
+                  oneTimeCode: { type: boolean, const: true }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Invitation issuance rate limit reached
+  /v1/schools/{schoolId}/member-invitations/{invitationId}:
+    patch:
+      tags: [School]
+      summary: Revoke a pending school member invitation
+      operationId: revokeSchoolMemberInvitation
+      parameters:
+        - $ref: '#/components/parameters/SchoolId'
+        - name: invitationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [revoked] }
+      responses:
+        '200':
+          description: Pending invitation revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitationId, status]
+                properties:
+                  invitationId: { type: string, format: uuid }
+                  status: { type: string, const: revoked }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Invitation is expired, accepted, revoked or not revocable
+        '429':
+          description: Invitation management rate limit reached
+  /v1/member-invitations/redeem:
+    post:
+      tags: [Account]
+      summary: Redeem a school-issued member invitation after Firebase authentication
+      operationId: redeemSchoolMemberInvitation
+      description: >
+        The API derives the Firebase UID from the verified bearer token. The
+        caller cannot submit a user ID or role. The code is single-use and
+        expires seven days after issue. The invitation determines the role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  minLength: 43
+                  maxLength: 43
+      responses:
+        '200':
+          description: Invitation accepted and school membership activated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: { type: boolean, const: true }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Invitation is invalid, expired, revoked, already used or not available to this account
+        '429':
+          description: Invitation redemption rate limit reached
   /v1/schools/{schoolId}/members/{memberUserId}:
     patch:
       tags: [School]
