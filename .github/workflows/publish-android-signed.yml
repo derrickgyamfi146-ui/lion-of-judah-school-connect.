@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: lion-school-android-signing
+  cancel-in-progress: false
+
 jobs:
   signed-release:
     runs-on: ubuntu-latest
@@ -61,7 +65,6 @@ jobs:
             exit 1
           fi
           echo "RELEASE_BUILD_NAME=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
-          echo "RELEASE_BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Require permanent signing credentials
         env:
@@ -187,6 +190,17 @@ jobs:
           done
           echo "Android NDK installation failed after retries." >&2
           exit 1
+
+      - name: Assign shared Android version code
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_code="$(date -u +%s)"
+          if (( version_code >= 2100000000 )); then
+            echo "::error::Generated Android version code exceeds the supported Play Store limit."
+            exit 1
+          fi
+          echo "RELEASE_BUILD_NUMBER=$version_code" >> "$GITHUB_ENV"
 
       - name: Build signed APK and App Bundle
         working-directory: mobile
