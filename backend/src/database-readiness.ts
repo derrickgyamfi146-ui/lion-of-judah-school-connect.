@@ -9,8 +9,10 @@ import type { Queryable } from "./database.js";
  */
 const READINESS_QUERY = `
   SELECT (
-    NOT login_role.rolsuper
+    login_role.rolcanlogin
+    AND NOT login_role.rolsuper
     AND NOT login_role.rolbypassrls
+    AND NOT api_role.rolcanlogin
     AND NOT api_role.rolsuper
     AND NOT api_role.rolbypassrls
     AND pg_has_role(login_role.oid, api_role.oid, 'MEMBER')
@@ -27,6 +29,14 @@ const READINESS_QUERY = `
            'school_memberships',
            'school_classes',
            'students',
+           'guardian_student_links',
+           'audit_events',
+           'student_class_enrollments',
+           'school_announcements',
+           'class_homework',
+           'student_results',
+           'guardian_link_requests',
+           'guardian_contact_requests',
            'academic_years',
            'terms',
            'subjects',
@@ -48,6 +58,14 @@ const READINESS_QUERY = `
     AND to_regclass('public.school_memberships') IS NOT NULL
     AND to_regclass('public.school_classes') IS NOT NULL
     AND to_regclass('public.students') IS NOT NULL
+    AND to_regclass('public.guardian_student_links') IS NOT NULL
+    AND to_regclass('public.audit_events') IS NOT NULL
+    AND to_regclass('public.student_class_enrollments') IS NOT NULL
+    AND to_regclass('public.school_announcements') IS NOT NULL
+    AND to_regclass('public.class_homework') IS NOT NULL
+    AND to_regclass('public.student_results') IS NOT NULL
+    AND to_regclass('public.guardian_link_requests') IS NOT NULL
+    AND to_regclass('public.guardian_contact_requests') IS NOT NULL
     AND to_regclass('public.academic_years') IS NOT NULL
     AND to_regclass('public.terms') IS NOT NULL
     AND to_regclass('public.subjects') IS NOT NULL
@@ -59,6 +77,7 @@ const READINESS_QUERY = `
     AND to_regclass('public.fee_payments') IS NOT NULL
     AND to_regclass('public.fee_payment_reversals') IS NOT NULL
     AND to_regprocedure('public.resolve_identity_subject(text)') IS NOT NULL
+    AND has_function_privilege(api_role.oid, 'public.resolve_identity_subject(text)', 'EXECUTE')
   ) AS ready
     FROM pg_roles login_role
     JOIN pg_roles api_role ON api_role.rolname = 'school_app_api'
