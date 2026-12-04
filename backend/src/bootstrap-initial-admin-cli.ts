@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { bootstrapInitialSchoolAdmin } from "./initial-admin-bootstrap.js";
-import { generateAdminActivationCode } from "./admin-activation-code.js";
+import { generateAdminActivationCode, requireAdminActivationPepper } from "./admin-activation-code.js";
 
 const CONFIRMATION = "CREATE_INITIAL_LION_OF_JUDAH_SCHOOL_ADMIN";
 
@@ -17,7 +17,9 @@ async function main(): Promise<void> {
   const firebaseUid = requiredEnvironment("BOOTSTRAP_FIREBASE_UID");
   const operatorReference = requiredEnvironment("BOOTSTRAP_OPERATOR_REFERENCE");
   const activationCode = generateAdminActivationCode();
-  const activationCodePepper = requiredEnvironment("BOOTSTRAP_ADMIN_ACTIVATION_PEPPER");
+  const activationCodePepper = requireAdminActivationPepper(
+    requiredEnvironment("BOOTSTRAP_ADMIN_ACTIVATION_PEPPER"),
+  );
 
   if (process.env.BOOTSTRAP_CONFIRMATION !== CONFIRMATION) {
     throw new Error(
