@@ -5,6 +5,8 @@
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
+import '../voice/voice_assistant.dart';
+import '../voice/voice_assist_widgets.dart';
 
 /// A guardian can send a private in-app request to the school and read its reply.
 class GuardianContactScreen extends StatefulWidget {
@@ -27,6 +29,7 @@ class _GuardianContactScreenState extends State<GuardianContactScreen> {
   final _message = TextEditingController();
   late Future<List<Map<String, Object?>>> _requests;
   bool _sending = false;
+  VoiceLanguageChoice _voiceLanguage = VoiceLanguageChoice.english;
 
   @override
   void initState() {
@@ -85,6 +88,16 @@ class _GuardianContactScreenState extends State<GuardianContactScreen> {
           ),
         )),
         const SizedBox(height: 12),
+        VoiceLanguagePicker(
+          value: _voiceLanguage,
+          onChanged: (value) => setState(() => _voiceLanguage = value),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Use the microphone to dictate. Check the words before sending. / Fa makrofon no ka kasa kyerɛw; hwɛ nsɛm no ansa na wode akɔ.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 8),
         Form(
           key: _formKey,
           child: Column(
@@ -92,7 +105,14 @@ class _GuardianContactScreenState extends State<GuardianContactScreen> {
               TextFormField(
                 controller: _subject,
                 maxLength: 120,
-                decoration: const InputDecoration(labelText: 'What is this about? / Asɛm no fa ho'),
+                decoration: InputDecoration(
+                  labelText: 'What is this about? / Asɛm no fa ho',
+                  suffixIcon: VoiceDictationButton(
+                    controller: _subject,
+                    language: _voiceLanguage,
+                    tooltip: 'Speak subject',
+                  ),
+                ),
                 validator: (value) => value == null || value.trim().isEmpty ? 'Enter a subject.' : null,
               ),
               TextFormField(
@@ -100,7 +120,14 @@ class _GuardianContactScreenState extends State<GuardianContactScreen> {
                 maxLength: 4000,
                 minLines: 3,
                 maxLines: 6,
-                decoration: const InputDecoration(labelText: 'Your message / Wo nkra'),
+                decoration: InputDecoration(
+                  labelText: 'Your message / Wo nkra',
+                  suffixIcon: VoiceDictationButton(
+                    controller: _message,
+                    language: _voiceLanguage,
+                    tooltip: 'Speak message',
+                  ),
+                ),
                 validator: (value) => value == null || value.trim().isEmpty ? 'Enter your message.' : null,
               ),
               const SizedBox(height: 8),
@@ -155,6 +182,10 @@ class _GuardianContactScreenState extends State<GuardianContactScreen> {
                     ),
                   ),
                   isThreeLine: true,
+                  trailing: VoiceReadAloudButton(
+                    text: '${item['subject']} . ${item['message']} . ${item['staffReply'] ?? ''}',
+                    language: _voiceLanguage,
+                  ),
                 ),
               )).toList(),
             );
@@ -183,6 +214,7 @@ class SchoolContactInboxScreen extends StatefulWidget {
 class _SchoolContactInboxScreenState extends State<SchoolContactInboxScreen> {
   late Future<List<Map<String, Object?>>> _requests;
   bool _busy = false;
+  VoiceLanguageChoice _voiceLanguage = VoiceLanguageChoice.english;
 
   @override
   void initState() {
@@ -202,7 +234,14 @@ class _SchoolContactInboxScreenState extends State<SchoolContactInboxScreen> {
           minLines: 3,
           maxLines: 6,
           maxLength: 4000,
-          decoration: const InputDecoration(labelText: 'School reply'),
+          decoration: InputDecoration(
+            labelText: 'School reply',
+            suffixIcon: VoiceDictationButton(
+              controller: controller,
+              language: _voiceLanguage,
+              tooltip: 'Speak school reply',
+            ),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -239,6 +278,20 @@ class _SchoolContactInboxScreenState extends State<SchoolContactInboxScreen> {
     appBar: AppBar(
       title: const Text('Parent contact inbox'),
       actions: [
+        PopupMenuButton<VoiceLanguageChoice>(
+          tooltip: 'Read-aloud language',
+          onSelected: (value) => setState(() => _voiceLanguage = value),
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: VoiceLanguageChoice.english,
+              child: Text('Read aloud in English'),
+            ),
+            PopupMenuItem(
+              value: VoiceLanguageChoice.twi,
+              child: Text('Read aloud in Twi'),
+            ),
+          ],
+        ),
         IconButton(
           tooltip: 'Refresh',
           onPressed: () => setState(() => _requests = widget.api.fetchGuardianContactRequests(widget.schoolId)),
@@ -276,15 +329,24 @@ class _SchoolContactInboxScreenState extends State<SchoolContactInboxScreen> {
                       const Text('Previous reply', style: TextStyle(fontWeight: FontWeight.bold)),
                       Text(item['staffReply'] as String),
                     ],
-                    if (open)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton.icon(
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        VoiceReadAloudButton(
+                          text: '${item['subject']} . ${item['message']} . ${item['staffReply'] ?? ''}',
+                          language: _voiceLanguage,
+                        ),
+                        if (open)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton.icon(
                           onPressed: _busy ? null : () => _reply(item),
                           icon: const Icon(Icons.reply),
-                          label: const Text('Reply'),
-                        ),
-                      ),
+                              label: const Text('Reply'),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
