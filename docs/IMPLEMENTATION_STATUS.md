@@ -30,6 +30,8 @@ This document distinguishes implemented code from a deployable school system. A 
 - Authenticated workspace keeps permitted administrator tools visible even when no class roster is cached; general staff, platform-owner, and not-yet-enabled student roles do not receive the teacher/administrator workspace.
 - School administrator dashboard shows class and student counts from the signed-in school's local cache, clearly labels them as cached phone records, and avoids presenting partial offline data as official school totals.
 - Repository security policy, Dependabot configuration, defensive HTTP response headers, and authenticated request rate limiting.
+- Encrypted PostgreSQL backup and guarded restore scripts. CI creates an encrypted backup from synthetic PostgreSQL data, restores it to a separate empty database, and verifies a row; production backup scheduling, off-site storage and school recovery-key custody are still not configured.
+- Connectivity-aware foreground sync retry for already-saved attendance (teacher/school-admin) and fee payments (school-admin). Retry begins only after a verified session is restored or the user signs in, and also runs after connectivity returns or the app resumes. Failures leave work pending; admission drafts remain manual-submit only.
 
 ## Latest verified attendance-history change
 
@@ -41,7 +43,7 @@ The merge is on `main`. Its CI run completed successfully for all four jobs:
 - PostgreSQL schema/security tests
 - Backend API checks
 
-## Latest implementation work (3 December 2026)
+## Latest implementation work (4 December 2026)
 
 - The Firebase email/password adapter is wired into the Android app. It initializes only when a valid HTTPS `SCHOOL_API_BASE_URL` is supplied; without that build setting the app shows the honest paper-first office setup screen.
 - The authenticated workspace now keeps permitted admin tools visible when the class cache is empty or unavailable.
