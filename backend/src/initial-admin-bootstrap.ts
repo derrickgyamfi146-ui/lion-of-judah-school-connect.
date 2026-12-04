@@ -56,12 +56,6 @@ export function validateInitialSchoolAdminInput(
     2,
     160,
   );
-  const operatorReference = boundedText(
-    input.operatorReference,
-    "Operator reference",
-    2,
-    160,
-  );
   const activationCode = boundedText(
     input.activationCode,
     "Administrator activation code",
@@ -102,14 +96,14 @@ export async function bootstrapInitialSchoolAdmin(
       `SELECT current_user AS role_name,
               pg_has_role(current_user, 'school_app_api', 'MEMBER') AS is_runtime_api_role,
               (
-                SELECT count(*) = 4 AND bool_and(c.relowner = (
+                SELECT count(*) = 5 AND bool_and(c.relowner = (
                   SELECT oid FROM pg_roles WHERE rolname = current_user
                 ))
                   FROM pg_class c
                   JOIN pg_namespace n ON n.oid = c.relnamespace
                  WHERE n.nspname = 'public'
                    AND c.relkind IN ('r','p')
-                   AND c.relname IN ('schools','user_accounts','school_memberships','audit_events')
+                   AND c.relname IN ('schools','user_accounts','school_memberships','audit_events','admin_activation_codes')
               ) AS owns_bootstrap_tables`,
     );
     const role = roleResult.rows[0];
@@ -185,7 +179,7 @@ export async function bootstrapInitialSchoolAdmin(
     await db.query(
       `INSERT INTO public.audit_events
          (school_id, actor_user_id, action, entity_type, entity_id, details)
-       VALUES ($1, NULL, 'initial_school_admin_bootstrapped',
+       VALUES ($1, NULL, 'initial_school_admin_created_pending_activation',
                'school_membership', $2, $3::jsonb)`,
       [
         schoolId,
