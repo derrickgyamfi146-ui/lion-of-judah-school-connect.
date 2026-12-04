@@ -11,7 +11,15 @@ fail() {
 : "${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public recipient.}"
 
 command -v pg_dump >/dev/null 2>&1 || fail "pg_dump is not installed."
+command -v psql >/dev/null 2>&1 || fail "psql is not installed."
 command -v age >/dev/null 2>&1 || fail "age is not installed."
+
+server_major=$(psql "$DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 \
+  --tuples-only --no-align --command="SELECT current_setting('server_version_num')::integer / 10000")
+client_version=$(pg_dump --version | awk '{print $NF}')
+client_major=${client_version%%.*}
+[[ "$server_major" == "$client_major" ]] ||
+  fail "PostgreSQL server major version $server_major does not match pg_dump major version $client_major. Install matching PostgreSQL client tools."
 
 if (( $# > 1 )); then
   fail "Usage: bash backup-postgres.sh [output-file]"
