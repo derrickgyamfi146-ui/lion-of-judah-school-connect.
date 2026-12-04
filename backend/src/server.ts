@@ -862,9 +862,11 @@ export async function route(
     if (termId && !isUuid(termId)) throw new ApiError(400, "INVALID_TERM_ID", "The term ID is invalid.");
     const body = await database.withUser(identitySubject, async (db, userId) => {
       const role = await assertSchoolMembership(db, userId, schoolId);
-      if (!["school_admin", "teacher", "guardian"].includes(role)) {
+      if (!["school_admin", "teacher", "guardian", "student"].includes(role)) {
         throw new ApiError(403, "RESULTS_ACCESS_DENIED", "You do not have permission to view student results.");
       }
+      // Student row-level security limits this query to that student's own
+      // published results. Do not require or trust a studentId from the app.
       if (role === "guardian" && !studentId) {
         throw new ApiError(400, "STUDENT_ID_REQUIRED", "Select one of your school-verified children to view published results.");
       }
