@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../auth/school_api_client.dart';
@@ -76,7 +77,7 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                         .hasMatch(value ?? '') ? null : 'Use YYYY-MM-DD',
                   ),
                   DropdownButtonFormField<String>(
-                    value: audience,
+                    initialValue: audience,
                     decoration: const InputDecoration(labelText: 'Who should see it?'),
                     items: const [
                       DropdownMenuItem(value: 'all', child: Text('Everyone')),
@@ -158,7 +159,7 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: yearId,
+                      initialValue: yearId,
                       decoration: const InputDecoration(labelText: 'Academic year'),
                       items: years.map((item) => DropdownMenuItem(
                         value: item['id'] as String,
@@ -167,7 +168,7 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                       onChanged: (value) => setDialogState(() => yearId = value!),
                     ),
                     DropdownButtonFormField<String>(
-                      value: classId,
+                      initialValue: classId,
                       decoration: const InputDecoration(labelText: 'Class'),
                       items: classes.map((item) => DropdownMenuItem(
                         value: item.id,
@@ -176,7 +177,7 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                       onChanged: (value) => setDialogState(() => classId = value!),
                     ),
                     DropdownButtonFormField<String>(
-                      value: subjectId,
+                      initialValue: subjectId,
                       decoration: const InputDecoration(labelText: 'Subject'),
                       items: subjects.map((item) => DropdownMenuItem(
                         value: item['id'] as String,
@@ -185,7 +186,7 @@ class _TimetableCalendarScreenState extends State<TimetableCalendarScreen> {
                       onChanged: (value) => setDialogState(() => subjectId = value!),
                     ),
                     DropdownButtonFormField<int>(
-                      value: weekday,
+                      initialValue: weekday,
                       decoration: const InputDecoration(labelText: 'Day'),
                       items: const [
                         DropdownMenuItem(value: 1, child: Text('Monday')),
