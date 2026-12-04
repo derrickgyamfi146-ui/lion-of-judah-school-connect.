@@ -1,6 +1,7 @@
 import { Client } from "pg";
 
 import { UnknownAccountError, type Queryable, type UserDatabase } from "../src/database.js";
+import { isSchoolDatabaseReady } from "../src/database-readiness.js";
 
 interface HyperdrivePgResult {
   rows: Record<string, unknown>[];
@@ -83,7 +84,7 @@ export function createHyperdriveUserDatabase(
   };
 }
 
-/** A lightweight readiness probe using a fresh Hyperdrive-backed client. */
+/** A fail-closed readiness probe using a fresh Hyperdrive-backed client. */
 export async function probeHyperdrive(
   connectionString: string,
   createClient: HyperdrivePgClientFactory = defaultClientFactory,
@@ -91,8 +92,7 @@ export async function probeHyperdrive(
   const client = createClient(connectionString);
   try {
     await client.connect();
-    await client.query("SELECT 1");
-    return true;
+    return await isSchoolDatabaseReady(client);
   } catch {
     return false;
   } finally {
