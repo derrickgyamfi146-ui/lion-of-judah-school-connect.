@@ -15,7 +15,8 @@
     "start:prod": "node dist/index.js",
     "provision:school-member": "node --import tsx src/provision-school-member-cli.ts",
     "test:worker": "node --import tsx --test worker/*.test.ts",
-    "typecheck:worker": "tsc --noEmit -p worker/tsconfig.json"
+    "typecheck:worker": "tsc --noEmit -p worker/tsconfig.json",
+    "issue:initial-admin-activation": "node --import tsx src/issue-initial-admin-activation-cli.ts"
   },
   "dependencies": {
     "jose": "6.2.18",
