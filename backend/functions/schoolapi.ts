@@ -12,7 +12,6 @@ function required(name: string): string {
 }
 
 let handler: ((request: Request) => Promise<Response>) | undefined;
-let pool: Pool | undefined;
 
 function getHandler(): (request: Request) => Promise<Response> {
   if (handler) return handler;
@@ -24,7 +23,7 @@ function getHandler(): (request: Request) => Promise<Response> {
 
   // Neon injects the branch's pooled DATABASE_URL at function runtime.
   // Keep the pool small because function instances can scale independently.
-  pool = new Pool({
+  const pool = new Pool({
     connectionString: databaseUrl,
     max: 3,
     connectionTimeoutMillis: 10_000,
@@ -42,7 +41,7 @@ function getHandler(): (request: Request) => Promise<Response> {
       audience,
     }),
     database: createUserDatabase(pool),
-    readiness: () => isSchoolDatabaseReady(pool!),
+    readiness: () => isSchoolDatabaseReady(pool),
     rateLimitMaxRequests: 600,
     rateLimitWindowMs: 60_000,
     guardianLinkRequestRateLimitMaxRequests: 10,
