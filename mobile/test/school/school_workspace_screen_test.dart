@@ -23,6 +23,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lion of Judah'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('No classes loaded yet'), 300);
     expect(find.text('No classes loaded yet'), findsOneWidget);
     expect(find.text('School fees'), findsOneWidget);
     expect(find.text('School overview'), findsOneWidget);
