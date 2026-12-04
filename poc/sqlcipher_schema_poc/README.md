@@ -4,21 +4,20 @@
 
 This package depends on the production Flutter package by local path and opens the actual `LocalDatabase` implementation at schema version 16. It writes synthetic records to each current table and tests a SQLCipher export using a disposable test key.
 
-## What the emulator test checks
+## What the emulator tests check
 
-- The current production schema is at version 16 and all 16 expected app tables exist.
-- Every table receives synthetic test data, including student/class cache, attendance draft, offline outbox, fees, guardian snapshots, results, preview data, and separately encrypted admission-draft fields.
-- The SQLCipher export preserves table names, index names, row counts and `PRAGMA user_version`.
-- The test reads every row in each of the 17 expected tables, normalizes its column values, and compares the complete synthetic fixture against the SQLCipher export. It also compares the original plaintext source with the same fixture after export.
+The emulator suite completed with **18 tests passed** on 4 December 2026 (workflow run `47298237174`, PR #71 source tree, now merged into `main`).
+
+- The current production schema is at version 16 and all 16 app tables (plus SQLite's `android_metadata` table) are present in the fixture.
+- The schema-export test compares table/index definitions, row counts, user_version and every column value for the synthetic fixture across all 17 expected tables; it also checks the original plaintext source is unchanged.
 - `PRAGMA integrity_check` returns `ok`; `foreign_key_check` returns no rows.
-- Pending attendance and fee operations and the encrypted-admission draft ciphertext remain present.
-- The plaintext original remains readable and unchanged after export.
-- Ordinary SQLite cannot query the encrypted result, and a wrong key is rejected.
+- Pending attendance and fee operations and encrypted-admission draft ciphertext remain present.
+- A separate multi-row test inserts three synthetic rows in each of `cached_students`, `cached_fee_invoices`, `fee_payment_drafts`, `student_result_drafts` and `sync_outbox`. It compares nullable values, empty strings, numeric fields, operation states, receipts and retry metadata after SQLCipher export.
+- A separate WAL-mode test writes a known synthetic marker while WAL is active, verifies the marker is not present in the WAL sidecar bytes, reads the committed row from a second read-only SQLCipher connection while the writer stays open, then closes/reopens and verifies the row and database integrity.
+- Ordinary SQLite cannot query the encrypted export, and a wrong SQLCipher key is rejected.
+- Additional tests cover 256-bit test-key storage in Android secure storage and a journaled same-directory file-promotion helper, including simulated interruption, rollback and key-unavailable recovery.
 
-Additional isolated tests now exercise a randomly generated 256-bit test key through `flutter_secure_storage` and a journaled same-directory file-promotion helper. The helper tests simulated process stops around journal writes, renames and rollback, and keeps the plaintext backup. These tests use disposable keys and synthetic marker files; they do not prove that a real SQLCipher database can be safely promoted through a device crash.
-
-The POC key and data are synthetic. This does not test Android Keystore key recovery after reinstall/device replacement, production key rotation, Android cloud/device-transfer backup and restore, active SQLite WAL/SHM handling during a live app session, physical power loss, or OEM-specific filesystem behavior.
-
+All records and keys in these tests are synthetic and disposable. The successful tests are evidence for schema export, representative multi-row value preservation, synthetic WAL sidecar confidentiality, and a simulated promotion state machine only.
 ## Explicitly not enabled in production
 
 - No SQLCipher dependency is added to the real app's `pubspec.yaml`.
@@ -26,4 +25,4 @@ The POC key and data are synthetic. This does not test Android Keystore key reco
 - No existing phone database is migrated, overwritten or deleted.
 - Do not add real learner, guardian, staff, fee, result or attendance details to this experiment.
 
-The emulator tests are evidence for schema export, synthetic key storage and a simulated file-promotion state machine only. The export test compares all column values for the synthetic records it inserts (one fixture row per expected table); it does not cover a representative multi-row corpus or every possible value/type combination. It is not approval to activate SQLCipher in the app. A production migration still requires integration with an actual existing app database, active WAL/SHM handling, crash/power-loss and physical-device testing, plus school-approved key recovery and backup/restore.
+The emulator tests are evidence for schema export, selected multi-row value preservation, a synthetic SQLCipher WAL sidecar check, test-key storage and a simulated file-promotion state machine only. The five-table multi-row corpus uses three synthetic records per table; it is not a complete broad corpus of all production data or every possible SQLite value/type combination. The WAL test does not exercise migration of an existing live app database while staff are using it, actual power loss, physical-device upgrades, OEM filesystem behavior, production Keystore recovery, or backup/restore to a replacement phone. It is not approval to activate SQLCipher in the app. A production migration still requires those tests plus school-approved key recovery and backup/restore.
