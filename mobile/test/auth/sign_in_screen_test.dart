@@ -214,6 +214,33 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> startMemberInvitationRegistration({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
+  Future<AccountContext> completeMemberInvitationRegistration({
+    required String invitationCode,
+  }) async => AccountContext(
+        user: const SignedInUser(
+          id: 'user-1',
+          displayName: 'School user',
+          accountActive: true,
+        ),
+        memberships: [
+          SchoolMembership(
+            id: 'membership-1',
+            schoolId: 'school-1',
+            schoolName: 'Lion of Judah',
+            role: role,
+            status: MembershipStatus.active,
+          ),
+        ],
+        activeMembershipId: 'membership-1',
+      );
+
+  @override
   Future<AccountContext> refreshAccountContext() async =>
       throw UnimplementedError();
 
