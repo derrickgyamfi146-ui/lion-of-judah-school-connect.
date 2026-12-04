@@ -62,12 +62,18 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   StreamSubscription<bool>? _listeningSubscription;
   bool _listening = false;
   bool _starting = false;
+  bool _ownsSession = false;
 
   @override
   void initState() {
     super.initState();
     _listeningSubscription = _voice.listeningChanges.listen((active) {
-      if (mounted) setState(() => _listening = active);
+      if (mounted) {
+        setState(() {
+          _listening = active;
+          if (!active) _ownsSession = false;
+        });
+      }
     });
   }
 
@@ -82,7 +88,7 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
   @override
   void dispose() {
     _listeningSubscription?.cancel();
-    if (_listening) unawaited(_voice.stopDictation());
+    if (_ownsSession) unawaited(_voice.stopDictation());
     super.dispose();
   }
 
@@ -129,6 +135,7 @@ class _VoiceDictationButtonState extends State<VoiceDictationButton> {
         },
       );
 
+      if (started) _ownsSession = true;
       if (!started && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
