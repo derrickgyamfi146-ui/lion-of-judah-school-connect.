@@ -9,6 +9,15 @@ const nonMemberUrl = process.env.READINESS_TEST_NON_MEMBER_DATABASE_URL;
 const noSetUrl = process.env.READINESS_TEST_NO_SET_DATABASE_URL;
 const adminUrl = process.env.READINESS_TEST_ADMIN_DATABASE_URL;
 
+function asQueryable(client: Client) {
+  return {
+    async query(sql: string) {
+      const result = await client.query(sql);
+      return { rows: result.rows as Record<string, unknown>[] };
+    },
+  };
+}
+
 async function withClient<T>(
   connectionString: string,
   work: (client: Client) => Promise<T>,
@@ -27,7 +36,7 @@ test(
   { skip: !runtimeUrl },
   async () => {
     await withClient(runtimeUrl!, async (client) => {
-      assert.equal(await isSchoolDatabaseReady(client), true);
+      assert.equal(await isSchoolDatabaseReady(asQueryable(client)), true);
     });
   },
 );
@@ -62,7 +71,7 @@ test(
           "ALTER TABLE public.school_classes DISABLE ROW LEVEL SECURITY",
         );
         try {
-          assert.equal(await isSchoolDatabaseReady(runtime), false);
+          assert.equal(await isSchoolDatabaseReady(asQueryable(runtime)), false);
         } finally {
           await admin.query(
             "ALTER TABLE public.school_classes ENABLE ROW LEVEL SECURITY",
