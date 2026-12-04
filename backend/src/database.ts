@@ -12,6 +12,8 @@ export interface UserDatabase {
     identitySubject: string,
     work: (db: Queryable, userId: string) => Promise<T>,
   ): Promise<T>;
+  /** Runs a narrowly scoped, SECURITY DEFINER operation before a new identity is mapped. */
+  withIdentity<T>(work: (db: Queryable) => Promise<T>): Promise<T>;
 }
 
 export function createUserDatabase(pool: Pool): UserDatabase {
@@ -34,6 +36,21 @@ export function createUserDatabase(pool: Pool): UserDatabase {
         }
         await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
         const result = await work(client, userId);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async withIdentity<T>(work: (db: Queryable) => Promise<T>): Promise<T> {
+      const client: PoolClient = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL ROLE school_app_api");
+        const result = await work(client);
         await client.query("COMMIT");
         return result;
       } catch (error) {
