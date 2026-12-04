@@ -32,12 +32,12 @@ class FakeClient {
     if (this.failOn && sql.includes(this.failOn)) {
       throw new Error("synthetic database failure");
     }
-    if (sql.includes("resolve_identity_subject")) {
+    if (sql.includes("pg_roles")) return { rows: [{ ready: true }] };
+    if (sql === "SELECT public.resolve_identity_subject($1) AS user_id") {
       return {
         rows: this.userId ? [{ user_id: this.userId }] : [],
       };
     }
-    if (sql.includes("pg_roles")) return { rows: [{ ready: true }] };
     if (sql === "SELECT synthetic_school_data") {
       return { rows: [{ value: "synthetic-result" }] };
     }
