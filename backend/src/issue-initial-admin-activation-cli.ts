@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { generateAdminActivationCode, hashAdminActivationCode } from "./admin-activation-code.js";
 import { Client } from "pg";
 
 const CONFIRMATION = "ISSUE_NEW_LION_OF_JUDAH_ADMIN_ACTIVATION";
@@ -14,6 +14,7 @@ async function main(): Promise<void> {
   const schoolId = requiredEnvironment("ADMIN_ACTIVATION_SCHOOL_ID");
   const firebaseUid = requiredEnvironment("ADMIN_ACTIVATION_FIREBASE_UID");
   const operatorReference = requiredEnvironment("ADMIN_ACTIVATION_OPERATOR_REFERENCE");
+  const activationCodePepper = requiredEnvironment("ADMIN_ACTIVATION_PEPPER");
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schoolId)) {
     throw new Error("ADMIN_ACTIVATION_SCHOOL_ID must be a valid school UUID.");
@@ -28,8 +29,8 @@ async function main(): Promise<void> {
     throw new Error("TLS cannot be disabled for production activation-code issuance.");
   }
 
-  const activationCode = randomBytes(32).toString("base64url");
-  const codeHash = createHash("sha256").update(activationCode, "utf8").digest("hex");
+  const activationCode = generateAdminActivationCode();
+  const codeHash = hashAdminActivationCode(activationCode, activationCodePepper);
   const client = new Client({
     connectionString: databaseUrl,
     ssl: process.env.ADMIN_ACTIVATION_DB_SSL === "false"
