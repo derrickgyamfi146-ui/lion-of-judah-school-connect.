@@ -42,6 +42,7 @@ void main() {
               admission_number TEXT NOT NULL,
               display_name TEXT NOT NULL,
               class_id TEXT,
+              student_status TEXT NOT NULL DEFAULT 'active',
               updated_at TEXT NOT NULL
             )
           ''');
