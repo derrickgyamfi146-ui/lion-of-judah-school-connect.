@@ -349,6 +349,15 @@ jobs:
       - name: Run API tests
         run: npm test
 
+      - name: Type-check optional Cloudflare Worker adapter
+        run: npm run typecheck:worker
+
+      - name: Test Hyperdrive transaction and identity safeguards
+        run: npm run test:worker
+
+      - name: Bundle optional Cloudflare Worker without deploying
+        run: npx --yes wrangler@4.170.0 deploy --dry-run --config wrangler.jsonc
+
       - name: Validate GitHub Actions workflow YAML
         run: |
           ruby -e 'require "yaml"; Dir.glob("../.github/workflows/*.yml").each { |file| YAML.parse_file(file); puts "Valid YAML: #{file}" }'

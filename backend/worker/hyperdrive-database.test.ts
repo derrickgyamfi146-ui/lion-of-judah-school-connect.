@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { UnknownAccountError } from "../src/database.js";
+import {
+  createHyperdriveUserDatabase,
+  probeHyperdrive,
+  type HyperdrivePgClientFactory,
+} from "./hyperdrive-database.js";
+
+interface QueryCall {
+  sql: string;
+  values?: unknown[];
+}
+
+class FakeClient {
+  readonly calls: QueryCall[] = [];
+  connected = false;
+  ended = false;
+  userId: string | null = "internal-user-1";
+  failOn?: string;
+
+  async connect(): Promise<void> {
+    this.connected = true;
+  }
+
+  async query(
+    sql: string,
+    values?: unknown[],
+  ): Promise<{ rows: Record<string, unknown>[] }> {
+    this.calls.push({ sql, ...(values ? { values } : {}) });
+    if (this.failOn && sql === this.failOn) {
+      throw new Error("synthetic database failure");
+    }
+    if (sql.includes("resolve_identity_subject")) {
+      return {
+        rows: this.userId ? [{ user_id: this.userId }] : [],
+      };
+    }
+    if (sql === "SELECT 1") return { rows: [{ result: 1 }] };
+    if (sql === "SELECT synthetic_school_data") {
+      return { rows: [{ value: "synthetic-result" }] };
+    }
+    return { rows: [] };
+  }
+
+  async end(): Promise<void> {
+    this.ended = true;
+  }
+}
+
+function factoryFor(client: FakeClient, urls: string[]): HyperdrivePgClientFactory {
+  return (connectionString) => {
+    urls.push(connectionString);
+    return client;
+  };
+}
+
+test("preserves the runtime role and authenticated user transaction context", async () => {
+  const client = new FakeClient();
+  const urls: string[] = [];
+  const database = createHyperdriveUserDatabase(
+    "postgres://synthetic-user:synthetic-password@db.example.invalid/school",
+    factoryFor(client, urls),
+  );
+
+  const result = await database.withUser(
+    "firebase-uid-synthetic",
+    async (db, userId) => {
+      assert.equal(userId, "internal-user-1");
+      const query = await db.query("SELECT synthetic_school_data");
+      return query.rows[0]?.value;
+    },
+  );
+
+  assert.equal(result, "synthetic-result");
+  assert.deepEqual(urls, [
+    "postgres://synthetic-user:synthetic-password@db.example.invalid/school",
+  ]);
+  assert.deepEqual(
+    client.calls.map((call) => call.sql),
+    [
+      "BEGIN",
+      "SET LOCAL ROLE school_app_api",
+      "SELECT public.resolve_identity_subject($1) AS user_id",
+      "SELECT set_config('app.user_id', $1, true)",
+      "SELECT synthetic_school_data",
+      "COMMIT",
+    ],
+  );
+  assert.deepEqual(client.calls[2]?.values, ["firebase-uid-synthetic"]);
+  assert.deepEqual(client.calls[3]?.values, ["internal-user-1"]);
+  assert.equal(client.connected, true);
+  assert.equal(client.ended, true);
+});
+
+test("rolls back and rejects an identity not provisioned in the school database", async () => {
+  const client = new FakeClient();
+  client.userId = null;
+  const database = createHyperdriveUserDatabase(
+    "postgres://synthetic-invalid-user",
+    factoryFor(client, []),
+  );
+
+  await assert.rejects(
+    () =>
+      database.withUser("firebase-uid-not-provisioned", async () => {
+        throw new Error("The work callback must not run.");
+      }),
+    UnknownAccountError,
+  );
+
+  assert.ok(client.calls.some((call) => call.sql === "ROLLBACK"));
+  assert.ok(!client.calls.some((call) => call.sql === "COMMIT"));
+  assert.equal(client.ended, true);
+});
+
+test("rolls back if route work fails and preserves the original error", async () => {
+  const client = new FakeClient();
+  const database = createHyperdriveUserDatabase(
+    "postgres://synthetic-user",
+    factoryFor(client, []),
+  );
+  const expectedError = new Error("synthetic route failure");
+
+  await assert.rejects(
+    () =>
+      database.withUser("firebase-uid-synthetic", async () => {
+        throw expectedError;
+      }),
+    (error: unknown) => error === expectedError,
+  );
+
+  assert.ok(client.calls.some((call) => call.sql === "ROLLBACK"));
+  assert.ok(!client.calls.some((call) => call.sql === "COMMIT"));
+  assert.equal(client.ended, true);
+});
+
+test("probes Hyperdrive with a short query and closes the client", async () => {
+  const client = new FakeClient();
+  const ready = await probeHyperdrive(
+    "postgres://synthetic-health-check",
+    factoryFor(client, []),
+  );
+
+  assert.equal(ready, true);
+  assert.deepEqual(
+    client.calls.map((call) => call.sql),
+    ["SELECT 1"],
+  );
+  assert.equal(client.ended, true);
+});
+
+test("reports Hyperdrive as not ready when the probe fails", async () => {
+  const client = new FakeClient();
+  client.failOn = "SELECT 1";
+  const ready = await probeHyperdrive(
+    "postgres://synthetic-health-check",
+    factoryFor(client, []),
+  );
+
+  assert.equal(ready, false);
+  assert.equal(client.ended, true);
+});
+
+test("refuses an empty Hyperdrive connection string", () => {
+  assert.throws(
+    () => createHyperdriveUserDatabase("  ", factoryFor(new FakeClient(), [])),
+    /connection string is required/,
+  );
+});

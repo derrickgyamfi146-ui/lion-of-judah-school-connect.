@@ -69,3 +69,18 @@ The API login must be a separate non-owner role that is a member of `school_app_
 ## Free hosting limitation
 
 A Docker image is a portable package, not a hosting service. It still needs an always-available machine and PostgreSQL database. This repository does not select or activate a paid provider, add billing, or promise that a free host will be unlimited or available forever. If no continuously available host is approved, records can remain local drafts, but shared multi-device school data cannot be promised.
+
+## Optional Cloudflare Workers + Hyperdrive evaluation
+
+An isolated Worker entry point is available at `backend/worker/worker.ts`. It reuses the existing REST routes and JWT verifier, and uses a new `pg.Client` for each request through a Cloudflare Hyperdrive binding. The existing Node/Docker service remains unchanged.
+
+This is an **evaluation template only**:
+- `backend/wrangler.jsonc` contains an all-zero placeholder Hyperdrive ID and `workers_dev` is disabled. Replace the ID only after an approved Hyperdrive connection exists.
+- The Hyperdrive connection must use a dedicated database login that is a member of `school_app_api`, not the schema owner, table owner, superuser or an RLS-bypass role.
+- Supply `AUTH_JWKS_URL`, `AUTH_ISSUER` and `AUTH_AUDIENCE` as protected Worker settings/secrets. Do not write secrets to this repository or the APK.
+- Add shared edge-level rate limiting. The API's in-memory limiter is isolate-local and is not a global limit across Worker instances.
+- Cloudflare Workers Free currently has a 10 ms CPU limit per HTTP request. Profile token verification and larger attendance payloads against this limit before considering a pilot. A Worker that regularly exceeds its CPU allowance is not an acceptable school API.
+- Neon Free currently has low storage, compute and network quotas, scales compute to zero after inactivity and offers only a short restore window. It is not a substitute for independent encrypted off-site backups and a rehearsed recovery process.
+- Test database wake-up, connection recovery, role isolation, tenant isolation, idempotency, rate limiting, concurrency, CPU use, backup and restore using synthetic data only.
+
+CI type-checks and tests the Hyperdrive transaction adapter and runs a Wrangler dry-run bundle. It does not create a Hyperdrive resource, connect a database, upload secrets, deploy a Worker, configure DNS or approve a data-hosting region.

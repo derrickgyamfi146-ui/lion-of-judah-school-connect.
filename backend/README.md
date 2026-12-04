@@ -4,6 +4,8 @@ This folder contains the first trusted API implementation, PostgreSQL schema and
 
 See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the hardened Docker image, required environment, database migration order and host security checklist. The image is packaging only; no production host is configured.
 
+An optional Cloudflare Workers entry point is being evaluated under `worker/` with a Hyperdrive-backed PostgreSQL adapter. It is separate from the Node/Docker entry point and is not a live deployment. Its deployment template uses a placeholder Hyperdrive ID; do not deploy it until a real runtime-only Hyperdrive binding, edge rate limits, school-approved hosting and tested backup/recovery are configured.
+
 ## API implemented
 
 The Node.js 22 + TypeScript service is in `src/`.
