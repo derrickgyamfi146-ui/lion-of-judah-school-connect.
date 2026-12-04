@@ -14,6 +14,7 @@ import 'guardian_link_management_screen.dart';
 import 'school_member_management_screen.dart';
 import 'staff_directory_screen.dart';
 import 'student_admissions_screen.dart';
+import 'timetable_calendar_preview_screen.dart';
 import '../attendance/attendance_register_screen.dart';
 import '../attendance/attendance_review_screen.dart';
 import '../attendance/attendance_sync_tile.dart';
@@ -348,6 +349,20 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
                     subtitle: Text(
                       'You can still open the school tools allowed for your account. '
                       'Reconnect to the approved school service and refresh the class list.',
+                    ),
+                  ),
+                ),
+              if ([SchoolRole.schoolAdmin, SchoolRole.teacher].contains(membership.role))
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.calendar_month_outlined)),
+                    title: const Text('Timetable & calendar'),
+                    subtitle: const Text('View the school timetable and approved dates'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const TimetableCalendarPreviewScreen(),
+                      ),
                     ),
                   ),
                 ),
