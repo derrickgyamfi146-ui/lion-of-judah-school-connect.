@@ -33,9 +33,16 @@ The workflow intentionally fails closed when any setting is missing or any gate 
 
 ## Signing-key custody
 
-The permanent keystore is the app's update identity. Keep an encrypted offline backup under school-controlled custody, with the recovery password stored separately. Restrict GitHub environment access to authorized release operators. Never commit the keystore, passwords, base64 contents, or `key.properties` to the repository; never print them in build logs.
+The permanent keystore is the app's update identity for the selected distribution path. Keep an encrypted offline backup under school-controlled custody, with the recovery password stored separately. Restrict GitHub environment access to authorized release operators. Never commit the keystore, passwords, base64 contents, or `key.properties` to the repository; never print them in build logs.
 
 Do not generate a replacement key as a troubleshooting shortcut. A different signing identity can prevent updates over the installed app. Before the first production release, verify the keystore backup and recovery process with the authorized school operator.
+
+Choose the installation/distribution path before the first production install:
+
+- **Direct APK distribution:** the APKs built by this workflow are signed with the configured keystore. Every future direct APK intended to update those installations must be signed with the same key and use a higher version code.
+- **Google Play distribution:** the AAB is signed with the configured upload key. If Google Play App Signing is enabled with a different app-signing key, Google Play will sign delivered APKs with that Play-held key. A direct APK signed with the upload key is not automatically interchangeable with the Play-delivered app. Do not promise switching a phone from direct APK installation to Play installation as an in-place update unless the app-signing key arrangement has been deliberately configured and tested.
+
+The first production-signed installation may also not update over an earlier debug APK installed with the debug certificate. Treat that as a one-time preview-to-production transition; after the first install from the permanent production signing identity, subsequent releases should update in place.
 
 ## Build behavior
 
@@ -43,7 +50,8 @@ Do not generate a replacement key as a troubleshooting shortcut. A different sig
 - It checks the permanent application ID before signing.
 - It uses a monotonically increasing CI build number so subsequent Android releases can be installed as updates.
 - It embeds the approved HTTPS API base URL at build time.
-- It produces an AAB for a later Play Store release and an APK for controlled direct installation.
+- It produces an AAB for a later Play Store upload and an APK for controlled direct installation; their signing behavior must follow the chosen path above.
+- It installs the same Android NDK version used by the tested debug-build workflow and caches Gradle dependencies with the open-source basic cache provider.
 - Temporary signing material is deleted from the runner after the build, including on failure.
 
 A successful signed build does not prove physical-device installation, Google Play approval, backend availability, or data migration readiness. Test the signed APK as an in-place update on a supported phone before distribution.
