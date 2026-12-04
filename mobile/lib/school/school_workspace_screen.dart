@@ -247,6 +247,10 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(membership.schoolName),
+        centerTitle: false,
+        backgroundColor: const Color(0xFFFFFBFB),
+        foregroundColor: const Color(0xFF8E2430),
+        elevation: 0,
         actions: [
           if (widget.onSignOut != null)
             IconButton(
@@ -279,14 +283,86 @@ class _SchoolWorkspaceScreenState extends State<SchoolWorkspaceScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text('School workspace',
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 6),
-              Text(
-                'Welcome, ${widget.session.account?.user.displayName.isNotEmpty == true ? widget.session.account!.user.displayName : 'school team'}. '
-                'Choose an available school task below.',
+              Container(
+                key: const Key('school-workspace-welcome'),
+                padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF8E2430),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: Colors.white,
+                          child: Icon(
+                            Icons.school_rounded,
+                            color: Color(0xFF8E2430),
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'LION OF JUDAH INTERNATIONAL SCHOOL',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .7,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Welcome, ${widget.session.account?.user.displayName.isNotEmpty == true ? widget.session.account!.user.displayName : 'school team'}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      membership.role == SchoolRole.schoolAdmin
+                          ? 'Administrator workspace'
+                          : 'Teacher workspace',
+                      style: const TextStyle(
+                        color: Color(0xFFFFE8E8),
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Row(
+                      children: [
+                        Icon(Icons.verified_user_outlined,
+                            color: Color(0xFFFFE8E8), size: 16),
+                        SizedBox(width: 6),
+                        Text(
+                          'Signed in with your approved school access',
+                          style: TextStyle(
+                            color: Color(0xFFFFE8E8),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 18),
+              Text(
+                'Your school tools',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: const Color(0xFF29252A),
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 10),
               if (membership.role == SchoolRole.schoolAdmin)
                 FutureBuilder<int>(
                   future: _cachedStudentCountFuture,
