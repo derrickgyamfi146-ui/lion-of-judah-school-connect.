@@ -76,7 +76,9 @@ class SecureAuthRepository implements AuthRepository {
         }
       }
 
-      return await _schoolApi.fetchAccountContext();
+      final account = await _schoolApi.fetchAccountContext();
+      _requireUsableAccount(account);
+      return account;
     } on Object {
       await _tokenStore.clear();
       rethrow;
@@ -97,7 +99,9 @@ class SecureAuthRepository implements AuthRepository {
       final refreshed = await _identityProvider.refresh(current);
       _requireTokens(refreshed);
       await _tokenStore.write(refreshed);
-      return await _schoolApi.fetchAccountContext();
+      final account = await _schoolApi.fetchAccountContext();
+      _requireUsableAccount(account);
+      return account;
     } on AuthFailure catch (error) {
       if (error.code == AuthFailureCode.sessionExpired ||
           error.code == AuthFailureCode.accountDisabled ||
@@ -120,6 +124,15 @@ class SecureAuthRepository implements AuthRepository {
       await _identityProvider.signOut(current);
     } finally {
       await _tokenStore.clear();
+    }
+  }
+
+  void _requireUsableAccount(AccountContext account) {
+    if (!account.canEnterSchoolApp || account.user.id.trim().isEmpty) {
+      throw const AuthFailure(
+        AuthFailureCode.membershipUnavailable,
+        'This account has no active school access. Contact the school administrator.',
+      );
     }
   }
 
