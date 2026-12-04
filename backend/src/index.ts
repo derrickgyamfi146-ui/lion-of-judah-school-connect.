@@ -30,7 +30,7 @@ const server = createApiServer({
 
 const port = Number(process.env.PORT ?? "8080");
 server.listen(port, "0.0.0.0", () => {
-  process.stdout.write(`School Connect API listening on port ${port}\\n`);
+  process.stdout.write(`School Connect API listening on port ${port}\n`);
 });
 
 async function shutdown(): Promise<void> {
