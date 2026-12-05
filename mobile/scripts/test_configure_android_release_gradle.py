@@ -1,4 +1,3 @@
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,16 +26,6 @@ android {{
 }}
 '''
 
-VALID_FIREBASE = json.dumps({
-    "client": [{
-        "client_info": {
-            "android_client_info": {
-                "package_name": EXPECTED_APPLICATION_ID
-            }
-        }
-    }]
-})
-
 TEST_ENV = {
     "ANDROID_KEYSTORE_FILE": "/tmp/test-school-upload-key.jks",
     "ANDROID_STORE_PASSWORD": "not-a-real-production-password",
@@ -49,7 +38,6 @@ class ConfigureAndroidReleaseGradleTests(unittest.TestCase):
     def test_dry_run_checks_identity_and_returns_release_configuration(self):
         configured = configure_release_signing(
             VALID_GRADLE,
-            VALID_FIREBASE,
             {},
             apply=False,
         )
@@ -66,7 +54,7 @@ class ConfigureAndroidReleaseGradleTests(unittest.TestCase):
             "gh.example.different_school_app",
         )
         with self.assertRaisesRegex(ReleaseConfigurationError, "namespace/application ID"):
-            configure_release_signing(changed, VALID_FIREBASE, {}, apply=False)
+            configure_release_signing(changed, {}, apply=False)
 
     def test_rejects_firebase_package_mismatch(self):
         firebase = json.dumps({
@@ -77,7 +65,7 @@ class ConfigureAndroidReleaseGradleTests(unittest.TestCase):
             }]
         })
         with self.assertRaisesRegex(ReleaseConfigurationError, "Firebase Android package"):
-            configure_release_signing(VALID_GRADLE, firebase, {}, apply=False)
+            configure_release_signing(VALID_GRADLE, {}, apply=False)
 
     def test_rejects_unknown_gradle_release_signing_structure(self):
         changed = VALID_GRADLE.replace(
@@ -103,7 +91,6 @@ class ConfigureAndroidReleaseGradleTests(unittest.TestCase):
             with self.assertRaisesRegex(ReleaseConfigurationError, "keystore is missing"):
                 configure_release_signing(
                     VALID_GRADLE,
-                    VALID_FIREBASE,
                     env,
                     apply=True,
                 )
