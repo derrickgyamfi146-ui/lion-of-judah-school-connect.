@@ -251,7 +251,17 @@ class SupabaseIdentityProviderSessionClient
   }
 
   bool _looksLikeEmail(String value) =>
-      RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(value);
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+
+}
+
+/// Uses the Supabase SDK's refreshed access token for every trusted API call.
+SchoolApiClient createSupabaseSchoolApiClient({required Uri baseUri, required SupabaseIdentityProviderSessionClient identityProvider}) {
+  return SchoolApiClient(
+    baseUri: baseUri,
+    accessTokenProvider: identityProvider.freshAccessToken,
+  );
+}
+).hasMatch(value);
 }
 
 /// Uses the Supabase SDK's refreshed access token for every trusted API call.
