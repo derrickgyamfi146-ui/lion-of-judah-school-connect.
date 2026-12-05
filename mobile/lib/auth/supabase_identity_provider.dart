@@ -58,7 +58,7 @@ class SupabaseIdentityProviderSessionClient
   }
 
   @override
-  Future<SessionTokens> createAccount({
+  Future<SessionTokens?> createAccount({
     required String email,
     required String password,
   }) async {
@@ -81,20 +81,11 @@ class SupabaseIdentityProviderSessionClient
         password: password,
       );
       final session = response.session;
-      if (session == null) {
-        // Supabase intentionally withholds a session when email confirmation
-        // is enabled. The user must verify, then sign in before redeeming the
-        // school's one-time invitation.
-        throw const AuthFailure(
-          AuthFailureCode.emailNotVerified,
-          'Your account was created. Check your email, verify the address, then sign in to finish joining the school.',
-        );
-      }
-      if (response.user?.emailConfirmedAt == null) {
-        throw const AuthFailure(
-          AuthFailureCode.emailNotVerified,
-          'Your account was created. Verify your email address before continuing.',
-        );
+      // When email confirmation is enabled, Supabase deliberately returns no
+      // session until the person clicks the email link. The invitation screen
+      // will ask them to sign in after verification before redeeming the code.
+      if (session == null || response.user?.emailConfirmedAt == null) {
+        return null;
       }
       return _tokensFor(session);
     } on AuthFailure {
@@ -113,8 +104,52 @@ class SupabaseIdentityProviderSessionClient
   Future<SessionTokens> signInForInvitation({
     required String email,
     required String password,
-  }) =>
-      signIn(identifier: email, password: password);
+  }) async {
+    final normalizedEmail = email.trim();
+    try {
+      final response = await _client.auth.signInWithPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+      final user = response.user;
+      final session = response.session;
+      if (user == null || session == null) {
+        throw const AuthFailure(
+          AuthFailureCode.sessionExpired,
+          'Sign in again to continue.',
+        );
+      }
+      if (user.emailConfirmedAt == null) {
+        await _client.auth.resend(
+          type: OtpType.signup,
+          email: normalizedEmail,
+        );
+        throw const AuthFailure(
+          AuthFailureCode.emailNotVerified,
+          'Your email is not verified yet. We sent another verification email. Open it, then return and continue.',
+        );
+      }
+      return _tokensFor(session);
+    } on AuthFailure {
+      rethrow;
+    } on AuthException catch (error) {
+      if (error.message.toLowerCase().contains('email not confirmed')) {
+        try {
+          await _client.auth.resend(
+            type: OtpType.signup,
+            email: normalizedEmail,
+          );
+        } on AuthException {
+          // Preserve the original unverified-email message.
+        }
+        throw const AuthFailure(
+          AuthFailureCode.emailNotVerified,
+          'Your email is not verified yet. We sent a verification email if this address can receive one. Open it, then return and continue.',
+        );
+      }
+      throw _mapError(error);
+    }
+  }
 
   @override
   Future<SessionTokens> refreshVerifiedEmailSession() async {
