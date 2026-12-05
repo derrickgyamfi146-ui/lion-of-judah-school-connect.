@@ -15,7 +15,7 @@ abstract interface class IdentityProviderSessionClient {
     required String password,
   });
 
-  Future<SessionTokens> createAccount({
+  Future<SessionTokens?> createAccount({
     required String email,
     required String password,
   });
@@ -109,8 +109,10 @@ class SecureAuthRepository implements AuthRepository {
         email: email,
         password: password,
       );
-      _requireTokens(tokens);
-      await _tokenStore.write(tokens);
+      if (tokens != null) {
+        _requireTokens(tokens);
+        await _tokenStore.write(tokens);
+      }
     } on AuthFailure {
       rethrow;
     } catch (_) {
