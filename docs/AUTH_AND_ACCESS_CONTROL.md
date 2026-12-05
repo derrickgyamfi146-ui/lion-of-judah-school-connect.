@@ -44,7 +44,7 @@ Do not create a universal shared admin password or a shared PIN that grants acce
 7. School administrators can disable an account or membership. A revoked account must be rejected at the next server request/sync.
 8. If a device is lost, an administrator can revoke its sessions. Offline access cannot be remotely revoked until that device reconnects; therefore local cache must be minimized and protected by the device lock.
 
-Development provider selected: Firebase Authentication email/password on the Spark no-cost plan, subject to current quotas and terms. This selection does not mean a Firebase project or production service has been configured. SMS authentication and public self-service registration are excluded. See `FIREBASE_SETUP.md` for exact setup and release gates.
+Development provider selected: Supabase Auth email/password. The project has been created and the Flutter adapter is in source, but no production API/database is deployed. Configure email confirmation and keep school-role assignment server-controlled. Supabase plan quotas and inactivity policies apply; free service is not guaranteed forever. See `SUPABASE_MIGRATION.md` for configuration and release gates.
 
 ## 4. Authorization checks
 
@@ -235,4 +235,4 @@ The existing sign-in form currently collects an identifier and password for an i
 
 ## One-time first school administrator bootstrap (3 December 2026)
 
-A trusted operator-only CLI is now implemented at `backend/src/bootstrap-initial-admin-cli.ts`, with transactional logic in `backend/src/initial-admin-bootstrap.ts`. It maps a school-approved Firebase UID to the first active `school_admin` membership; it is not exposed over HTTP. The command requires a schema-owner/operator connection, refuses the runtime `school_app_api` role, acquires a transaction advisory lock, refuses any database with an existing school/account/membership, and creates the school, account, membership and audit event atomically. PostgreSQL CI covers successful provisioning and rejection of a second attempt. The tool has not been run against production because no production database exists. See `INITIAL_ADMIN_BOOTSTRAP.md` for the operator procedure.
+A trusted operator-only CLI is now implemented at `backend/src/bootstrap-initial-admin-cli.ts`, with transactional logic in `backend/src/initial-admin-bootstrap.ts`. It maps a school-approved Supabase Auth user UUID to the first pending `school_admin` membership; it is not exposed over HTTP. The command requires a schema-owner/operator connection, refuses the runtime `school_app_api` role, acquires a transaction advisory lock, refuses any database with an existing school/account/membership, and creates the school, account, membership and audit event atomically. PostgreSQL CI covers successful provisioning and rejection of a second attempt. The tool has not been run against production because no production database exists. See `INITIAL_ADMIN_BOOTSTRAP.md` for the operator procedure.
