@@ -46,6 +46,10 @@ class _MemberInvitationAcceptScreenState
 
   Future<void> _createAccount() async {
     if (_submitting || !_formKey.currentState!.validate()) return;
+    if (_confirmPassword.text != _password.text) {
+      setState(() => _error = 'The passwords do not match.');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -243,9 +247,7 @@ class _MemberInvitationAcceptScreenState
                         prefixIcon: Icon(Icons.lock_reset_outlined),
                         border: OutlineInputBorder(),
                       ),
-                      validator: (value) => value == _password.text
-                          ? null
-                          : 'The passwords do not match.',
+                      validator: (_) => null,
                     ),
                     if (_verificationSent) ...[
                       const SizedBox(height: 12),
