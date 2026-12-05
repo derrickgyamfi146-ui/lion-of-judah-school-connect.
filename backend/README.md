@@ -18,7 +18,7 @@ The Node.js 22 + TypeScript service is in `src/`.
 - GHS fee invoice listing/creation and manual payment recording with balance guards and idempotent receipts.
 - Guardian child-link requests, administrator verification and parent-to-school contact requests/replies.
 - Foundational results and teaching-assignment endpoints; the administrator-only staff directory shows teacher and non-teaching staff profiles, and supports audited employment-status changes separately from school membership/sign-in access. Teachers with active class assignments must have those assignments archived before employment can be suspended or ended. This does not constitute a complete HR module.
-- Administrator-only school-member directory, membership suspension/revocation, and school-managed single-use invitations for teachers, guardians and staff. Invitations expire after seven days, store only SHA-256 hashes, can be revoked before acceptance, and are audited. Recipients create or use a Firebase account, verify their email, and redeem the code once; the signed Firebase identity is mapped to the role encoded in the invitation. Student invitations, account reactivation and full session-revocation lifecycle are not provided.
+- Administrator-only school-member directory, membership suspension/revocation, and school-managed single-use invitations for teachers, guardians and staff. Invitations expire after seven days, store only SHA-256 hashes, can be revoked before acceptance, and are audited. Recipients create or use a Supabase Auth account, verify their email, and redeem the code once; the signed Supabase Auth identity is mapped to the role encoded in the invitation. Student invitations, account reactivation and full session-revocation lifecycle are not provided.
 
 Authentication validates bearer JWTs against a configured JWKS endpoint, issuer and audience. The API takes the identity subject from the validated token, resolves it to an internal account, and establishes a transaction-scoped PostgreSQL role and user context. It never accepts a user ID from the request as identity.
 
@@ -32,7 +32,7 @@ Authentication validates bearer JWTs against a configured JWKS endpoint, issuer 
 - `PORT`: optional HTTP port (default 8080).
 - `DB_POOL_SIZE`: optional connection pool size (default 5).
 
-The selected client identity provider is Firebase Authentication email/password, but no production API, database, hosting service or credentials have been deployed. Before the API can authenticate a real user, the school must approve the account and the verified Firebase UID must be provisioned into `user_accounts.identity_subject` and linked to an active school membership.
+The selected client identity provider is Supabase Authentication email/password, but no production API, database, hosting service or credentials have been deployed. Before the API can authenticate a real user, the school must approve the account and the verified Supabase Auth user UUID must be provisioned into `user_accounts.identity_subject` and linked to an active school membership.
 
 ## Database migrations
 
@@ -63,18 +63,18 @@ GitHub Actions runs Flutter checks, TypeScript type checks, API route tests, Ope
 
 ## First administrator provisioning
 
-See `docs/INITIAL_ADMIN_BOOTSTRAP.md`. The command is `npm run bootstrap:initial-admin`; it requires a separate database-owner/operator connection, a school-approved Firebase UID, explicit confirmation, an empty database and TLS. It is not an HTTP endpoint, must never use the mobile/API runtime database credentials, and must not be run against production until the school authorizes the administrator and hosting.
+See `docs/INITIAL_ADMIN_BOOTSTRAP.md`. The command is `npm run bootstrap:initial-admin`; it requires a separate database-owner/operator connection, a school-approved Supabase Auth user UUID, explicit confirmation, an empty database and TLS. It is not an HTTP endpoint, must never use the mobile/API runtime database credentials, and must not be run against production until the school authorizes the administrator and hosting.
 
 
 ## Additional teacher, guardian and staff provisioning
 
-The operator command is `npm run provision:school-member`. It is separate from the first-school bootstrap and must run from a trusted environment with a temporary database-owner connection. The Firebase account must already have been created and its exact UID copied from Firebase Authentication.
+The operator command is `npm run provision:school-member`. It is separate from the first-school bootstrap and must run from a trusted environment with a temporary database-owner connection. The Supabase Auth account must already have been created and its exact UID copied from Supabase Authentication.
 
 Required environment variables:
 
 - `PROVISION_DATABASE_URL`: protected owner/operator PostgreSQL connection with verified TLS.
 - `PROVISION_SCHOOL_ID`: UUID of the active school.
-- `PROVISION_FIREBASE_UID`: exact UID of the pre-created Firebase identity.
+- `PROVISION_SUPABASE_USER_ID`: exact Supabase Auth user UUID of the pre-created identity.
 - `PROVISION_DISPLAY_NAME`: school-approved display name.
 - `PROVISION_ROLE`: only `teacher`, `guardian`, or `staff`; this command refuses `school_admin` and `student`.
 - `PROVISION_SCHOOL_APPROVAL_REFERENCE`: reference to the school's written/recorded authorization, verified by the operator outside the CLI.
@@ -86,9 +86,9 @@ Then run `npm run provision:school-member`.
 
 The CLI records the approval and operator references in the audit event but **does not cryptographically validate an approval document or prove who typed the command**. The operator must verify the school authorization using the school's own process before running it. The operation refuses the runtime API database role, requires ownership of the school/account/membership/staff/audit tables, uses a transaction and per-school/UID advisory lock, and never changes a conflicting, disabled, suspended or revoked account. Matching active retries do not duplicate audit records.
 
-It creates no password or Firebase account and sends no invitation. A guardian membership does not create or verify a child link. A teacher membership does not assign a class or subject. Those require separate school-approved workflows. It does not provide routine account disablement, membership revocation or session revocation.
+It creates no password or Supabase Auth account and sends no invitation. A guardian membership does not create or verify a child link. A teacher membership does not assign a class or subject. Those require separate school-approved workflows. It does not provide routine account disablement, membership revocation or session revocation.
 
-The operator utility and its implementation are excluded from the production API bundle and Docker image. Do not put Firebase service-account credentials or database URLs into source code, the APK or chat.
+The operator utility and its implementation are excluded from the production API bundle and Docker image. Do not put Supabase secret keys or database URLs into source code, the APK or chat.
 
 ## JWT validation and revocation
 
