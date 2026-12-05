@@ -10,7 +10,7 @@ import {
 const baseInput: ProvisionSchoolMemberInput = {
   schoolId: "10000000-0000-4000-8000-000000000001",
   displayName: "Synthetic Teacher",
-  firebaseUid: "synthetic-teacher-firebase-uid",
+  supabaseUserId: "20000000-0000-4000-8000-000000000001",
   role: "teacher",
   schoolApprovalReference: "Synthetic approval record CI-001",
   operatorReference: "Synthetic operator CI",
@@ -106,8 +106,8 @@ test("requires a staff number for teachers and staff but not guardians", () => {
 test("rejects invalid UUIDs and control characters", () => {
   assert.throws(() => validateProvisionSchoolMemberInput({ ...baseInput, schoolId: "not-a-uuid" }), /UUID/);
   assert.throws(
-    () => validateProvisionSchoolMemberInput({ ...baseInput, firebaseUid: "target\nuid" }),
-    /Firebase UID/,
+    () => validateProvisionSchoolMemberInput({ ...baseInput, supabaseUserId: "target\nuid" }),
+    /Supabase user ID/,
   );
   assert.throws(
     () => validateProvisionSchoolMemberInput({ ...baseInput, schoolApprovalReference: " " }),
@@ -145,7 +145,7 @@ test("creates guardian membership without creating or verifying child link", asy
   const result = await provisionSchoolMember(db, {
     ...withoutStaffNumber,
     displayName: "Synthetic Guardian",
-    firebaseUid: "synthetic-guardian-firebase-uid",
+    supabaseUserId: "20000000-0000-4000-8000-000000000002",
     role: "guardian",
   });
   assert.equal(result.role, "guardian");
