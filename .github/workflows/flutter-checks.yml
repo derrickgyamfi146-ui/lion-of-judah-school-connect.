@@ -74,42 +74,7 @@ jobs:
       - name: Configure Android voice permissions
         run: python3 scripts/configure_android_voice_permissions.py
 
-      - name: Configure Firebase Android client
-        run: |
-          set -e
-          test -f firebase/google-services.json
-          mkdir -p android/app
-          cp firebase/google-services.json android/app/google-services.json
-          if [ -f android/settings.gradle.kts ]; then
-            python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/settings.gradle.kts")
-          s = p.read_text()
-          marker = 'plugins {'
-          plugin = '    id("com.google.gms.google-services") version "4.4.4" apply false'
-          if plugin not in s:
-              if marker not in s:
-                  raise SystemExit("Gradle settings plugins block not found")
-              s = s.replace(marker, marker + "\n" + plugin, 1)
-              p.write_text(s)
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
-          app_plugin = '    id("com.google.gms.google-services")'
-          if app_plugin not in s:
-              if marker not in s:
-                  raise SystemExit("App Gradle plugins block not found")
-              s = s.replace(marker, marker + "\n" + app_plugin, 1)
-              p.write_text(s)
-          PY
-          elif [ -f android/settings.gradle ] && [ -f android/app/build.gradle ]; then
-            echo "Groovy Gradle template detected; Firebase plugin wiring is not yet supported by this workflow." >&2
-            exit 1
-          else
-            echo "Gradle files were not generated" >&2
-            exit 1
-          fi
-
-      - name: Verify stable Android application ID and Firebase client
+      - name: Verify stable Android application ID
         run: python3 scripts/configure_android_release_gradle.py
       - name: Set Android minimum SDK
         run: |
