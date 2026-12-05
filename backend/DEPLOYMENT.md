@@ -10,7 +10,7 @@ Status: deployment packaging only. **No host, production database, domain, secre
 - Includes only the compiled API. SQL migrations and the one-time database-owner bootstrap CLI are intentionally not shipped in the runtime image.
 - Exposes port 8080 inside the container.
 - Provides `/health` for process health and `/ready` only when PostgreSQL is reachable, the latest required school tables and identity resolver exist, the runtime login can assume `school_app_api`, neither role is superuser or has `BYPASSRLS`, neither role owns protected school tables, and row-level security is enabled on every protected table.
-- Does not contain database passwords, Firebase service-account keys or any other environment secrets.
+- Does not contain database passwords, Supabase secret/service-role keys or any other environment secrets.
 
 ## Build locally or in a trusted build service
 
@@ -35,11 +35,11 @@ The workflow fails closed when any variable is missing or is not exactly `true`.
 Supply these values through the host's protected environment/secret manager, not as Dockerfile build arguments and not inside GitHub:
 
 - `DATABASE_URL`: PostgreSQL connection string for the restricted API login.
-- `AUTH_JWKS_URL`: Firebase token public-key endpoint:
-  `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`
+- `AUTH_JWKS_URL`: Supabase JWT public-key endpoint:
+  `https://iofpbswuowyujmgwxvds.supabase.co/auth/v1/.well-known/jwks.json`
 - `AUTH_ISSUER`: exact issuer:
-  `https://securetoken.google.com/lion-of-judah-school-connect`
-- `AUTH_AUDIENCE`: `lion-of-judah-school-connect`
+  `https://iofpbswuowyujmgwxvds.supabase.co/auth/v1`
+- `AUTH_AUDIENCE`: `authenticated`
 - `ADMIN_ACTIVATION_PEPPER`: protected secret of at least 32 random bytes, used to HMAC the short first-administrator PIN. It must exactly match `BOOTSTRAP_ADMIN_ACTIVATION_PEPPER` when the trusted bootstrap CLI runs. For the Cloudflare Worker, set it with `wrangler secret put ADMIN_ACTIVATION_PEPPER`.
 - `PORT`: optional, default 8080.
 - `DB_POOL_SIZE`: optional, default 5.
@@ -53,7 +53,7 @@ The API login must be a separate non-owner role that is a member of `school_app_
 2. Apply every migration in `backend/db/migrations/` in numeric order using a trusted migration/owner account. The current chain runs from `0001_core_school_schema.sql` through `0019_school_member_invitations.sql`; verify the latest numbered file on the exact release commit before deployment. Do not run migrations automatically on every API restart.
 3. Configure the API login as a member of `school_app_api`, with no table ownership, superuser or RLS-bypass rights.
 4. Configure the same protected activation pepper for the API and trusted bootstrap environment, then run the one-time initial school administrator CLI from the source checkout using a separate, temporary schema-owner connection. It creates a pending administrator membership, generates an eight-digit 48-hour PIN, stores only its keyed HMAC digest, and prints the PIN once for private delivery. Follow `docs/INITIAL_ADMIN_BOOTSTRAP.md`; do not put the bootstrap connection in the API container.
-5. Store the normal API database URL and Firebase JWT settings in the host's secret manager.
+5. Store the normal API database URL and Supabase JWT settings in the host's secret manager.
 6. Start the container and require `/ready` to return healthy before connecting the Android app.
 7. Configure the Android build with the real HTTPS API base URL using `--dart-define=SCHOOL_API_BASE_URL=https://your-approved-api-host`. Do not use a plain HTTP address for a public deployment.
 
