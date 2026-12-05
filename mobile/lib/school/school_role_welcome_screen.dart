@@ -9,12 +9,16 @@ import '../auth/sign_in_screen.dart';
 class SchoolRoleWelcomeScreen extends StatelessWidget {
   const SchoolRoleWelcomeScreen({
     super.key,
-    required this.session,
-    required this.onSignedIn,
+    this.session,
+    this.onSignedIn,
+    this.unavailableMessage,
+    this.unavailableDetail,
   });
 
-  final AuthSessionController session;
-  final VoidCallback onSignedIn;
+  final AuthSessionController? session;
+  final VoidCallback? onSignedIn;
+  final String? unavailableMessage;
+  final String? unavailableDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -101,15 +105,35 @@ class SchoolRoleWelcomeScreen extends StatelessWidget {
                       child: InkWell(
                         key: Key('role-choice-${item.role.name}'),
                         borderRadius: BorderRadius.circular(18),
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => SignInScreen(
-                              session: session,
-                              onSignedIn: onSignedIn,
-                              initialRole: item.role,
+                        onTap: () {
+                          final authSession = session;
+                          final signedIn = onSignedIn;
+                          if (authSession == null || signedIn == null) {
+                            showDialog<void>(
+                              context: context,
+                              builder: (dialogContext) => AlertDialog(
+                                title: Text(unavailableMessage ?? 'School sign-in is not ready'),
+                                content: Text(unavailableDetail ?? 'The school service must be connected before accounts can sign in.'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dialogContext).pop(),
+                                    child: const Text('OK'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            return;
+                          }
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => SignInScreen(
+                                session: authSession,
+                                onSignedIn: signedIn,
+                                initialRole: item.role,
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
                           decoration: BoxDecoration(
