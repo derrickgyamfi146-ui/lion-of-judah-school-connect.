@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_repository.dart';
 import 'secure_auth_repository.dart';
+import 'school_api_client.dart';
 import 'session_token_store.dart';
 
 /// Supabase Auth adapter. School roles and memberships are still resolved
@@ -172,11 +173,27 @@ class SupabaseIdentityProviderSessionClient
   /// Used by school API requests. Supabase SDK maintains and refreshes its
   /// own persisted session; the school API validates the resulting JWT.
   Future<String> freshAccessToken() async {
-    final session = _client.auth.currentSession;
+    var session = _client.auth.currentSession;
     if (session == null || session.accessToken.trim().isEmpty) {
       throw const AuthFailure(
         AuthFailureCode.sessionExpired,
         'Sign in again to continue.',
+      );
+    }
+    final expiresAt = session.expiresAt;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (expiresAt != null && expiresAt <= now + 45) {
+      try {
+        final refreshed = await _client.auth.refreshSession(session.refreshToken);
+        session = refreshed.session;
+      } on AuthException catch (error) {
+        throw _mapError(error);
+      }
+    }
+    if (session == null || session.accessToken.trim().isEmpty) {
+      throw const AuthFailure(
+        AuthFailureCode.sessionExpired,
+        'Your sign-in has expired. Sign in again.',
       );
     }
     return session.accessToken;
@@ -235,4 +252,12 @@ class SupabaseIdentityProviderSessionClient
 
   bool _looksLikeEmail(String value) =>
       RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').hasMatch(value);
+}
+
+/// Uses the Supabase SDK's refreshed access token for every trusted API call.
+SchoolApiClient createSupabaseSchoolApiClient({required Uri baseUri, required SupabaseIdentityProviderSessionClient identityProvider}) {
+  return SchoolApiClient(
+    baseUri: baseUri,
+    accessTokenProvider: identityProvider.freshAccessToken,
+  );
 }
