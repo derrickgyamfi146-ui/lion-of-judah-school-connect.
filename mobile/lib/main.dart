@@ -18,6 +18,7 @@ import 'data/fee_repository.dart';
 import 'data/school_cache_repository.dart';
 import 'school/authenticated_school_app.dart';
 import 'school/office_setup_screen.dart';
+import 'school/school_role_welcome_screen.dart';
 
 const _supabaseUrl = String.fromEnvironment(
   'SUPABASE_URL',
@@ -132,7 +133,10 @@ class SchoolSetupApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFFF7F8FA),
       ),
-      home: OfficeSetupScreen(message: message, detail: detail),
+      home: SchoolRoleWelcomeScreen(
+        unavailableMessage: message,
+        unavailableDetail: detail,
+      ),
     );
   }
 }
