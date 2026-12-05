@@ -3,7 +3,7 @@ export type SchoolMemberRole = "teacher" | "guardian" | "staff";
 export interface ProvisionSchoolMemberInput {
   schoolId: string;
   displayName: string;
-  firebaseUid: string;
+  supabaseUserId: string;
   role: SchoolMemberRole;
   schoolApprovalReference: string;
   operatorReference: string;
@@ -50,7 +50,10 @@ export function validateProvisionSchoolMemberInput(
   }
 
   const displayName = boundedText(input.displayName, "Display name", 1, 160);
-  const firebaseUid = boundedText(input.firebaseUid, "Firebase UID", 1, 128);
+  const supabaseUserId = boundedText(input.supabaseUserId, "Supabase user ID", 36, 36).toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(supabaseUserId)) {
+    throw new TypeError("Supabase user ID must be a valid UUID.");
+  }
   const schoolApprovalReference = boundedText(
     input.schoolApprovalReference,
     "School approval reference",
@@ -72,7 +75,7 @@ export function validateProvisionSchoolMemberInput(
   return {
     schoolId,
     displayName,
-    firebaseUid,
+    supabaseUserId,
     role: input.role,
     schoolApprovalReference,
     operatorReference,
@@ -85,7 +88,7 @@ function isTrue(value: unknown): boolean {
 }
 
 /**
- * Maps a pre-created Firebase identity to an active school membership using
+ * Maps a pre-created Supabase Auth identity to an active school membership using
  * a trusted owner/operator connection. The operator must verify the school's
  * approval reference outside this command before running it.
  *
@@ -104,7 +107,7 @@ export async function provisionSchoolMember(
     await db.query("SET LOCAL lock_timeout = '10s'");
     await db.query(
       "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
-      ["lion_of_judah_school_member_provisioning", `${input.schoolId}:${input.firebaseUid}`],
+      ["lion_of_judah_school_member_provisioning", `${input.schoolId}:${input.supabaseUserId}`],
     );
 
     const roleResult = await db.query(
@@ -147,18 +150,18 @@ export async function provisionSchoolMember(
          FROM public.user_accounts
         WHERE identity_subject = $1
         FOR UPDATE`,
-      [input.firebaseUid],
+      [input.supabaseUserId],
     );
 
     let userId: string;
     const existingUser = existingUserResult.rows[0];
     if (existingUser) {
       if (!isTrue(existingUser.account_active)) {
-        throw new Error("The Firebase identity is mapped to a disabled account. A separate review is required.");
+        throw new Error("The Supabase Auth identity is mapped to a disabled account. A separate review is required.");
       }
       if (String(existingUser.display_name) !== input.displayName) {
         throw new Error(
-          "The Firebase identity is already mapped to a different display name. No account details were changed.",
+          "The Supabase Auth identity is already mapped to a different display name. No account details were changed.",
         );
       }
       userId = String(existingUser.id);
@@ -167,7 +170,7 @@ export async function provisionSchoolMember(
         `INSERT INTO public.user_accounts (identity_subject, display_name, account_active)
          VALUES ($1, $2, true)
          RETURNING id::text AS id`,
-        [input.firebaseUid, input.displayName],
+        [input.supabaseUserId, input.displayName],
       );
       const newUserId = userResult.rows[0]?.id;
       if (typeof newUserId !== "string" || newUserId.length === 0) {
