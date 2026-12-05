@@ -12,12 +12,15 @@ function requiredEnvironment(name: string): string {
 async function main(): Promise<void> {
   const databaseUrl = requiredEnvironment("ADMIN_ACTIVATION_DATABASE_URL");
   const schoolId = requiredEnvironment("ADMIN_ACTIVATION_SCHOOL_ID");
-  const firebaseUid = requiredEnvironment("ADMIN_ACTIVATION_FIREBASE_UID");
+  const supabaseUserId = requiredEnvironment("ADMIN_ACTIVATION_SUPABASE_USER_ID");
   const operatorReference = requiredEnvironment("ADMIN_ACTIVATION_OPERATOR_REFERENCE");
   const activationCodePepper = requiredEnvironment("ADMIN_ACTIVATION_PEPPER");
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schoolId)) {
     throw new Error("ADMIN_ACTIVATION_SCHOOL_ID must be a valid school UUID.");
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(supabaseUserId)) {
+    throw new Error("ADMIN_ACTIVATION_SUPABASE_USER_ID must be a valid Supabase Auth user UUID.");
   }
   if (process.env.ADMIN_ACTIVATION_CONFIRMATION !== CONFIRMATION) {
     throw new Error(`Set ADMIN_ACTIVATION_CONFIRMATION=${CONFIRMATION} to confirm this operation.`);
@@ -87,7 +90,7 @@ async function main(): Promise<void> {
             AND sm.role = 'school_admin'
             AND sm.status = 'pending'
           FOR UPDATE OF sm, ua, s`,
-        [schoolId, firebaseUid],
+        [schoolId, supabaseUserId],
       );
       if (membership.rows.length !== 1) {
         throw new Error("No matching pending first-administrator membership was found. No code was issued.");
