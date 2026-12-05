@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: lion-of-judah-school-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTH_JWKS_URL
+        value: https://iofpbswuowyujmgwxvds.supabase.co/auth/v1/.well-known/jwks.json
+      - key: AUTH_ISSUER
+        value: https://iofpbswuowyujmgwxvds.supabase.co/auth/v1
+      - key: AUTH_AUDIENCE
+        value: authenticated
+      - key: DB_SSL
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_ACTIVATION_PEPPER
+        sync: false
