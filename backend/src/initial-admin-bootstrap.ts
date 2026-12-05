@@ -10,7 +10,7 @@ export interface BootstrapDatabase {
 export interface InitialSchoolAdminInput {
   schoolName: string;
   adminDisplayName: string;
-  firebaseUid: string;
+  supabaseUserId: string;
   operatorReference: string;
   activationCode: string;
   activationCodePepper: string;
@@ -50,7 +50,10 @@ export function validateInitialSchoolAdminInput(
     1,
     160,
   );
-  const firebaseUid = boundedText(input.firebaseUid, "Firebase UID", 1, 128);
+  const supabaseUserId = boundedText(input.supabaseUserId, "Supabase user ID", 36, 36).toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(supabaseUserId)) {
+    throw new TypeError("Supabase user ID must be a valid UUID.");
+  }
   const operatorReference = boundedText(
     input.operatorReference,
     "Operator reference",
@@ -69,7 +72,7 @@ export function validateInitialSchoolAdminInput(
   const activationCodePepper = requireAdminActivationPepper(input.activationCodePepper);
   const locale = boundedText(input.locale ?? "en-GH", "Locale", 2, 24);
 
-  return { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, activationCodePepper, locale };
+  return { schoolName, adminDisplayName, supabaseUserId, operatorReference, activationCode, activationCodePepper, locale };
 }
 
 /**
@@ -149,7 +152,7 @@ export async function bootstrapInitialSchoolAdmin(
       `INSERT INTO public.user_accounts (identity_subject, display_name, account_active)
        VALUES ($1, $2, true)
        RETURNING id::text AS id`,
-      [input.firebaseUid, input.adminDisplayName],
+      [input.supabaseUserId, input.adminDisplayName],
     );
     const adminUserId = userResult.rows[0]?.id;
     if (typeof adminUserId !== "string" || adminUserId.length === 0) {
