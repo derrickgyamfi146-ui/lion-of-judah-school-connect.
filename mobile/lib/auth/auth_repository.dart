@@ -13,14 +13,14 @@ abstract interface class AuthRepository {
     String? administratorActivationCode,
   });
 
-  /// Creates an invited user's Firebase identity and sends email verification.
+  /// Creates an invited user's identity and sends email verification.
   /// This does not grant school access until the one-time invitation is redeemed.
   Future<void> startMemberInvitationRegistration({
     required String email,
     required String password,
   });
 
-  /// Signs an existing Firebase account in to finish an invitation after an
+  /// Signs an existing identity-provider account in to finish an invitation after an
   /// app restart or when the user already has an account at another school.
   Future<void> startMemberInvitationSignIn({
     required String email,
