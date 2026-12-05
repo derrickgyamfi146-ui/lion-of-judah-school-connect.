@@ -93,7 +93,14 @@ class _MemberInvitationAcceptScreenState
       });
     } on AuthFailure catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      if (error.code == AuthFailureCode.emailNotVerified) {
+        setState(() {
+          _verificationSent = true;
+          _message = error.message;
+        });
+      } else {
+        setState(() => _error = error.message);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'The account could not be signed in. Check your connection and try again.');
@@ -115,6 +122,13 @@ class _MemberInvitationAcceptScreenState
       _message = null;
     });
     try {
+      // Supabase does not restore a client session from a sign-up response
+      // while email confirmation is pending. Re-authenticate after the user
+      // has clicked the verification link, then redeem the school invitation.
+      await widget.session.startMemberInvitationSignIn(
+        email: _email.text.trim(),
+        password: _password.text,
+      );
       final account = await widget.session.completeMemberInvitationRegistration(
         invitationCode: code,
       );
