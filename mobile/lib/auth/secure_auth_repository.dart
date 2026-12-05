@@ -180,7 +180,7 @@ class SecureAuthRepository implements AuthRepository {
       _requireUsableAccount(account);
       return account;
     } on AuthFailure catch (error) {
-      // Keep the Firebase session and code on screen when the only missing
+      // Keep the Supabase session and invitation code on screen when the only missing
       // step is clicking the email verification link.
       if (error.code != AuthFailureCode.emailNotVerified) {
         await _tokenStore.clear();
