@@ -10,7 +10,7 @@ import '../data/attendance_repository.dart';
 import '../data/attendance_sync_coordinator.dart';
 import '../auth/auth_session_controller.dart';
 import '../auth/school_api_client.dart';
-import '../auth/sign_in_screen.dart';
+import 'school_role_welcome_screen.dart';
 import '../data/authenticated_roster_refresher.dart';
 import '../data/authenticated_fee_invoice_refresher.dart';
 import '../data/fee_payment_sync_coordinator.dart';
@@ -299,7 +299,7 @@ class _AuthenticatedSchoolAppState extends State<AuthenticatedSchoolApp>
               studentRegistrationDraftRepository: widget.studentRegistrationDraftRepository,
               onSignOut: _signOut,
             )
-          : SignInScreen(
+          : SchoolRoleWelcomeScreen(
               session: widget.session,
               onSignedIn: _onSignedIn,
             ),
