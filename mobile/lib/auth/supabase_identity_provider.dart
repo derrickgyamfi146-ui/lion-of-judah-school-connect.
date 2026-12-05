@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_repository.dart';
 import 'secure_auth_repository.dart';
+import 'session_token_store.dart';
 import 'school_api_client.dart';
 
 /// Supabase Auth adapter. School roles and memberships are still resolved
