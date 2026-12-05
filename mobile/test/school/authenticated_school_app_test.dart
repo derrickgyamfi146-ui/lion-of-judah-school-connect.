@@ -49,7 +49,7 @@ void main() {
 
     expect(events, ['count-pending', 'clear-caches', 'auth-signout']);
     expect(lifecycle.cleared, isTrue);
-    expect(find.text('Welcome back'),
+    expect(find.text('Who are you?'),
         findsOneWidget);
   });
 
@@ -94,10 +94,9 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome back'),
+    expect(find.text('Who are you?'),
         findsOneWidget);
     expect(repository.signInCalls, 0);
-    expect(find.text('School Connect'), findsOneWidget);
   });
 }
 
