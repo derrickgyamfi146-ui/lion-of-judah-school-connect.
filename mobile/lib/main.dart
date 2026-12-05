@@ -17,7 +17,6 @@ import 'data/local_database.dart';
 import 'data/fee_repository.dart';
 import 'data/school_cache_repository.dart';
 import 'school/authenticated_school_app.dart';
-import 'school/office_setup_screen.dart';
 import 'school/school_role_welcome_screen.dart';
 
 const _supabaseUrl = String.fromEnvironment(
