@@ -3,7 +3,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_repository.dart';
 import 'secure_auth_repository.dart';
 import 'school_api_client.dart';
-import 'session_token_store.dart';
 
 /// Supabase Auth adapter. School roles and memberships are still resolved
 /// exclusively by the trusted school API after Supabase verifies identity.
@@ -81,9 +80,8 @@ class SupabaseIdentityProviderSessionClient
         password: password,
       );
       final session = response.session;
-      // When email confirmation is enabled, Supabase deliberately returns no
-      // session until the person clicks the email link. The invitation screen
-      // will ask them to sign in after verification before redeeming the code.
+      // With email confirmation enabled, Supabase returns no usable session
+      // until the user follows the confirmation link.
       if (session == null || response.user?.emailConfirmedAt == null) {
         return null;
       }
@@ -120,13 +118,17 @@ class SupabaseIdentityProviderSessionClient
         );
       }
       if (user.emailConfirmedAt == null) {
-        await _client.auth.resend(
-          type: OtpType.signup,
-          email: normalizedEmail,
-        );
+        try {
+          await _client.auth.resend(
+            type: OtpType.signup,
+            email: normalizedEmail,
+          );
+        } on AuthException {
+          // Keep the user on the verification step if resend is rate-limited.
+        }
         throw const AuthFailure(
           AuthFailureCode.emailNotVerified,
-          'Your email is not verified yet. We sent another verification email. Open it, then return and continue.',
+          'Your email is not verified yet. Open the verification email, then return and continue.',
         );
       }
       return _tokensFor(session);
@@ -140,21 +142,25 @@ class SupabaseIdentityProviderSessionClient
             email: normalizedEmail,
           );
         } on AuthException {
-          // Preserve the original unverified-email message.
+          // Preserve the unverified-email message if resend is rate-limited.
         }
         throw const AuthFailure(
           AuthFailureCode.emailNotVerified,
-          'Your email is not verified yet. We sent a verification email if this address can receive one. Open it, then return and continue.',
+          'Your email is not verified yet. Open the verification email, then return and continue.',
         );
       }
       throw _mapError(error);
+    } catch (_) {
+      throw const AuthFailure(
+        AuthFailureCode.serviceUnavailable,
+        'The sign-in service is unavailable. Check your connection and try again.',
+      );
     }
   }
 
   @override
   Future<SessionTokens> refreshVerifiedEmailSession() async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
+    if (_client.auth.currentUser == null) {
       throw const AuthFailure(
         AuthFailureCode.sessionExpired,
         'Sign in with your email and password again to finish the invitation.',
@@ -205,8 +211,7 @@ class SupabaseIdentityProviderSessionClient
     }
   }
 
-  /// Used by school API requests. Supabase SDK maintains and refreshes its
-  /// own persisted session; the school API validates the resulting JWT.
+  /// Supplies the latest Supabase access token to the trusted school API.
   Future<String> freshAccessToken() async {
     var session = _client.auth.currentSession;
     if (session == null || session.accessToken.trim().isEmpty) {
@@ -219,7 +224,9 @@ class SupabaseIdentityProviderSessionClient
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (expiresAt != null && expiresAt <= now + 45) {
       try {
-        final refreshed = await _client.auth.refreshSession(session.refreshToken);
+        final refreshed = await _client.auth.refreshSession(
+          session.refreshToken,
+        );
         session = refreshed.session;
       } on AuthException catch (error) {
         throw _mapError(error);
@@ -286,21 +293,14 @@ class SupabaseIdentityProviderSessionClient
   }
 
   bool _looksLikeEmail(String value) =>
-      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
 }
 
 /// Uses the Supabase SDK's refreshed access token for every trusted API call.
-SchoolApiClient createSupabaseSchoolApiClient({required Uri baseUri, required SupabaseIdentityProviderSessionClient identityProvider}) {
-  return SchoolApiClient(
-    baseUri: baseUri,
-    accessTokenProvider: identityProvider.freshAccessToken,
-  );
-}
-).hasMatch(value);
-}
-
-/// Uses the Supabase SDK's refreshed access token for every trusted API call.
-SchoolApiClient createSupabaseSchoolApiClient({required Uri baseUri, required SupabaseIdentityProviderSessionClient identityProvider}) {
+SchoolApiClient createSupabaseSchoolApiClient({
+  required Uri baseUri,
+  required SupabaseIdentityProviderSessionClient identityProvider,
+}) {
   return SchoolApiClient(
     baseUri: baseUri,
     accessTokenProvider: identityProvider.freshAccessToken,
