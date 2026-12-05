@@ -1,12 +1,12 @@
 // ignore_for_file: deprecated_member_use
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/auth_session_controller.dart';
-import 'auth/firebase_identity_provider.dart';
 import 'auth/secure_auth_repository.dart';
 import 'auth/session_token_store.dart';
+import 'auth/supabase_identity_provider.dart';
 import 'data/attendance_repository.dart';
 import 'data/attendance_sync_coordinator.dart';
 import 'data/authenticated_fee_invoice_refresher.dart';
@@ -18,6 +18,15 @@ import 'data/fee_repository.dart';
 import 'data/school_cache_repository.dart';
 import 'school/authenticated_school_app.dart';
 import 'school/office_setup_screen.dart';
+
+const _supabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://iofpbswuowyujmgwxvds.supabase.co',
+);
+const _supabasePublishableKey = String.fromEnvironment(
+  'SUPABASE_PUBLISHABLE_KEY',
+  defaultValue: 'sb_publishable_Xb_qxeGurBVRWCkc9vlQHg_PNHVY73O',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,17 +40,19 @@ Future<void> main() async {
       apiUri.host.isEmpty) {
     runApp(const SchoolSetupApp(
       message: 'The shared school service is not connected yet.',
-      detail: 'The school owner has authorised this project. This phone is '
-          'waiting for the secure shared school service to be connected; '
-          'the setup screen is not a live school database.',
+      detail: 'Supabase identity is configured, but the trusted school API '
+          'must be deployed before school accounts and records can be used.',
     ));
     return;
   }
 
   try {
-    await Firebase.initializeApp();
+    await Supabase.initialize(
+      url: _supabaseUrl,
+      publishableKey: _supabasePublishableKey,
+    );
 
-    final identityProvider = FirebaseIdentityProviderSessionClient();
+    final identityProvider = SupabaseIdentityProviderSessionClient();
     final secureStorage = FlutterSecureKeyValueStorage();
     final tokenStore = SecureSessionTokenStore(secureStorage);
     final studentRegistrationDrafts =
@@ -49,9 +60,9 @@ Future<void> main() async {
       localDatabase: LocalDatabase.instance,
       secureStorage: secureStorage,
     );
-    final api = createFirebaseSchoolApiClient(
+    final api = createSecureSchoolApiClient(
       baseUri: apiUri,
-      identityProvider: identityProvider,
+      tokenStore: tokenStore,
     );
     final authRepository = SecureAuthRepository(
       identityProvider: identityProvider,
@@ -63,7 +74,7 @@ Future<void> main() async {
     final fees = FeeRepository();
     final attendanceSync = AttendanceSyncCoordinator(
       apiBaseUri: apiUri,
-      accessTokenProvider: identityProvider.freshIdToken,
+      accessTokenProvider: identityProvider.freshAccessToken,
     );
 
     runApp(AuthenticatedSchoolApp(
@@ -84,14 +95,14 @@ Future<void> main() async {
       ),
       feePaymentSyncCoordinator: FeePaymentSyncCoordinator(
         apiBaseUri: apiUri,
-        accessTokenProvider: identityProvider.freshIdToken,
+        accessTokenProvider: identityProvider.freshAccessToken,
       ),
       guardianApi: api,
     ));
   } catch (_) {
     runApp(const SchoolSetupApp(
       message: 'Secure services could not start.',
-      detail: 'Check the Firebase Android configuration and school service '
+      detail: 'Check the Supabase project configuration and school API '
           'address. No local or demo account has been created.',
     ));
   }
