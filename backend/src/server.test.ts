@@ -184,7 +184,7 @@ test("school administrator creates a single-use invitation and only its hash is 
   assert.notEqual(issuedValues[5], body.code);
 });
 
-test("invitation redemption binds membership to the verified Firebase token subject", async () => {
+test("invitation redemption binds membership to the verified Supabase Auth token subject", async () => {
   const code = "q".repeat(43);
   let statement = "";
   let values: unknown[] = [];
