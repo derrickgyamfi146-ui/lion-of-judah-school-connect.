@@ -24,7 +24,7 @@ Offline-first school management and parent communication platform for Lion of Ju
 - `docs/VOICE_ASSISTANCE.md` — parent/staff voice dictation and read-aloud, supported-language checks, microphone permission and the distinction between dictated text and audio notes.
 - `docs/ANDROID_DATABASE_PROMOTION_RECOVERY_POC.md` — emulator-tested file-promotion recovery proof and remaining production requirements.
 - `docs/AUTH_AND_ACCESS_CONTROL.md` — account, membership, and authorization lifecycle.
-- `docs/SUPABASE_MIGRATION.md` — Firebase email/password setup and security release gates.
+- `docs/SUPABASE_MIGRATION.md` — Supabase Auth setup and security release gates.
 - `docs/INITIAL_ADMIN_BOOTSTRAP.md` — safe, one-time first school administrator setup.
 - `docs/API_CONTRACT.md` — provider-neutral API, authorized snapshots, and offline sync contract.
 - `docs/BACKEND_DATABASE_SECURITY.md` — school-scoped database model, RLS implementation and security tests.
@@ -41,7 +41,7 @@ Open-source software can be used without software licence subscriptions. However
 
 The school-managed invitation workflow is merged into `main` (PR #99); its provider-specific sign-up and email-verification flow is being adapted for Supabase. A school administrator can issue a one-time seven-day invitation for an approved teacher, parent/guardian or staff member, review invitation history, and revoke a pending code. Only the SHA-256 hash is stored. The invitee creates or signs in to Supabase Auth, verifies the email in the Android flow, then redeems the code; the backend assigns only the role already approved in the invitation. Guardian-child verification and teacher class assignments remain separate school workflows.
 
-The earlier Firebase-based CI checks passed before the provider migration. The Supabase migration changes still require a fresh Flutter analysis/test run, backend typecheck/test run and Android build. No production API/database or live Supabase Auth accounts have been deployed.
+The earlier provider-based CI checks passed before the Supabase migration. The Supabase migration changes still require a fresh Flutter analysis/test run, backend typecheck/test run and Android build. No production API/database or live Supabase Auth accounts have been deployed.
 
 ## Development status
 The repository contains:
