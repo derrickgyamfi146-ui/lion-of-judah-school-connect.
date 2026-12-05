@@ -1,40 +1,54 @@
-# Supabase migration plan
+# Supabase migration
 
-Status: provider migration in progress. Do not use this as a production deployment guide until the release gates below pass.
+Status: Android identity and the backend's identity-subject provisioning code have been switched to Supabase in source. Production is NOT ready: the API, database, invitation user experience and release build still require verification.
 
-## Project connection
+## Supabase project
 
-The Supabase project URL is `https://iofpbswuowyujmgwxvds.supabase.co`. The mobile publishable key is public client configuration; it is not a database password and cannot replace a trusted API credential. Never place a Supabase secret/service-role key or PostgreSQL password in Flutter, GitHub source, an APK, or chat.
+- Project URL: `https://iofpbswuowyujmgwxvds.supabase.co`
+- Mobile publishable key: configured as public client configuration in the Flutter app.
+- JWT signing: the project is configured for ECC P-256 (ES256).
 
-## JWT verification for the existing trusted API
+The publishable key is intended for client apps. Never put a Supabase secret/service-role key or PostgreSQL password in Flutter, an APK, GitHub source, or chat.
 
-The existing API verifier already accepts ES256 and RS256 and checks expiry, issued-at, subject, issuer and audience. For this Supabase project, configure the API runtime with:
+## Backend JWT configuration
+
+Set these values in the backend hosting provider's private environment settings:
 
 - `AUTH_JWKS_URL=https://iofpbswuowyujmgwxvds.supabase.co/auth/v1/.well-known/jwks.json`
 - `AUTH_ISSUER=https://iofpbswuowyujmgwxvds.supabase.co/auth/v1`
 - `AUTH_AUDIENCE=authenticated`
 
-Keep TLS verification enabled. Verify a real Supabase-issued access token against these exact values before connecting the mobile app. Do not weaken algorithm, issuer, audience, expiry or subject checks.
+The existing verifier accepts ES256 and RS256 and validates HTTPS, signature, issuer, audience, expiry, issued-at and subject. Keep TLS verification enabled and do not weaken these checks.
 
-## Required migration work
+## Changes already committed
 
-1. Replace the Flutter Firebase identity adapter with a Supabase Auth adapter using the official `supabase_flutter` SDK. Preserve the existing `IdentityProviderSessionClient` contract, secure token storage, invitation flow and school API calls.
-2. Configure Supabase Auth email/password and email verification. Keep public school-role assignment disabled: signing up must not grant a school role.
-3. Update the trusted API provisioning tools and invitation lifecycle so identity subjects are Supabase Auth user UUIDs, not Firebase UIDs. Keep administrator approval, one-time invitations, guardian-child verification and teacher assignments server-controlled.
-4. Apply the ordered PostgreSQL migrations in `backend/db/migrations/` to the Supabase database, then apply the Supabase-specific runtime-role grants and verify the existing API role can use the schema without owning protected tables or bypassing RLS.
-5. Configure the API's PostgreSQL connection from the Supabase dashboard using a protected server-side connection string. Never use the mobile publishable key as a PostgreSQL credential.
-6. Run the full PostgreSQL migration/security tests, API tests, Flutter tests and real-device sign-in/refresh/offline tests before using real student data.
+- Added the official `supabase_flutter` dependency and initialized Supabase using the project URL and publishable key.
+- Replaced the Firebase Flutter identity adapter with a Supabase Auth adapter for email/password sign-in, registration, verified-email checks, session refresh and sign-out.
+- Changed school API requests to use the current Supabase access token.
+- Removed the Firebase identity adapter and Firebase package dependencies from the Flutter manifest and app bootstrap.
+- Changed initial-admin and staff/guardian provisioning to accept Supabase Auth user UUIDs, with UUID validation. The commands now use `BOOTSTRAP_SUPABASE_USER_ID` and `PROVISION_SUPABASE_USER_ID`.
+- Kept school role and membership authorization inside the trusted school API/database. A Supabase account alone does not create a school role.
 
-## Important architecture boundary
+## Required next steps
 
-The mobile app must call the trusted school API for school records. Do not point the app directly at unrestricted tables or put a service-role key in the app. Supabase Auth provides identity; the existing school API and database policies provide school membership and role authorization. Supabase Auth alone does not create a school administrator or authorize parents and teachers.
+1. Finish and test the invitation UI for Supabase email confirmation. With email confirmation enabled, Supabase may return no session immediately after sign-up; the user must verify the email and then sign in before redeeming the one-time school invitation.
+2. Configure Supabase Auth email/password and email confirmation. Do not allow public signup to assign school roles.
+3. Apply the ordered PostgreSQL migrations in `backend/db/migrations/` to the Supabase database. Review the schema and RLS/grants carefully first; do not enter real student data until the API's authorization checks are deployed and verified.
+4. Deploy the trusted API with the JWT values above and a protected PostgreSQL connection string. The app must use the API for school records; do not expose unrestricted tables or the service-role key to the mobile client.
+5. Bootstrap the first school administrator using the trusted operator CLI and the administrator's actual Supabase Auth user UUID. Keep the activation code private and deliver it directly to the approved administrator.
+6. Provision teacher, guardian and staff memberships using their actual Supabase Auth user UUIDs. Verify guardian-child links and teacher assignments separately; provisioning a membership does not create either relationship.
+7. Run backend typecheck/tests, Flutter analyze/tests, build an APK, install it on a real Android phone, and test sign-in, email verification, token refresh, invitations, permissions, offline behavior and API failure handling.
 
-## Current release blockers
+## Build configuration
 
-- The mobile application still imports Firebase packages and uses the Firebase adapter.
-- The invitation and provisioning documentation/CLI still refer to Firebase identity.
-- The trusted API and PostgreSQL schema are not deployed.
-- No production database connection, server secrets, backup/restore procedure or release-signed APK is configured.
+The Flutter app currently contains the Supabase project URL and publishable key as public defaults. The school API address is still supplied at build time as `SCHOOL_API_BASE_URL` and must be an HTTPS URL. Do not substitute the Supabase REST URL for the school API URL.
+
+## Release blockers
+
+- The Supabase invitation verification flow has not yet been demonstrated end-to-end in the running app.
+- The backend and PostgreSQL schema have not been deployed and verified against this Supabase project.
+- No production database connection, server secrets, backup/restore procedure or release-signed APK has been configured and tested.
+- Existing Firebase user identities do not automatically become Supabase identities. Users must be created in Supabase Auth and provisioned using their Supabase UUIDs; do not reuse old Firebase UIDs.
 - The school must approve the hosting and data-processing arrangement before real learner data is entered.
 
-Do not remove the Firebase configuration or publish a replacement APK until the Supabase adapter and invitation/provisioning migration are implemented and tested together. Do not claim the provider switch is complete before those checks pass.
+Do not claim the migration is production-complete or publish a replacement APK until every release blocker is cleared.
