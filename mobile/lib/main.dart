@@ -60,9 +60,9 @@ Future<void> main() async {
       localDatabase: LocalDatabase.instance,
       secureStorage: secureStorage,
     );
-    final api = createSecureSchoolApiClient(
+    final api = createSupabaseSchoolApiClient(
       baseUri: apiUri,
-      tokenStore: tokenStore,
+      identityProvider: identityProvider,
     );
     final authRepository = SecureAuthRepository(
       identityProvider: identityProvider,
