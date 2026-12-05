@@ -29,17 +29,17 @@ Example error shape:
 
 ## 2. Authentication and account context
 
-The Android implementation uses Firebase Authentication email/password for identity. The school API validates the signed Firebase ID token (signature, issuer, audience, time claims and subject) and maps that subject to an internal account and active school membership. Firebase authentication alone does not grant any school role or permission.
+The Android implementation uses Supabase Auth email/password for identity. The school API validates the signed Supabase access token (signature, issuer, audience, time claims and subject) and maps that subject to an internal account and active school membership. Firebase authentication alone does not grant any school role or permission.
 
 The account lifecycle must provide these logical operations:
 
-- Sign in with the Firebase email/password identity and obtain a short-lived ID token.
+- Sign in with the Supabase Auth email/password identity and obtain a short-lived ID token.
 - Fetch the current account and active school memberships from the trusted school API.
-- Refresh the Firebase session and revalidate the school account/membership context.
+- Refresh the Supabase session and revalidate the school account/membership context.
 - Keep ID tokens and other session material out of SQLite, logs, crash reports, and source control. Store client session material only in Android secure storage.
 - Do not let a person choose their own server role. The four role labels on the sign-in screen are only a way to select the expected membership; the API must confirm that membership.
 - The first school administrator is created through the trusted, one-time operator bootstrap after the school identifies and approves the administrator. There is no public first-admin or school-creation endpoint.
-- After the first admin is active, school administrators can issue a single-use invitation for an approved teacher, parent/guardian or staff member. The code expires after seven days; only the SHA-256 hash is stored. The recipient creates or signs in to a Firebase account, verifies the email in the Android flow, and redeems the code. The signed Firebase subject is bound to the role already recorded in the invitation.
+- After the first admin is active, school administrators can issue a single-use invitation for an approved teacher, parent/guardian or staff member. The code expires after seven days; only the SHA-256 hash is stored. The recipient creates or signs in to a Supabase Auth account, verifies the email in the Android flow, and redeems the code. The signed Supabase Auth subject is bound to the role already recorded in the invitation.
 - Invitation acceptance creates membership only. A guardian must still be linked to each child by a separate school verification workflow; a teacher must still receive approved class/subject assignments. Invitation codes cannot grant administrator or student roles.
 
 Logical account context:
@@ -90,7 +90,7 @@ The exact URL prefix may be chosen by the server implementation, but the semanti
 - Guardian child-link request creation is limited to 10 submissions per authenticated account per 60-second window by default.
 - A limited request returns HTTP 429, a `Retry-After` header, and error code `GUARDIAN_LINK_REQUEST_RATE_LIMITED`.
 - The API also applies its general authenticated-account limit. Both in-process limits are defense in depth; a multi-instance production deployment must enforce shared limits at the gateway or reverse proxy.
-- School member invitation creation, revocation and redemption are limited to 8 attempts per authenticated Firebase subject per 15-minute window by default.
+- School member invitation creation, revocation and redemption are limited to 8 attempts per authenticated Supabase Auth subject per 15-minute window by default.
 - A limited invitation request returns HTTP 429, a `Retry-After` header, and error code `MEMBER_INVITATION_RATE_LIMITED`.
 - The raw invitation code is returned only by the creation response and must be delivered privately; list/history responses never return it. The server stores only its SHA-256 hash.
 
