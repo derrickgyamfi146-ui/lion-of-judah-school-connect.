@@ -163,7 +163,7 @@ class SupabaseIdentityProviderSessionClient
     try {
       final response = await _client.auth.getUser();
       final verifiedUser = response.user;
-      if (verifiedUser.emailConfirmedAt == null) {
+      if (verifiedUser == null || verifiedUser.emailConfirmedAt == null) {
         throw const AuthFailure(
           AuthFailureCode.emailNotVerified,
           'Open the Supabase verification email, confirm your address, then return and try again.',
