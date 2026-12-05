@@ -105,6 +105,9 @@ class SecureAuthRepository implements AuthRepository {
     required String password,
   }) async {
     try {
+      // A pending email-confirmation signup may not produce an access token.
+      // Clear any previous account first so it cannot be restored accidentally.
+      await _tokenStore.clear();
       final tokens = await _identityProvider.createAccount(
         email: email,
         password: password,
