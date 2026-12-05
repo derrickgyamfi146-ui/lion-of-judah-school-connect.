@@ -13,7 +13,7 @@ function requiredEnvironment(name: string): string {
 async function main(): Promise<void> {
   const databaseUrl = requiredEnvironment("PROVISION_DATABASE_URL");
   const schoolId = requiredEnvironment("PROVISION_SCHOOL_ID");
-  const firebaseUid = requiredEnvironment("PROVISION_FIREBASE_UID");
+  const supabaseUserId = requiredEnvironment("PROVISION_SUPABASE_USER_ID");
   const displayName = requiredEnvironment("PROVISION_DISPLAY_NAME");
   const roleValue = requiredEnvironment("PROVISION_ROLE");
   const schoolApprovalReference = requiredEnvironment("PROVISION_SCHOOL_APPROVAL_REFERENCE");
@@ -48,7 +48,7 @@ async function main(): Promise<void> {
       },
       {
         schoolId,
-        firebaseUid,
+        supabaseUserId,
         displayName,
         role: roleValue as SchoolMemberRole,
         schoolApprovalReference,
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
         `Membership ID: ${result.membershipId}`,
         `Role: ${result.role}`,
         result.staffProfileCreated ? "Staff profile: created" : "Staff profile: not applicable",
-        "The Firebase account must already exist; this command does not create or send credentials.",
+        "The Supabase Auth account must already exist; this command does not create or send credentials.",
         result.role === "guardian"
           ? "No child link was created or verified. A school administrator must verify each guardian-child relationship separately."
           : result.role === "teacher"
