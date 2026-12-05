@@ -15,10 +15,12 @@ class SignInScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.onSignedIn,
+    this.initialRole,
   });
 
   final AuthSessionController session;
   final VoidCallback onSignedIn;
+  final SchoolRole? initialRole;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -32,6 +34,12 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _submitting = false;
   bool _obscurePassword = true;
   SchoolRole? _selectedRole;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = widget.initialRole;
+  }
   String? _errorMessage;
 
   static const _availableRoles = <SchoolRole>[
