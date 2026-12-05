@@ -39,9 +39,9 @@ class ReleaseConfigurationError(ValueError):
 
 def _validate_application_identity(gradle_source: str) -> None:
     """Verify the permanent Android ID; Firebase is not used by this Supabase app."""
-    namespace = re.search(r'(?m)^\\s*namespace\\s*=\\s*"([^"]+)"', gradle_source)
+    namespace = re.search(r'(?m)^\s*namespace\s*=\s*"([^"]+)"', gradle_source)
     application_id = re.search(
-        r'(?m)^\\s*applicationId\\s*=\\s*"([^"]+)"', gradle_source
+        r'(?m)^\s*applicationId\s*=\s*"([^"]+)"', gradle_source
     )
     if (
         namespace is None
