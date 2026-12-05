@@ -14,7 +14,7 @@ async function main(): Promise<void> {
   const databaseUrl = requiredEnvironment("BOOTSTRAP_DATABASE_URL");
   const schoolName = requiredEnvironment("BOOTSTRAP_SCHOOL_NAME");
   const adminDisplayName = requiredEnvironment("BOOTSTRAP_ADMIN_DISPLAY_NAME");
-  const firebaseUid = requiredEnvironment("BOOTSTRAP_FIREBASE_UID");
+  const supabaseUserId = requiredEnvironment("BOOTSTRAP_SUPABASE_USER_ID");
   const operatorReference = requiredEnvironment("BOOTSTRAP_OPERATOR_REFERENCE");
   const activationCode = generateAdminActivationCode();
   const activationCodePepper = requireAdminActivationPepper(
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
           return { rows: response.rows as Record<string, unknown>[] };
         },
       },
-      { schoolName, adminDisplayName, firebaseUid, operatorReference, activationCode, activationCodePepper, locale: "en-GH" },
+      { schoolName, adminDisplayName, supabaseUserId, operatorReference, activationCode, activationCodePepper, locale: "en-GH" },
     );
 
     process.stdout.write(
@@ -64,7 +64,7 @@ async function main(): Promise<void> {
         "One-time administrator activation code (valid for 48 hours; displayed only once):",
         activationCode,
         "Give this code directly to the approved administrator. Do not commit it, email it to a group, or paste it into chat.",
-        "The administrator must sign in using the same Firebase account whose UID was supplied and enter this code on their first sign-in.",
+        "The administrator must sign in using the same Supabase Auth account whose UID was supplied and enter this code on their first sign-in.",
       ].join("\n") + "\n",
     );
   } finally {
