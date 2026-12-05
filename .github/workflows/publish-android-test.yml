@@ -91,29 +91,6 @@ jobs:
         working-directory: mobile
         run: python3 scripts/configure_android_voice_permissions.py
 
-      - name: Configure Firebase Android client
-        working-directory: mobile
-        run: |
-          set -e
-          test -f firebase/google-services.json
-          mkdir -p android/app
-          cp firebase/google-services.json android/app/google-services.json
-          python3 - <<'PY'
-          from pathlib import Path
-          marker = 'plugins {'
-          settings = Path("android/settings.gradle.kts")
-          app = Path("android/app/build.gradle.kts")
-          for path, plugin in [
-              (settings, '    id("com.google.gms.google-services") version "4.4.4" apply false'),
-              (app, '    id("com.google.gms.google-services")'),
-          ]:
-              source = path.read_text()
-              if plugin not in source:
-                  if marker not in source:
-                      raise SystemExit(f"Gradle plugins block not found: {path}")
-                  path.write_text(source.replace(marker, marker + "\n" + plugin, 1))
-          PY
-
       - name: Configure permanent release signing
         working-directory: mobile
         env:
