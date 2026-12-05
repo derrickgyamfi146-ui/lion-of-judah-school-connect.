@@ -29,7 +29,7 @@ Example error shape:
 
 ## 2. Authentication and account context
 
-The Android implementation uses Supabase Auth email/password for identity. The school API validates the signed Supabase access token (signature, issuer, audience, time claims and subject) and maps that subject to an internal account and active school membership. Firebase authentication alone does not grant any school role or permission.
+The Android implementation uses Supabase Auth email/password for identity. The school API validates the signed Supabase access token (signature, issuer, audience, time claims and subject) and maps that subject to an internal account and active school membership. Supabase Auth alone does not grant any school role or permission.
 
 The account lifecycle must provide these logical operations:
 
