@@ -12,7 +12,7 @@ const testPepper = "unit-test-only-admin-activation-pepper-32bytes";
 const input = {
   schoolName: "Lion of Judah International School",
   adminDisplayName: "Approved School Administrator",
-  firebaseUid: "firebase-uid-approved-by-school",
+  supabaseUserId: "20000000-0000-4000-8000-000000000003",
   operatorReference: "Synthetic school-approved operator",
   activationCode: "01234567",
   activationCodePepper: testPepper,
@@ -72,14 +72,14 @@ test("validates and normalizes the initial admin input", () => {
   assert.deepEqual(validateInitialSchoolAdminInput({
     schoolName: "  Lion of Judah International School  ",
     adminDisplayName: "  Approved Admin  ",
-    firebaseUid: "  firebase-uid-approved-by-school  ",
+    supabaseUserId: "  20000000-0000-4000-8000-000000000003  ",
     operatorReference: "  Synthetic school-approved operator  ",
     activationCode: "  01234567  ",
     activationCodePepper: testPepper,
   }), {
     schoolName: "Lion of Judah International School",
     adminDisplayName: "Approved Admin",
-    firebaseUid: "firebase-uid-approved-by-school",
+    supabaseUserId: "20000000-0000-4000-8000-000000000003",
     operatorReference: "Synthetic school-approved operator",
     activationCode: "01234567",
     activationCodePepper: testPepper,
@@ -95,8 +95,8 @@ test("rejects blank, overlong and control-character provisioning values", () => 
     ...input, adminDisplayName: "x".repeat(161),
   }), /Administrator display name/);
   assert.throws(() => validateInitialSchoolAdminInput({
-    ...input, firebaseUid: "uid\nforged",
-  }), /Firebase UID/);
+    ...input, supabaseUserId: "uid\nforged",
+  }), /Supabase user ID/);
   assert.throws(() => validateInitialSchoolAdminInput({
     ...input, activationCode: "guessable-code",
   }), /activation code/);
@@ -133,7 +133,7 @@ test("creates the school, administrator, membership and audit event in one trans
   assert.match(sql, /actor_user_id, action/);
   assert.equal(
     db.statements.find((entry) => entry.statement.includes("INSERT INTO public.user_accounts"))?.values[0],
-    input.firebaseUid,
+    input.supabaseUserId,
   );
 });
 
