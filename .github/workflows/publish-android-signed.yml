@@ -193,7 +193,7 @@ jobs:
           rm -f android/key.properties android/app/key.properties
 
       - name: Publish signed GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag }}
           name: "Lion of Judah School Connect ${{ inputs.release_tag }}"
